@@ -163,7 +163,6 @@ class OPTAdapter(ModelAdapter):
 
 
 
-    def calibrate_model(
-        self, n_samples: int, batch_size: int, target_layers: list[int], dataset="wikitext"
-    ):
-        raise NotImplementedError("custom calibrate model not impl for llama")
+    def compute_layer_energy(self, layer_idx: int, Ca: Tensor | None = None) -> MLPTensors:
+        raise NotImplementedError("compute_layer_energy not imp for llama");
+
