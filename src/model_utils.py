@@ -189,7 +189,7 @@ def reload_compressed_model(model_dir: str, device="cuda:0", tokenizer_source: s
     model = AutoModelForCausalLM.from_pretrained(
         model_dir,
         trust_remote_code=True,
-        device_map="auto",
+        # device_map="auto",
         torch_dtype="auto",  # low_cpu_mem_usage=True,
     );
 
