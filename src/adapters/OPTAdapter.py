@@ -6,6 +6,7 @@ from abc import ABC, abstractmethod
 from typing import List, Tuple, Dict, Any, Union, Optional
 from dataclasses import dataclass
 import logging
+from torch import Tensor
 
 from transformers.configuration_utils import PretrainedConfig
 
@@ -157,12 +158,12 @@ class OPTAdapter(ModelAdapter):
     def calibrate_model(
         self, n_samples: int, batch_size: int, target_layers: list[int], dataset="wikitext"
     ):
-        raise NotImplementedError("custom calibrate model not impl for llama")
+        raise NotImplementedError("custom calibrate model not impl for OPT")
 
 
 
 
 
     def compute_layer_energy(self, layer_idx: int, Ca: Tensor | None = None) -> MLPTensors:
-        raise NotImplementedError("compute_layer_energy not imp for llama");
+        raise NotImplementedError("compute_layer_energy not imp for OPT");
 
