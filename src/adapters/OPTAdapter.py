@@ -11,8 +11,8 @@ from transformers.configuration_utils import PretrainedConfig
 
 from src.model_utils import dtype_p, calib_device
 
-
 class OPTAdapter(ModelAdapter):
+
     @property
     def arch(self) -> str:
         return "opt"
@@ -127,14 +127,43 @@ class OPTAdapter(ModelAdapter):
         if new_o is not None:
             block.self_attn.out_proj = new_o
 
+
+
+
+
+
+
     def get_qk_weights(self, layer_idx: int) -> Tuple[torch.Tensor, torch.Tensor]:
         block = self.get_transformer_blocks()[layer_idx]
         W_q = block.self_attn.q_proj.weight
         W_k = block.self_attn.k_proj.weight
         return W_q, W_k
 
+
+
+
+
+
     def get_vo_weights(self, layer_idx: int) -> Tuple[torch.Tensor, torch.Tensor]:
         block = self.get_transformer_blocks()[layer_idx]
         W_v = block.self_attn.v_proj.weight
         W_o = block.self_attn.out_proj.weight
         return W_v, W_o
+
+
+
+
+
+    def calibrate_model(
+        self, n_samples: int, batch_size: int, target_layers: list[int], dataset="wikitext"
+    ):
+        raise NotImplementedError("custom calibrate model not impl for llama")
+
+
+
+
+
+    def calibrate_model(
+        self, n_samples: int, batch_size: int, target_layers: list[int], dataset="wikitext"
+    ):
+        raise NotImplementedError("custom calibrate model not impl for llama")
