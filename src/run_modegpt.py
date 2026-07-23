@@ -135,7 +135,9 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             target_layers=target_layers,
         );
 
-        print(f"MLP covariance Matrix: {cov_mlp.shape}, Queries Covariance {cov_q.shape}, Keys Covariacne {cov_k.shape}, Input Covariance {cov_x.shape}, Bi_score {bi_scores.shape}")
+        print(f"MLP covariance len: {len(cov_mlp)}, Queries Covariance {len(cov_q)}, Keys Covariacne {len(cov_k)}, Input Covariance {cov_x.shape}, Bi_score {bi_scores.shape}")
+        ## Inspect element shape
+        print(f"MLP covariance shape: {cov_mlp[0].shape}, Queries Covariance {cov_q[0].shape}, Keys Covariacne {cov_k[0].shape}, Input Covariance {cov_x.shape}, Bi_score {bi_scores.shape}")
         print(f"MLP covariance Matrix: {cov_mlp.mean()}, Queries Covariance {cov_q.mean()}, Keys Covariacne {cov_k.mean()}, Input Covariance {cov_x.mean()}, Bi_score {bi_scores.mean()}")
 
 
