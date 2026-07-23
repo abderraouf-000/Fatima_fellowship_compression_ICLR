@@ -135,85 +135,93 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             target_layers=target_layers,
         );
 
-        print(f"MLP covariance Matrix: {cov_mlp}, Queries Covariance {cov_q}, Keys Covariacne {cov_k}, Input Covariance {cov_x}, Bi_score {bi_scores}")
+        print(f"MLP covariance Matrix: {cov_mlp.shape}, Queries Covariance {cov_q.shape}, Keys Covariacne {cov_k.shape}, Input Covariance {cov_x.shape}, Bi_score {bi_scores.shape}")
+        print(f"MLP covariance Matrix: {cov_mlp.mean()}, Queries Covariance {cov_q.mean()}, Keys Covariacne {cov_k.mean()}, Input Covariance {cov_x.mean()}, Bi_score {bi_scores.mean()}")
 
-        layer_keep_ratios = allocate_global_sparsity(
-            bi_scores,
-            compression_ratio=config.compression_ratio,
-            smoothing=adapter.config.sparsity_smoothing,
-            max_sparsity=adapter.config.max_sparsity,
-            adapter=adapter,
-        )
 
-        if "mlp" in order:
-            compress_nystrom(
-                adapter=adapter,
-                cov=cov_mlp,
-                keep_ratios=layer_keep_ratios,
-                target_layers=target_layers,
-            )
+    #     layer_keep_ratios = allocate_global_sparsity(
+    #         bi_scores,
+    #         compression_ratio=config.compression_ratio,
+    #         smoothing=adapter.config.sparsity_smoothing,
+    #         max_sparsity=adapter.config.max_sparsity,
+    #         adapter=adapter,
+    #     )
 
-        if "qk" in order:
-            rms = compress_qk(
-                adapter=adapter,
-                cov=(cov_q, cov_k),
-                keep_ratios=layer_keep_ratios,
-                target_layers=target_layers,
-            )
-            rotary_masks.extend(rms)
+    #     if "mlp" in order:
 
-        if "vo" in order:
-            compress_vo(
-                adapter=adapter,
-                cov=cov_x,
-                keep_ratios=layer_keep_ratios,
-                target_layers=target_layers,
-            )
 
-        del cov_mlp, cov_q, cov_k, cov_x
-        cov_mlp, cov_q, cov_k, cov_x = None, None, None, None
-        gc.collect()
-        torch.cuda.empty_cache()
+    #         compress_nystrom(
+    #             adapter=adapter,
+    #             cov=cov_mlp,
+    #             keep_ratios=layer_keep_ratios,
+    #             target_layers=target_layers,
+    #         )
 
-    adapter.convert_model(saved_layers_dir=adapter.config.temp_storage_dir)
-    adapter.patch_config()
 
-    save_compressed_model(
-        adapter,
-        rotary_masks=rotary_masks,
-        save_dir=save_dir,
-        source_model_name=adapter.config.model,
-    )
 
-    del model
-    del tokenizer
-    del cov_k
-    del cov_q
-    del cov_x
-    del cov_mlp
 
-    torch.cuda.empty_cache()
 
-    gc.collect()
+    #     if "qk" in order:
+    #         rms = compress_qk(
+    #             adapter=adapter,
+    #             cov=(cov_q, cov_k),
+    #             keep_ratios=layer_keep_ratios,
+    #             target_layers=target_layers,
+    #         )
+    #         rotary_masks.extend(rms)
 
-    model, tokenizer = reload_compressed_model(save_dir)
+    #     if "vo" in order:
+    #         compress_vo(
+    #             adapter=adapter,
+    #             cov=cov_x,
+    #             keep_ratios=layer_keep_ratios,
+    #             target_layers=target_layers,
+    #         )
 
-    adapter.model = model
-    adapter.tokenizer = tokenizer
+    #     del cov_mlp, cov_q, cov_k, cov_x
+    #     cov_mlp, cov_q, cov_k, cov_x = None, None, None, None
+    #     gc.collect()
+    #     torch.cuda.empty_cache()
 
-    compressed_ppl = compute_perplexity(
-        model,
-        tokenizer,
-        dataset=adapter.config.dataset,
-        adapter=adapter,
-    )
+    # adapter.convert_model(saved_layers_dir=adapter.config.temp_storage_dir)
+    # adapter.patch_config()
 
-    adapter.metrics[f"ppl-{adapter.config.dataset}"] = compressed_ppl
-    adapter.save_metrics()
+    # save_compressed_model(
+    #     adapter,
+    #     rotary_masks=rotary_masks,
+    #     save_dir=save_dir,
+    #     source_model_name=adapter.config.model,
+    # )
 
-    logger.info(f"Compressed (PPL): {compressed_ppl}")
+    # del model
+    # del tokenizer
+    # del cov_k
+    # del cov_q
+    # del cov_x
+    # del cov_mlp
 
-    return compressed_ppl
+    # torch.cuda.empty_cache()
+
+    # gc.collect()
+
+    # model, tokenizer = reload_compressed_model(save_dir)
+
+    # adapter.model = model
+    # adapter.tokenizer = tokenizer
+
+    # compressed_ppl = compute_perplexity(
+    #     model,
+    #     tokenizer,
+    #     dataset=adapter.config.dataset,
+    #     adapter=adapter,
+    # )
+
+    # adapter.metrics[f"ppl-{adapter.config.dataset}"] = compressed_ppl
+    # adapter.save_metrics()
+
+    # logger.info(f"Compressed (PPL): {compressed_ppl}")
+
+    # return compressed_ppl
 
 
 
