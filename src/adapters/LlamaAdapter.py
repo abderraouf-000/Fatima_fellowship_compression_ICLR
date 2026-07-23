@@ -122,11 +122,6 @@ class LlamaAdapter(ModelAdapter):
 
 
 
-
-
-
-
-
     def calibrate_model(
         self, n_samples: int, batch_size: int, target_layers: list[int], dataset="wikitext"
     ):

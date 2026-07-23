@@ -203,4 +203,10 @@ def reload_compressed_model(model_dir: str, device="cuda:0", tokenizer_source: s
     logger.info(f"✔ Reloaded compressed model to {device} successfully.")
 
     model.eval()
+    
+    for name, module in model.named_modules():
+        print(name, "->", module.__class__.__name__)
+
+
+    
     return model, tokenizer

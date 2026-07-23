@@ -46,11 +46,29 @@ def __calibrate_model(
 ):
 
     model, tokenizer = adapter.model, adapter.tokenizer
+    print(f'------------- Adapter : {adapter}')
 
+    
     n_layers = adapter.n_layers
     n_experts = adapter.n_experts
     n_heads = adapter.n_heads
     head_dim = adapter.head_dim
+
+    ## Architecture printing information and properties for bug hunting
+    print(f"Adapter architecture : {adapter.arch}")
+    print(f"Adapter n_layers : {adapter.n_layers}")
+    print(f"Adapter n_experts : {adapter.n_experts}")
+    print(f"Adapter n_heads : {adapter.n_heads}")
+
+    try:
+        print(f"Adapter head_dim : {adapter.head_dim}")
+    except Exception as e:
+        print(f"Error accessing head_dim: {e}")
+        print("Adapter may not have head_dim attribute. Please check the adapter implementation.")
+        
+    ## What is the adapter
+    print(f"Adapter : {adapter}")
+
     arch = adapter.arch
     transformer_blocks = adapter.get_transformer_blocks()
 
@@ -67,6 +85,7 @@ def __calibrate_model(
 
 
     if adapter.calibs is None:
+
         adapter.calibs = load_calibration_texts(
             calib_size=n_samples,
             model=adapter.model,

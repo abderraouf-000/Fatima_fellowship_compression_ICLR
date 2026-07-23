@@ -135,6 +135,8 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             target_layers=target_layers,
         );
 
+        print(f"MLP covariance Matrix: {cov_mlp}, Queries Covariance {cov_q}, Keys Covariacne {cov_k}, Input Covariance {cov_x}, Bi_score {bi_scores}")
+
         layer_keep_ratios = allocate_global_sparsity(
             bi_scores,
             compression_ratio=config.compression_ratio,
