@@ -288,10 +288,10 @@ class ModelAdapter(ABC):
         return getattr(self.model_config, "intermediate_size", None)
 
     @property
-    def head_dim(self) -> int:
-        #### Problematic Code #####
-        return self.model_config.head_dim
-        # return self.d_model // self.n_heads
+    def head_dim(self):
+        if hasattr(self.model_config, "head_dim"):
+            return self.model_config.head_dim
+        return self.model_config.hidden_size // self.model_config.num_attention_heads
 
     @property
     def n_experts(self) -> int:
