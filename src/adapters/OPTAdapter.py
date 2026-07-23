@@ -21,8 +21,10 @@ class OPTAdapter(ModelAdapter):
     def get_transformer_blocks(self) -> nn.ModuleList:
         return self.model.model.decoder.layers
 
-    def get_n_inner(self, block) -> int:
-        return block.fc1.out_features
+    # def get_n_inner(self, block) -> int:
+    #     return block.fc1.out_features
+    def get_n_inner(self) -> int:
+        return self.model_config.ffn_dim;
 
     def register_hooks(
         self, layer_idx, block, cov_mlp_list, cov_q_list, cov_k_list, cov_x_list, handles, logger
