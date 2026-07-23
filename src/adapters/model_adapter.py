@@ -101,9 +101,16 @@ class ModelAdapter(ABC):
 
     def __init__(self, model: nn.Module, tokenizer=None):
         self.model = model
-        self.model_config: PretrainedConfig = model.config
+        self.model_config: PretrainedConfig = model.config;
+
+        print("MODEL CONFIG:")
+        for key, value in self.model_config.to_dict().items():
+            print(f"{key}: {value}")
+
         self.config: CompressionConfig = CompressionConfig()
+
         self.tokenizer = tokenizer
+
         self.calibs = None
 
         ModelAdapter.load_metrics()
@@ -282,6 +289,7 @@ class ModelAdapter(ABC):
 
     @property
     def head_dim(self) -> int:
+        #### Problematic Code #####
         return self.model_config.head_dim
         # return self.d_model // self.n_heads
 

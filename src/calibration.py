@@ -47,14 +47,19 @@ def __calibrate_model(
 
     model, tokenizer = adapter.model, adapter.tokenizer
     print(f'------------- Adapter : {adapter}')
-
     
     n_layers = adapter.n_layers
     n_experts = adapter.n_experts
     n_heads = adapter.n_heads
+
     print(f"Adapter architecture : {adapter.arch}")
+
     print(f"Adapter n_layers : {adapter.n_layers}")
+
     print(f"Adapter n_experts : {adapter.n_experts}")
+
+
+    ################ Problematic code #######
     head_dim = adapter.head_dim
 
     ## Architecture printing information and properties for bug hunting
