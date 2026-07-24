@@ -241,6 +241,11 @@ def compute_perplexity(
     elif dataset == "alpaca":
         texts = get_alpaca_eval_data()
         text = "\n\n".join(texts)
+
+    elif dataset == "GSM8K":
+        ## Just for evaluation, we can use the last 500 samples of the GSM8K dataset for evaluation
+        texts = load_GSM8K_eval_texts(n_samples=1000, tokenizer=tokenizer)[-150:]  # Use the last 250 samples for evaluation
+        text = "\n\n".join(texts)
     else:
         raise ValueError(f"Unknown dataset: {dataset}. Must be 'wikitext', 'c4', or 'alpaca'")
     testenc = tokenizer(text, return_tensors="pt")
