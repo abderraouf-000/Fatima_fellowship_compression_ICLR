@@ -243,8 +243,8 @@ def compute_perplexity(
         text = "\n\n".join(texts)
 
     elif dataset == "GSM8K":
-        ## Just for evaluation, we can use the last 500 samples of the GSM8K dataset for evaluation
-        texts = load_GSM8K_eval_texts(n_samples=1000, tokenizer=tokenizer)[-150:]  # Use the last 250 samples for evaluation
+        ## Just for evaluation, we can use 200 samples of the GSM8K dataset for evaluation, for now
+        texts = get_GSM8K_eval_data(n_samples=200)
         text = "\n\n".join(texts)
     else:
         raise ValueError(f"Unknown dataset: {dataset}. Must be 'wikitext', 'c4', or 'alpaca'")
@@ -350,7 +350,22 @@ def get_alpaca_eval_data(n_samples: int = 500):
     return formatted_texts
 
 
+def get_GSM8K_eval_data(n_samples: int = 200):
 
+    dataset = load_dataset("openai/gsm8k", "main", split="test")
+    dataset = dataset.select(range(len(dataset) - n_samples, len(dataset)))
+
+    formatted_texts = []
+    for example in dataset:
+        text = (
+            f"Below is an instruction that describes a task, paired with an input that provides further context. "
+            f"Write a response that appropriately completes the request.\n\n"
+            f"### Instruction:\n{example['question']}\n\n"
+            f"### Response:\n{example['answer']}"
+        )
+        formatted_texts.append(text)
+
+    return formatted_texts
 
 
 
