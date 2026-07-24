@@ -14,6 +14,12 @@ import random
 logger = logging.getLogger("MoDeGPT")
 
 
+
+
+
+
+
+
 def load_c4(tokenizer, texts, n_samples):
     random.seed(1234)
     seqlen = 2048
@@ -30,7 +36,20 @@ def load_c4(tokenizer, texts, n_samples):
     return calib_samples
 
 
+
+
+
+
+
+
 def load_calibration_texts(calib_size, model, tokenizer, batch_size: int, dataset="wikitext"):
+
+    ## MATHEMATICAL REASONING
+    if dataset == "GSM8K":
+        return load_GMS8K_texts(
+            calib_size=calib_size, model=model, tokenizer=tokenizer, batch_size=batch_size
+        )
+    
     if dataset == "alpaca":
         return load_alpaca_texts(
             calib_size=calib_size, model=model, tokenizer=tokenizer, batch_size=batch_size
@@ -68,6 +87,63 @@ def load_calibration_texts(calib_size, model, tokenizer, batch_size: int, datase
     return batches
 
 
+
+
+
+
+
+
+
+
+
+def load_GMS8K_texts(calib_size, model, tokenizer, batch_size: int, seed=1234):
+    def format_sample(sample):
+        return (
+            f"Below is an instruction that describes a task, paired with an input that provides further context. "
+            f"Write a response that appropriately completes the request.\n\n"
+            f"### Instruction:\n{sample['question']}\n\n"
+            f"### Response:\n"
+        ) + tokenizer.eos_token
+
+    dataset = load_dataset("openai/gsm8k", "main", split="train")
+    max_length = min(2048, model.config.max_position_embeddings)
+    dataset = dataset.shuffle(seed=seed)
+
+    n_tokens = max_length * calib_size
+    tokens = []
+
+    for sample in dataset:
+        text = format_sample(sample)
+        # ids of shape [num_tokens of text]
+        ids = tokenizer(text, return_tensors=None, add_special_tokens=False)["input_ids"]
+        tokens.extend(ids);
+        if len(tokens) >= n_tokens:
+            break
+
+    tokens = tokens[:n_tokens]
+
+    tokens = torch.tensor(tokens, dtype=torch.long)
+    tokens = tokens.view(calib_size, max_length)
+
+    batches = []
+    for i in range(0, calib_size, batch_size):
+        batch_tensor = tokens[i : i + batch_size]
+        batches.append(batch_tensor.to(device="cuda"))
+
+    # batched_tokens = tokens.view(-1, batch_size, max_length).to(device="cuda")
+
+    return batches
+
+
+## TODO
+def load_GSM8K_eval_texts(n_samples, tokenizer, seed=1234):
+    pass;
+
+
+
+
+
+
 def load_alpaca_texts(calib_size, model, tokenizer, batch_size, seed=1234):
     def format_sample(sample):
         if sample.get("input"):
@@ -91,7 +167,8 @@ def load_alpaca_texts(calib_size, model, tokenizer, batch_size, seed=1234):
 
     dataset = dataset.shuffle(seed=seed)
 
-    n_tokens = max_length * calib_size
+    n_tokens = max_length * calib_size;
+
     tokens = []
 
     for sample in dataset:
@@ -119,6 +196,11 @@ def load_alpaca_texts(calib_size, model, tokenizer, batch_size, seed=1234):
     return batches
 
 
+
+
+
+
+
 def chunk_text(model, tokenizer, long_texts: str, min_threshold):
     input_ids = tokenizer(
         long_texts, truncation=False, return_tensors="pt", add_special_tokens=False
@@ -131,7 +213,13 @@ def chunk_text(model, tokenizer, long_texts: str, min_threshold):
     return chunked
 
 
+
+
+
+
+
 @torch.no_grad()
+
 def compute_perplexity(
     model, tokenizer, bs=16, device="cuda", dataset="wikitext", adapter: ModelAdapter = None
 ):
@@ -225,6 +313,9 @@ def compute_perplexity(
     return ppl.item()
 
 
+
+
+
 def get_alpaca_eval_data(n_samples: int = 500):
     # tatsu-lab/alpaca only has a "train" split, so we hold out the
     # last `n_samples` examples as a pseudo-test set.
@@ -252,6 +343,11 @@ def get_alpaca_eval_data(n_samples: int = 500):
         formatted_texts.append(text)
 
     return formatted_texts
+
+
+
+
+
 
 
 @torch.no_grad()
