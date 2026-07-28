@@ -560,6 +560,7 @@ class ModelAdapter(ABC):
         def hook(module, inp, out):
             act = torch.nn.functional.relu(out.to(dtype=dtype_p, device=calib_device))
             H = act.detach().to(dtype=dtype_p).view(-1, act.size(-1))
+            
             cov_mlp_list[layer_idx] += (H.T @ H).to(device=calib_device)
 
         return hook
@@ -571,7 +572,7 @@ class ModelAdapter(ABC):
         def hook(module, inp, out):
             act = torch.nn.functional.relu(out.to(dtype=dtype_p, device=calib_device))
             H = act.detach().to(dtype=dtype_p).view(-1, act.size(-1))
-            activations_list[layer_idx] += H;
+            activations_list[layer_idx] += H.mean(dim=0, keepdim=True);
 
         return hook
 
