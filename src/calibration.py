@@ -25,7 +25,7 @@ def load_calibs(
     target_layers: list[int] = [],  # optional param for compressing target layers
 ):
 
-    cov_mlp, cov_q, cov_k, cov_x, bi_scores = __calibrate_model(
+    cov_mlp, cov_q, cov_k, cov_x, bi_scores, mlp_activations = __calibrate_model(
         adapter,
         n_samples=n_samples,
         batch_size=batch_size,
@@ -33,7 +33,7 @@ def load_calibs(
         target_layers=target_layers,
     )
 
-    return cov_mlp, cov_q, cov_k, cov_x, bi_scores
+    return cov_mlp, cov_q, cov_k, cov_x, bi_scores, mlp_activations
 
 
 @torch.no_grad()
@@ -116,8 +116,16 @@ def __calibrate_model(
 
     cov_x_list = [None for i in range(n_layers)]
 
+    mlp_activations = [None for i in range(n_layers)]
+
     for i in target_layers:
         
+        mlp_activations[i] = torch.zeros(
+            adapter.get_n_inner(),
+            dtype=dtype_p,
+            device=calib_device,
+        )
+
         cov_mlp_list[i] = torch.zeros(
             adapter.get_n_inner(),
             adapter.get_n_inner(),
@@ -125,7 +133,8 @@ def __calibrate_model(
             device=calib_device,
         )
 
-        cov_q_list[i] = torch.zeros(n_heads, head_dim, head_dim, dtype=dtype_p, device=calib_device)
+        cov_q_list[i] = torch.zeros(n_heads, head_dim, head_dim, dtype=dtype_p, device=calib_device);
+
         cov_k_list[i] = torch.zeros(
             adapter.n_kv_heads, head_dim, head_dim, dtype=dtype_p, device=calib_device
         )
@@ -136,6 +145,7 @@ def __calibrate_model(
     handles = []
 
     for layer_idx in target_layers:
+
         adapter.register_hooks(
             layer_idx,
             transformer_blocks[layer_idx],
@@ -143,12 +153,13 @@ def __calibrate_model(
             cov_q_list=cov_q_list,
             cov_k_list=cov_k_list,
             cov_x_list=cov_x_list,
+            mlp_activations=mlp_activations,
             handles=handles,
             logger=logger,
         )
 
-    model.eval()
 
+    model.eval()
     n_texts = 0
     
     for count, batch in enumerate(adapter.calibs):
@@ -187,4 +198,4 @@ def __calibrate_model(
 
     if logger:
         logger.info("Finished calibration and computed BI scores.")
-    return cov_mlp_list, cov_q_list, cov_k_list, cov_x_list, bi_scores
+    return cov_mlp_list, cov_q_list, cov_k_list, cov_x_list, bi_scores, mlp_activations

@@ -542,7 +542,8 @@ class ModelAdapter(ABC):
             device="cuda",
             dtype=torch.bfloat16,
             bias=True if original_o.bias is not None and bias else False,
-        )
+        );
+        
         new_layer_O.weight.data.copy_(O_heads)
         if original_o.bias is not None and bias and new_layer_O.bias is not None:
             new_layer_O.bias.data.copy_(original_o.bias.data)
@@ -562,6 +563,19 @@ class ModelAdapter(ABC):
             cov_mlp_list[layer_idx] += (H.T @ H).to(device=calib_device)
 
         return hook
+
+    
+    @staticmethod
+    def _make_fc_hook_activations(layer_idx, activations_list):
+        @torch.no_grad()
+        def hook(module, inp, out):
+            act = torch.nn.functional.relu(out.to(dtype=dtype_p, device=calib_device))
+            H = act.detach().to(dtype=dtype_p).view(-1, act.size(-1))
+            activations_list[layer_idx] += H;
+
+        return hook
+
+
 
     @staticmethod
     def _make_proj_hook(layer_idx, cov_list, n_heads, head_dim, d_model):

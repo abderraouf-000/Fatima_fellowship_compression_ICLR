@@ -27,16 +27,27 @@ class OPTAdapter(ModelAdapter):
         return self.model_config.ffn_dim;
 
     def register_hooks(
-        self, layer_idx, block, cov_mlp_list, cov_q_list, cov_k_list, cov_x_list, handles, logger
+        self, layer_idx, block, cov_mlp_list, cov_q_list, cov_k_list, cov_x_list,mlp_activations, handles, logger
     ):
-        handles.append(block.fc1.register_forward_hook(self._make_fc_hook(layer_idx, cov_mlp_list)))
+
+        ### Let's register an activation hook for the MLP layer
+        handles.append(block.fc1.register_forward_hook(self._make_fc_hook_activations(layer_idx, mlp_activations)));
+        
+        handles.append(block.fc1.register_forward_hook(self._make_fc_hook(layer_idx, cov_mlp_list)));
+
+
+
         handles.append(
             block.self_attn.q_proj.register_forward_hook(
                 self._make_proj_hook(
                     layer_idx, cov_q_list, self.n_heads, self.head_dim, self.d_model
                 )
             )
-        )
+        );
+
+
+
+
         handles.append(
             block.self_attn.k_proj.register_forward_hook(
                 self._make_proj_hook(
@@ -44,6 +55,8 @@ class OPTAdapter(ModelAdapter):
                 )
             )
         )
+
+
 
     def on_batch_end_step(self, layer_idx, x_in, cov_x_list):
         cov_x_list[layer_idx] += torch.sum(x_in.mT @ x_in, dim=0).to(device=calib_device)
@@ -161,7 +174,6 @@ class OPTAdapter(ModelAdapter):
         self, n_samples: int, batch_size: int, target_layers: list[int], dataset="wikitext"
     ):
         raise NotImplementedError("custom calibrate model not impl for OPT")
-
 
 
 
