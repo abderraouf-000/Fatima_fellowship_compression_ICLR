@@ -61,6 +61,11 @@ class OPTAdapter(ModelAdapter):
         block = self.get_transformer_blocks()[layer_idx]
         return MLPComponents(block=block, up_proj=block.fc1, down_proj=block.fc2)
 
+
+
+
+
+
     def get_mlp_tensors(self, layer_idx: int, expert_idx: int | None = None) -> MLPTensors:
         block = self.get_transformer_blocks()[layer_idx]
         return MLPTensors(
