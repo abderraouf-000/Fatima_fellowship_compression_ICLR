@@ -24,9 +24,13 @@ from src.model_utils import (
 
 from src.adapters.model_adapter import ModelAdapter
 from src.adapters.CompressionConfig import CompressionConfig
+
 import gc
+
+
 import optuna
-from visualizers.PCA_visualizer import PCAVisualizer
+
+from src.visualizers.PCA_visualizer import PCAVisualizer
 
 logger = logging.getLogger("MoDeGPT")
 logger.setLevel(logging.INFO)
