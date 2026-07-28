@@ -116,11 +116,11 @@ def __calibrate_model(
 
     cov_mlp_list = [None for i in range(n_layers)]
     
-    # cov_k_list = [None for i in range(n_layers)]
+    cov_k_list = [None for i in range(n_layers)]
     
-    # cov_q_list = [None for i in range(n_layers)]
+    cov_q_list = [None for i in range(n_layers)]
 
-    # cov_x_list = [None for i in range(n_layers)]
+    cov_x_list = [None for i in range(n_layers)]
 
     mlp_activations = [None for i in range(n_layers)]
 
@@ -140,14 +140,14 @@ def __calibrate_model(
             device=calib_device,
         )
 
-        # cov_q_list[i] = torch.zeros(n_heads, head_dim, head_dim, dtype=dtype_p, device=calib_device);
+        cov_q_list[i] = torch.zeros(n_heads, head_dim, head_dim, dtype=dtype_p, device=calib_device);
 
-        # cov_k_list[i] = torch.zeros(
-            # adapter.n_kv_heads, head_dim, head_dim, dtype=dtype_p, device=calib_device
-        # )
-        # cov_x_list[i] = torch.zeros(
-            # adapter.d_model, adapter.d_model, dtype=dtype_p, device=calib_device
-        # )
+        cov_k_list[i] = torch.zeros(
+            adapter.n_kv_heads, head_dim, head_dim, dtype=dtype_p, device=calib_device
+        )
+        cov_x_list[i] = torch.zeros(
+            adapter.d_model, adapter.d_model, dtype=dtype_p, device=calib_device
+        )
 
     handles = []
 
@@ -157,9 +157,9 @@ def __calibrate_model(
             layer_idx,
             transformer_blocks[layer_idx],
             cov_mlp_list=cov_mlp_list,
-            # cov_q_list=cov_q_list,
-            # cov_k_list=cov_k_list,
-            # cov_x_list=cov_x_list,
+            cov_q_list=cov_q_list,
+            cov_k_list=cov_k_list,
+            cov_x_list=cov_x_list,
             mlp_activations=mlp_activations,
             handles=handles,
             logger=logger,
@@ -199,11 +199,10 @@ def __calibrate_model(
     total_tokens = n_texts * 2048
     for layer_idx in target_layers:
         cov_mlp_list[layer_idx] /= total_tokens
-        # cov_x_list[layer_idx] /= total_tokens
-        # cov_k_list[layer_idx] /= total_tokens
-        # cov_q_list[layer_idx] /= total_tokens
+        cov_x_list[layer_idx] /= total_tokens
+        cov_k_list[layer_idx] /= total_tokens
+        cov_q_list[layer_idx] /= total_tokens
 
     if logger:
         logger.info("Finished calibration and computed BI scores.")
-    # return cov_mlp_list, cov_q_list, cov_k_list, cov_x_list, bi_scores, mlp_activations
-    return cov_mlp_list, None, None, None, bi_scores, mlp_activations
+    return cov_mlp_list, cov_q_list, cov_k_list, cov_x_list, bi_scores, mlp_activations
