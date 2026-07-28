@@ -171,10 +171,17 @@ def __calibrate_model(
     
     for count, batch in enumerate(adapter.calibs):
         n_texts += len(batch)
+        
+        print(f"Calibrating batch {count + 1}/{len(adapter.calibs)} with {len(batch)} samples.")
+
         outputs = model(batch, output_hidden_states=calc_bi_scores)
-        hidden_states = outputs.hidden_states
+
+        hidden_states = outputs.hidden_states;
+
         for layer_idx in range(n_layers):
+
             x_in: Tensor = hidden_states[layer_idx].to(dtype_p)  # [B, T, D]
+
             x_out = hidden_states[layer_idx + 1].to(dtype_p)  # [B, T, D]
 
             bi_scores[layer_idx] += (
@@ -182,9 +189,8 @@ def __calibrate_model(
             )
 
             del x_in, x_out
-        del hidden_states, outputs
 
-        # logger.info(f"Completed {count + 1} of {len(texts)} batches")
+        del hidden_states, outputs
 
 
     for h in handles:
@@ -196,7 +202,8 @@ def __calibrate_model(
     if calc_bi_scores:
         adapter.bi_scores = bi_scores
 
-    total_tokens = n_texts * 2048
+    total_tokens = n_texts * 2048;
+
     for layer_idx in target_layers:
         cov_mlp_list[layer_idx] /= total_tokens
         cov_x_list[layer_idx] /= total_tokens
