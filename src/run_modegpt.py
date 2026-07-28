@@ -26,6 +26,7 @@ from src.adapters.model_adapter import ModelAdapter
 from src.adapters.CompressionConfig import CompressionConfig
 import gc
 import optuna
+from visualizers.PCA_visualizer import PCAVisualizer
 
 logger = logging.getLogger("MoDeGPT")
 logger.setLevel(logging.INFO)
@@ -141,6 +142,12 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         print(f"MLP covariance Matrix: {cov_mlp[0].mean()}, Queries Covariance {cov_q[0].mean()}, Keys Covariacne {cov_k[0].mean()}, Input Covariance {cov_x[0].mean()}")
         print(f"MLP Activations shape: {mlp_activations[0].shape}, MLP Activations mean: {mlp_activations[0].mean()}");
 
+        #### Visulalization of the activations using PCA for the first layer and the last layer:
+        pca_visualizer = PCAVisualizer(mlp_activations)
+        pca_visualizer.matplotlib_visualize(0)
+        pca_visualizer.matplotlib_visualize(-1)
+
+        
     #     layer_keep_ratios = allocate_global_sparsity(
     #         bi_scores,
     #         compression_ratio=config.compression_ratio,
