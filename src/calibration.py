@@ -171,8 +171,10 @@ def __calibrate_model(
     
     for count, batch in enumerate(adapter.calibs):
         n_texts += len(batch)
-        
+
         print(f"Calibrating batch {count + 1}/{len(adapter.calibs)} with {len(batch)} samples.")
+        print(f"batch.shape: {batch.shape}")
+        print(f"Total texts processed: {n_texts}")
 
         outputs = model(batch, output_hidden_states=calc_bi_scores)
 
