@@ -149,7 +149,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         #### Visulalization of the activations using PCA for the first layer and the last layer:
         pca_visualizer = PCAVisualizer(mlp_activations)
         pca_visualizer.matplotlib_visualize(0)
-        pca_visualizer.matplotlib_visualize(-1)
+        pca_visualizer.matplotlib_visualize(11)
 
         
     #     layer_keep_ratios = allocate_global_sparsity(
