@@ -19,7 +19,7 @@ class PCAVisualizer:
         reduced_activations = pca.fit_transform(layer_activations)
 
         return reduced_activations
-    
+
     def matplotlib_visualize(self, layer_idx):
         reduced_activations = self.visualize(layer_idx)
 
@@ -29,4 +29,5 @@ class PCAVisualizer:
         plt.xlabel("Principal Component 1")
         plt.ylabel("Principal Component 2")
         plt.grid()
-        plt.show()
+        plt.savefig(f"pca_layer_{layer_idx}.png")
+        plt.close()
