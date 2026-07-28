@@ -36,7 +36,6 @@ class OPTAdapter(ModelAdapter):
         handles.append(block.fc1.register_forward_hook(self._make_fc_hook(layer_idx, cov_mlp_list)));
 
 
-
         handles.append(
             block.self_attn.q_proj.register_forward_hook(
                 self._make_proj_hook(
@@ -44,9 +43,6 @@ class OPTAdapter(ModelAdapter):
                 )
             )
         );
-
-
-
 
         handles.append(
             block.self_attn.k_proj.register_forward_hook(

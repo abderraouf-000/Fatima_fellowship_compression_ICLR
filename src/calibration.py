@@ -121,6 +121,7 @@ def __calibrate_model(
     for i in target_layers:
         
         mlp_activations[i] = torch.zeros(
+            1,
             adapter.get_n_inner(),
             dtype=dtype_p,
             device=calib_device,
