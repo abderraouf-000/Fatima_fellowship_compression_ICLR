@@ -27,9 +27,12 @@ class OPTAdapter(ModelAdapter):
         return self.model_config.ffn_dim;
 
     def register_hooks(
-        self, layer_idx, block, cov_mlp_list, cov_q_list, cov_k_list, cov_x_list,mlp_activations, handles, logger
+        self, layer_idx, block, cov_mlp_list, cov_q_list, cov_k_list, cov_x_list,mlp_activations:List[List[torch.Tensor]], handles, logger
     ):
 
+        ### type of mlp_activations
+        print(f"mlp_activations type: {type(mlp_activations)}")
+        print(f"mlp_activations[layer_idx] type: {type(mlp_activations[layer_idx])}")
         ### Let's register an activation hook for the MLP layer
         handles.append(block.fc1.register_forward_hook(self._make_fc_hook_activations(layer_idx, mlp_activations)));
         
