@@ -31,9 +31,10 @@ class OPTAdapter(ModelAdapter):
     ):
 
         ### type of mlp_activations
-        print(f"mlp_activations type: {type(mlp_activations)}")
-        print(f"mlp_activations[layer_idx] type: {type(mlp_activations[layer_idx])}")
+        print(f"mlp_activations type Register_hooks: {type(mlp_activations)}")
+        print(f"mlp_activations[layer_idx] type Register_hooks: {type(mlp_activations[layer_idx])}")
         ### Let's register an activation hook for the MLP layer
+
         handles.append(block.fc1.register_forward_hook(self._make_fc_hook_activations(layer_idx, mlp_activations)));
         
         handles.append(block.fc1.register_forward_hook(self._make_fc_hook(layer_idx, cov_mlp_list)));
