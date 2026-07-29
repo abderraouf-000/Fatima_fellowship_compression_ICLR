@@ -1,11 +1,12 @@
 from sklearn.decomposition import PCA
 import matplotlib.pyplot as plt
-
+import numpy as np
 
 
 class PCAVisualizer:
     def __init__(self, activations):
         self.activations = activations
+        
 
     # def load_precalculated_activations(self, activations):
     #     ## Load from a tor
@@ -18,10 +19,16 @@ class PCAVisualizer:
 
         # Get the activations for the specified layer
         layer_activations = self.activations[layer_idx].cpu().numpy()
+        if not np.isfinite(layer_activations).all():
+            print(f"Warning: NaNs or Infs detected in Layer {layer_idx} activations!")
+            layer_activations = np.nan_to_num(layer_activations, nan=0.0, posinf=0.0, neginf=0.0)
+
+
 
         print(f"Layer {layer_idx} activations shape: {layer_activations.shape}, mean: {layer_activations.mean()}, std: {layer_activations.std()}")
         # Perform PCA
         pca = PCA(n_components=2)
+
         reduced_activations = pca.fit_transform(layer_activations)
 
         return reduced_activations
