@@ -147,6 +147,8 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         print(f"MLP Activations shape: {mlp_activations[0].shape}, MLP Activations mean: {mlp_activations[0].mean()}");
 
         #### Visulalization of the activations using PCA for the first layer and the last layer:
+        ## float type
+        print(f"MLP Activations dtype: {mlp_activations[0].dtype}, MLP Activations device: {mlp_activations[0].device}");
         pca_visualizer = PCAVisualizer(mlp_activations);
         pca_visualizer.matplotlib_visualize(0)
         pca_visualizer.matplotlib_visualize(11)
