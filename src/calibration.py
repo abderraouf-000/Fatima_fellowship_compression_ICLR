@@ -162,15 +162,6 @@ def __calibrate_model(
             logger=logger,
         );
 
-        if isinstance(mlp_activations[layer_idx], list):
-
-            if len(mlp_activations[layer_idx]) > 0:
-                mlp_activations[layer_idx] = torch.cat(mlp_activations[layer_idx], dim=0)
-            else:
-                mlp_activations[layer_idx] = torch.zeros(0, adapter.get_n_inner())
-
-
-
     model.eval()
     n_texts = 0
     
@@ -216,6 +207,11 @@ def __calibrate_model(
         cov_x_list[layer_idx] /= total_tokens
         cov_k_list[layer_idx] /= total_tokens
         cov_q_list[layer_idx] /= total_tokens
+        if isinstance(mlp_activations[layer_idx], list):
+            if len(mlp_activations[layer_idx]) > 0:
+                mlp_activations[layer_idx] = torch.cat(mlp_activations[layer_idx], dim=0)
+            else:
+                mlp_activations[layer_idx] = torch.zeros(0, adapter.get_n_inner())
 
     if logger:
         logger.info("Finished calibration and computed BI scores.")
