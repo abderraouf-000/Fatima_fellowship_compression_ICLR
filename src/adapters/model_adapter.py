@@ -569,11 +569,14 @@ class ModelAdapter(ABC):
 
 
     @staticmethod
-    def _make_fc_hook_activations(layer_idx:int, activations_list:list):
+    def _make_fc_hook_activations(layer_idx:int, activations_list:list[list[torch.Tensor]]):
         @torch.no_grad()
         def hook(module, inp, out):
             act = torch.nn.functional.relu(out.to(dtype=dtype_p, device=calib_device))
             H = act.detach().to(dtype=dtype_p).view(-1, act.size(-1))
+            ##activations_list type display
+            print(f"activations_list type: {type(activations_list)}")
+            print(f"activations_list[layer_idx] type: {type(activations_list[layer_idx])}")
             activations_list[layer_idx].append(H.to(dtype=torch.float64).cpu())
         return hook
 
