@@ -161,10 +161,13 @@ def __calibrate_model(
             handles=handles,
             logger=logger,
         )
+        if isinstance(mlp_activations[layer_idx], list):
+            if len(mlp_activations[layer_idx]) > 0:
+                mlp_activations[layer_idx] = torch.cat(mlp_activations[layer_idx], dim=0)
+            else:
+                # Fallback if no data was collected
+                mlp_activations[layer_idx] = torch.zeros(0, adapter.get_n_inner())
 
-        if len(mlp_activations[layer_idx]) > 0:
-            print(f"Layer {layer_idx} MLP activations shape: {mlp_activations[layer_idx].shape}, mean: {mlp_activations[layer_idx].mean()}")
-            mlp_activations[layer_idx] = torch.cat(mlp_activations[layer_idx], dim=0)
 
 
     model.eval()
