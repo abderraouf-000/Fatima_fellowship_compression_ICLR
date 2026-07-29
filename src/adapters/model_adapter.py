@@ -325,6 +325,7 @@ class ModelAdapter(ABC):
         cov_q_list: List[List[torch.Tensor]],
         cov_k_list: List[List[torch.Tensor]],
         cov_x_list: List[torch.Tensor],
+        mlp_activations:List[List[torch.Tensor]],
         handles: List[Any],
         logger: logging.Logger,
     ):
@@ -568,7 +569,7 @@ class ModelAdapter(ABC):
 
 
     @staticmethod
-    def _make_fc_hook_activations(layer_idx, activations_list):
+    def _make_fc_hook_activations(layer_idx:int, activations_list:list):
         @torch.no_grad()
         def hook(module, inp, out):
             act = torch.nn.functional.relu(out.to(dtype=dtype_p, device=calib_device))
