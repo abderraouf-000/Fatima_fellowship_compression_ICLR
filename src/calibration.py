@@ -122,8 +122,8 @@ def __calibrate_model(
 
     cov_x_list = [None for i in range(n_layers)]
 
-    mlp_activations = [None for i in range(n_layers)]
-
+    mlp_activations = [[] for _ in range(n_layers)];
+    
     for i in target_layers:
         
         # mlp_activations[i] = torch.zeros(
