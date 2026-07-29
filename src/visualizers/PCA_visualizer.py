@@ -99,7 +99,7 @@ class PCAVisualizer:
         plt.grid(True, linestyle="--", alpha=0.5)
         
         if save_path is None:
-            save_path = f"pca_layer_{layer_idx}.png"
+            save_path = f"pca_layer_{layer_idx}_{self.dataset_name}.png"
             
         plt.savefig(save_path, dpi=300, bbox_inches="tight")
         plt.close()
