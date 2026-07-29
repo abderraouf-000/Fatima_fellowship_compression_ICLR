@@ -577,6 +577,8 @@ class ModelAdapter(ABC):
         return hook
 
 
+
+
     @staticmethod
     def _make_proj_hook(layer_idx, cov_list, n_heads, head_dim, d_model):
         @torch.no_grad()

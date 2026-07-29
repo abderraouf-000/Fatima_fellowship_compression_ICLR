@@ -161,6 +161,8 @@ def __calibrate_model(
             handles=handles,
             logger=logger,
         )
+        if len(mlp_activations[layer_idx]) > 0:
+            mlp_activations[layer_idx] = torch.cat(mlp_activations[layer_idx], dim=0)
 
 
     model.eval()
