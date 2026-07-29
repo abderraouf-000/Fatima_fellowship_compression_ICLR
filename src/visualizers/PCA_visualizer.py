@@ -7,6 +7,11 @@ class PCAVisualizer:
     def __init__(self, activations):
         self.activations = activations
 
+    # def load_precalculated_activations(self, activations):
+    #     ## Load from a tor
+    #     self.activations = activations
+
+
     def visualize(self, layer_idx):
         if layer_idx < 0 or layer_idx >= len(self.activations):
             raise ValueError(f"Layer index {layer_idx} is out of bounds.")
@@ -14,6 +19,7 @@ class PCAVisualizer:
         # Get the activations for the specified layer
         layer_activations = self.activations[layer_idx].cpu().numpy()
 
+        print(f"Layer {layer_idx} activations shape: {layer_activations.shape}, mean: {layer_activations.mean()}, std: {layer_activations.std()}")
         # Perform PCA
         pca = PCA(n_components=2)
         reduced_activations = pca.fit_transform(layer_activations)
