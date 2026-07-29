@@ -26,8 +26,8 @@ class PCAVisualizer:
         # 2. Check for zero variance / dead neurons across 2048 tokens
         # Safe standard deviation calculation along token dimension (axis=0)
         feature_stds = np.std(layer_activations, axis=0)
+        print(f"Layer {layer_idx}: Feature stds min: {feature_stds.min()}, max: {feature_stds.max()}, mean: {feature_stds.mean()}")
         non_zero_var_mask = feature_stds > 1e-12
-
         # Combine masks: column must be finite AND have active variance
         good_neurons_mask = valid_finite_mask & non_zero_var_mask
         
