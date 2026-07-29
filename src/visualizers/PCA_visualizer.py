@@ -52,10 +52,9 @@ class PCAVisualizer:
 
         # Extract layer activations and convert to float64 numpy array
         act = self.activations[layer_idx]
+
         if isinstance(act, torch.Tensor):
-            layer_activations = act.detach().cpu().to(torch.float64).numpy()
-        else:
-            layer_activations = np.asarray(act, dtype=np.float64)
+            layer_activations = act.detach().cpu().numpy()
 
         # Filter bad/dead neurons along the 3072 dimension
         clean_activations = self.filter_bad_neurons(layer_activations, layer_idx)
