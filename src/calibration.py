@@ -123,7 +123,7 @@ def __calibrate_model(
     cov_x_list = [None for i in range(n_layers)]
 
     mlp_activations = [[] for _ in range(n_layers)];
-    
+
     for i in target_layers:
         
         # mlp_activations[i] = torch.zeros(
@@ -160,12 +160,13 @@ def __calibrate_model(
             mlp_activations=mlp_activations,
             handles=handles,
             logger=logger,
-        )
+        );
+
         if isinstance(mlp_activations[layer_idx], list):
+
             if len(mlp_activations[layer_idx]) > 0:
                 mlp_activations[layer_idx] = torch.cat(mlp_activations[layer_idx], dim=0)
             else:
-                # Fallback if no data was collected
                 mlp_activations[layer_idx] = torch.zeros(0, adapter.get_n_inner())
 
 
