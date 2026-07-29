@@ -567,22 +567,14 @@ class ModelAdapter(ABC):
 
 
 
-
-
-
-    
     @staticmethod
     def _make_fc_hook_activations(layer_idx, activations_list):
         @torch.no_grad()
         def hook(module, inp, out):
             act = torch.nn.functional.relu(out.to(dtype=dtype_p, device=calib_device))
-            H = act.detach().to(dtype=dtype_p).view(-1, act.size(-1));
-            print(f"Layer {layer_idx} activations shape: {H.shape}, mean: {H.mean()}, std: {H.std()}");
-            activations_list[layer_idx] += H.mean(dim=0, keepdim=True);
-            
-
+            H = act.detach().to(dtype=dtype_p).view(-1, act.size(-1))
+            activations_list[layer_idx].append(H.to(dtype=torch.float64).cpu())
         return hook
-
 
 
     @staticmethod
