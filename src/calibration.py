@@ -126,9 +126,9 @@ def __calibrate_model(
 
     for i in target_layers:
         
-        mlp_activations[i] = torch.zeros(
-            2048*batch_size, adapter.get_n_inner(), dtype=dtype_p, device=calib_device
-        );
+        # mlp_activations[i] = torch.zeros(
+        #     2048*batch_size, adapter.get_n_inner(), dtype=dtype_p, device=calib_device
+        # );
 
         cov_mlp_list[i] = torch.zeros(
             adapter.get_n_inner(),
@@ -161,7 +161,9 @@ def __calibrate_model(
             handles=handles,
             logger=logger,
         )
+
         if len(mlp_activations[layer_idx]) > 0:
+            print(f"Layer {layer_idx} MLP activations shape: {mlp_activations[layer_idx].shape}, mean: {mlp_activations[layer_idx].mean()}")
             mlp_activations[layer_idx] = torch.cat(mlp_activations[layer_idx], dim=0)
 
 
