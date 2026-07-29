@@ -8,11 +8,18 @@ from sklearn.decomposition import PCA
 import torch
 
 class PCAVisualizer:
-    def __init__(self, activations):
+    def __init__(self, activations, dataset_name):
         """
         activations: List of Tensors or Arrays per layer, each shaped (2048, 3072)
+        dataset_name: Name of the dataset used for visualization
         """
         self.activations = activations
+        self.dataset_name = dataset_name
+        self.color_map = {
+            "wikitext": "tab:blue",
+            "c4": "tab:orange",
+            "alpaca": "tab:green",
+            "GSM8K": "tab:red",}
 
     def filter_bad_neurons(self, layer_activations, layer_idx):
         """
@@ -57,9 +64,6 @@ class PCAVisualizer:
 
         if isinstance(act, torch.Tensor):
             layer_activations = act.detach().cpu().numpy()
-
-        print(layer_activations[1:5, :5])  # Print a small slice of the activations for inspection
-        # Filter bad/dead neurons along the 3072 dimension
         clean_activations = self.filter_bad_neurons(layer_activations, layer_idx)
 
         # Perform PCA on the cleaned (2048, N_active) matrix
@@ -82,16 +86,16 @@ class PCAVisualizer:
             reduced_activations[:, 1], 
             alpha=0.5, 
             s=12, 
-            c="tab:blue", 
+            c=self.color_map.get(self.dataset_name, "tab:blue"), 
             edgecolors="none"
         )
         
         pc1_pct = explained_var[0] * 100
         pc2_pct = explained_var[1] * 100
         
-        plt.title(f"PCA of Activations (2048 Tokens) - Layer {layer_idx}")
-        plt.xlabel(f"Principal Component 1 ({pc1_pct:.2f}% var)")
-        plt.ylabel(f"Principal Component 2 ({pc2_pct:.2f}% var)")
+        # plt.title(f"PCA of Activations (2048 Tokens) - Layer {layer_idx}")
+        # plt.xlabel(f"Principal Component 1 ({pc1_pct:.2f}% var)")
+        # plt.ylabel(f"Principal Component 2 ({pc2_pct:.2f}% var)")
         plt.grid(True, linestyle="--", alpha=0.5)
         
         if save_path is None:

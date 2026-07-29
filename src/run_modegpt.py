@@ -151,7 +151,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         print(f"MLP Activations dtype: {mlp_activations[0].dtype}, MLP Activations device: {mlp_activations[0].device}");
         print("Layer 0 tensor norm:", torch.norm(mlp_activations[0]))
         print("Layer 0 tensor shape:", mlp_activations[0].shape)
-        pca_visualizer = PCAVisualizer(mlp_activations);
+        pca_visualizer = PCAVisualizer(mlp_activations, adapter.config.dataset);
         pca_visualizer.matplotlib_visualize(0)
         pca_visualizer.matplotlib_visualize(11)
 
