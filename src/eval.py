@@ -176,8 +176,11 @@ def load_alpaca_reformulated_texts(calib_size, model, tokenizer, batch_size, ref
     ## load from json file: src\calibration_datasets\perturbated_calibrations\alpaca_perturbed.jsonl
     dataset = load_dataset("json", data_files={"train": f"src/calibration_datasets/perturbated_calibrations/alpaca_reformulated/reformulation_{reformulation_rate*100:.0f}.jsonl"}, split="train");
 
-    ## because the dataset is small, we can upsample it to the required calib_size
-    dataset = dataset.shuffle(seed=seed).select(range(1000));
+    ## Let's upsample to 1000 samples if the dataset is smaller than that
+    if len(dataset) < 1000:
+        dataset = dataset.shuffle(seed=seed).select(range(len(dataset)))
+        dataset = dataset.concatenate(dataset.shuffle(seed=seed).select(range(len(dataset))))
+        dataset = dataset.shuffle(seed=seed).select(range(1000))
 
     max_length = min(2048, model.config.max_position_embeddings);
 
