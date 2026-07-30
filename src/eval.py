@@ -154,6 +154,7 @@ def load_GSM8K_eval_texts(n_samples, tokenizer, seed=1234):
 
 
 def load_alpaca_reformulated_texts(calib_size, model, tokenizer, batch_size, reformulation_rate = 0.2, seed=1234):
+
     def format_sample(sample):
         if sample.get("input"):
             return (
@@ -173,7 +174,9 @@ def load_alpaca_reformulated_texts(calib_size, model, tokenizer, batch_size, ref
         
     ## load from json file: src\calibration_datasets\perturbated_calibrations\alpaca_perturbed.jsonl
     dataset = load_dataset("json", data_files={"train": f"src/calibration_datasets/perturbated_calibrations/alpaca_reformulated/reformulation_{reformulation_rate*100:.0f}.jsonl"}, split="train");
+
     max_length = min(2048, model.config.max_position_embeddings);
+    print(f"max_length: {max_length}")
 
     n_tokens = max_length * calib_size;
 
@@ -205,10 +208,8 @@ def load_alpaca_reformulated_texts(calib_size, model, tokenizer, batch_size, ref
 
 
 
-    
-    
-    
-    
+
+
 
 
 
