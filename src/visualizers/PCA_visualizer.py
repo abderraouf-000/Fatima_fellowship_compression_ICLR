@@ -27,17 +27,13 @@ class PCAVisualizer:
         """
         n_tokens, n_features = layer_activations.shape
 
-        # 1. Check for non-finite values (NaN / Inf) column-wise
         valid_finite_mask = np.isfinite(layer_activations).all(axis=0)
 
-        # 2. Check for zero variance / dead neurons across 2048 tokens
-        # Safe standard deviation calculation along token dimension (axis=0)
         feature_stds = np.std(layer_activations, axis=0);
 
         print(f"Layer {layer_idx}: Feature stds min: {feature_stds.min()}, max: {feature_stds.max()}, mean: {feature_stds.mean()}")
 
         non_zero_var_mask = feature_stds > 1e-12
-        # Combine masks: column must be finite AND have active variance
         good_neurons_mask = valid_finite_mask & non_zero_var_mask
         
         n_good = np.sum(good_neurons_mask)
@@ -59,14 +55,12 @@ class PCAVisualizer:
         if layer_idx < 0 or layer_idx >= len(self.activations):
             raise ValueError(f"Layer index {layer_idx} is out of bounds.")
 
-        # Extract layer activations and convert to float64 numpy array
         act = self.activations[layer_idx]
 
         if isinstance(act, torch.Tensor):
             layer_activations = act.detach().cpu().numpy()
         clean_activations = self.filter_bad_neurons(layer_activations, layer_idx)
 
-        # Perform PCA on the cleaned (2048, N_active) matrix
         pca = PCA(n_components=n_components)
         reduced_activations = pca.fit_transform(clean_activations)
         
@@ -80,7 +74,6 @@ class PCAVisualizer:
 
         plt.figure(figsize=(8, 6))
         
-        # Plot all 2048 tokens in the 2D principal component space
         plt.scatter(
             reduced_activations[:, 0], 
             reduced_activations[:, 1], 
@@ -89,13 +82,15 @@ class PCAVisualizer:
             c=self.color_map.get(self.dataset_name, "tab:blue"), 
             edgecolors="none"
         )
+        ## show PCA directions
+        plt.quiver(0, 0, 
+            explained_var[0], explained_var[1], 
+            angles='xy', scale_units='xy', scale=1, color='red', alpha=0.7, label='PCA Direction'
+        )
         
-        pc1_pct = explained_var[0] * 100
-        pc2_pct = explained_var[1] * 100
-        
-        # plt.title(f"PCA of Activations (2048 Tokens) - Layer {layer_idx}")
-        # plt.xlabel(f"Principal Component 1 ({pc1_pct:.2f}% var)")
-        # plt.ylabel(f"Principal Component 2 ({pc2_pct:.2f}% var)")
+        plt.xlabel(f"PCA Dimension 1")
+        plt.ylabel(f"PCA Dimension 2")
+
         plt.grid(True, linestyle="--", alpha=0.5)
         
         if save_path is None:
