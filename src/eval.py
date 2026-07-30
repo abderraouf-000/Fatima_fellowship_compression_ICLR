@@ -316,6 +316,11 @@ def compute_perplexity(
     elif dataset == "alpaca":
         texts = get_alpaca_eval_data()
         text = "\n\n".join(texts)
+    
+    elif dataset.startswith("alpaca_reformulated"):
+        ## We can evaluate with normal alpaca evaluation data
+        texts = get_alpaca_eval_data()
+        text = "\n\n".join(texts)
 
     elif dataset == "GSM8K":
         ## Just for evaluation, we can use 200 samples of the GSM8K dataset for evaluation, for now
