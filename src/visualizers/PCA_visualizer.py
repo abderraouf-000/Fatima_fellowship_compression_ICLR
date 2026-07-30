@@ -19,7 +19,8 @@ class PCAVisualizer:
             "wikitext": "tab:blue",
             "c4": "tab:orange",
             "alpaca": "tab:green",
-            "GSM8K": "tab:red",}
+            "GSM8K": "tab:red",
+            "alpaca_reformulated_80": "tab:purple",}
 
     def filter_bad_neurons(self, layer_activations, layer_idx):
         """
