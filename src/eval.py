@@ -53,11 +53,22 @@ def load_calibration_texts(calib_size, model, tokenizer, batch_size: int, datase
     if dataset == "alpaca":
         return load_alpaca_texts(
             calib_size=calib_size, model=model, tokenizer=tokenizer, batch_size=batch_size
+        );
+
+    if dataset.startswith("alpaca_reformulated"):
+        reformulation_rate = float(dataset.split("_")[-1]) / 100.0
+        return load_alpaca_reformulated_texts(
+            calib_size=calib_size,
+            model=model,
+            tokenizer=tokenizer,
+            batch_size=batch_size,
+            reformulation_rate=reformulation_rate,
         )
 
     if dataset == "wikitext":
         dataset_obj = load_dataset("wikitext", "wikitext-2-raw-v1", split="train")
         joined_texts = "\n\n".join(dataset_obj["text"])
+
     elif dataset == "c4":
         dataset_obj = load_dataset(
             "json",
@@ -142,6 +153,64 @@ def load_GSM8K_eval_texts(n_samples, tokenizer, seed=1234):
 
 
 
+def load_alpaca_reformulated_texts(calib_size, model, tokenizer, batch_size, reformulation_rate = 0.2, seed=1234):
+    def format_sample(sample):
+        if sample.get("input"):
+            return (
+                f"Below is an instruction that describes a task, paired with an input that provides further context. "
+                f"Write a response that appropriately completes the request.\n\n"
+                f"### Instruction:\n{sample['instruction']}\n\n"
+                f"### Input:\n{sample['input'] if 'input' in sample else ''}\n\n"
+                f"### Response:\n"
+            ) + tokenizer.eos_token
+        else:
+            return (
+                f"Below is an instruction that describes a task. "
+                f"Write a response that appropriately completes the request.\n\n"
+                f"### Instruction:\n{sample['instruction']}\n\n"
+                f"### Response:\n"
+            ) + tokenizer.eos_token
+        
+    ## load from json file: src\calibration_datasets\perturbated_calibrations\alpaca_perturbed.jsonl
+    dataset = load_dataset("json", data_files={"train": f"src/calibration_datasets/perturbated_calibrations/alpaca_reformulated/reformulation_{reformulation_rate*100:.0f}.jsonl"}, split="train");
+    max_length = min(2048, model.config.max_position_embeddings);
+
+    n_tokens = max_length * calib_size;
+
+    tokens = []
+
+    for sample in dataset:
+        text = format_sample(sample)
+
+        # ids of shape [num_tokens of text]
+        ids = tokenizer(text, return_tensors=None, add_special_tokens=False)["input_ids"]
+        tokens.extend(ids)
+
+        if len(tokens) >= n_tokens:
+            break
+
+    tokens = tokens[:n_tokens]
+
+    tokens = torch.tensor(tokens, dtype=torch.long)
+    tokens = tokens.view(calib_size, max_length)
+
+    batches = []
+    for i in range(0, calib_size, batch_size):
+        batch_tensor = tokens[i : i + batch_size]
+        batches.append(batch_tensor.to(device="cuda"))
+
+    # batched_tokens = tokens.view(-1, batch_size, max_length).to(device="cuda")
+
+    return batches
+
+
+
+    
+    
+    
+    
+
+
 
 
 def load_alpaca_texts(calib_size, model, tokenizer, batch_size, seed=1234):
@@ -219,6 +288,12 @@ def chunk_text(model, tokenizer, long_texts: str, min_threshold):
 
 
 @torch.no_grad()
+
+
+
+
+
+
 
 def compute_perplexity(
     model, tokenizer, bs=16, device="cuda", dataset="wikitext", adapter: ModelAdapter = None
@@ -316,6 +391,16 @@ def compute_perplexity(
     torch.cuda.empty_cache()
 
     return ppl.item()
+
+
+
+
+
+
+
+
+
+
 
 
 
