@@ -82,12 +82,7 @@ class PCAVisualizer:
             c=self.color_map.get(self.dataset_name, "tab:blue"), 
             edgecolors="none"
         )
-        ## show PCA directions
-        plt.quiver(0, 0, 
-            explained_var[0], explained_var[1], 
-            angles='xy', scale_units='xy', scale=1, color='red', alpha=0.7, label='PCA Direction'
-        )
-        
+
         plt.xlabel(f"PCA Dimension 1")
         plt.ylabel(f"PCA Dimension 2")
 
