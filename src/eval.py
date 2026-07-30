@@ -50,12 +50,12 @@ def load_calibration_texts(calib_size, model, tokenizer, batch_size: int, datase
             calib_size=calib_size, model=model, tokenizer=tokenizer, batch_size=batch_size
         )
     
-    if dataset == "alpaca":
+    elif dataset == "alpaca":
         return load_alpaca_texts(
             calib_size=calib_size, model=model, tokenizer=tokenizer, batch_size=batch_size
         );
 
-    if dataset.startswith("alpaca_reformulated"):
+    elif dataset.startswith("alpaca_reformulated"):
         reformulation_rate = float(dataset.split("_")[-1]) / 100.0
         return load_alpaca_reformulated_texts(
             calib_size=calib_size,
@@ -65,7 +65,7 @@ def load_calibration_texts(calib_size, model, tokenizer, batch_size: int, datase
             reformulation_rate=reformulation_rate,
         )
 
-    if dataset == "wikitext":
+    elif dataset == "wikitext":
         dataset_obj = load_dataset("wikitext", "wikitext-2-raw-v1", split="train")
         joined_texts = "\n\n".join(dataset_obj["text"])
 

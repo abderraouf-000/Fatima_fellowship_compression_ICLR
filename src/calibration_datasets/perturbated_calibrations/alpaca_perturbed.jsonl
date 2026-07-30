@@ -1,0 +1,843 @@
+[
+  {
+    "original": {
+      "instruction": "Give three tips for staying healthy.",
+      "input": "",
+      "output": "1.Eat a balanced diet and make sure to include plenty of fruits and vegetables. \n2. Exercise regularly to keep your body active and strong. \n3. Get enough sleep and maintain a consistent sleep schedule."
+    },
+    "reformulations": {
+      "20_percent": {
+        "instruction": "Provide three tips for staying healthy.",
+        "input": "",
+        "output": "1. Eat a balanced diet and be sure to include lots of fruits and vegetables.\n2. Exercise regularly to keep your body strong and active.\n3. Get sufficient sleep and stick to a consistent sleep schedule."
+      },
+      "40_percent": {
+        "instruction": "Share three suggestions for maintaining good health.",
+        "input": "",
+        "output": "1. Maintain a balanced diet with plenty of fruits and vegetables.\n2. Stay physically active through regular exercise.\n3. Prioritize adequate sleep and keep a consistent sleep routine."
+      },
+      "60_percent": {
+        "instruction": "List three pieces of advice for living a healthy lifestyle.",
+        "input": "",
+        "output": "1. Eating a well-rounded diet rich in fruits and vegetables supports overall health.\n2. Regular physical activity keeps the body strong.\n3. Consistent, adequate sleep is essential for wellbeing."
+      },
+      "80_percent": {
+        "instruction": "What advice would you give someone who wants to stay healthy? Name three things.",
+        "input": "",
+        "output": "First, focus on nutrition -- a diet full of fruits and vegetables goes a long way. Second, make time for regular physical activity to keep your body in shape. Third, don't skimp on rest -- aim for consistent, sufficient sleep every night."
+      }
+    }
+  },
+  {
+    "original": {
+      "instruction": "What are the three primary colors?",
+      "input": "",
+      "output": "The three primary colors are red, blue, and yellow."
+    },
+    "reformulations": {
+      "20_percent": {
+        "instruction": "What are the three primary colours?",
+        "input": "",
+        "output": "The three primary colours are red, blue, and yellow."
+      },
+      "40_percent": {
+        "instruction": "Name the three primary colors.",
+        "input": "",
+        "output": "Red, blue, and yellow are the three primary colors."
+      },
+      "60_percent": {
+        "instruction": "Which three colors are considered primary?",
+        "input": "",
+        "output": "Red, blue, and yellow are classified as the primary colors."
+      },
+      "80_percent": {
+        "instruction": "Can you tell me which colors make up the basic set of primary colors?",
+        "input": "",
+        "output": "The basic set of primary colors consists of red, blue, and yellow."
+      }
+    }
+  },
+  {
+    "original": {
+      "instruction": "Describe the structure of an atom.",
+      "input": "",
+      "output": "An atom is made up of a nucleus, which contains protons and neutrons, surrounded by electrons that travel in orbits around the nucleus. The protons and neutrons have a positive charge, while the electrons have a negative charge, resulting in an overall neutral atom. The number of each particle determines the atomic number and the type of atom."
+    },
+    "reformulations": {
+      "20_percent": {
+        "instruction": "Explain the structure of an atom.",
+        "input": "",
+        "output": "An atom consists of a nucleus, containing protons and neutrons, surrounded by electrons that orbit around it. The protons and neutrons carry a positive charge, while the electrons carry a negative charge, making the atom overall neutral. The count of each particle determines the atomic number and the type of atom."
+      },
+      "40_percent": {
+        "instruction": "Give a description of an atom's structure.",
+        "input": "",
+        "output": "At the center of an atom is a nucleus made up of protons and neutrons, with electrons circling around it in orbits. The nucleus's protons and neutrons hold a positive charge, whereas the surrounding electrons hold a negative charge, keeping the atom neutral overall. An atom's type and atomic number are determined by how many of each particle it has."
+      },
+      "60_percent": {
+        "instruction": "How is an atom structured?",
+        "input": "",
+        "output": "Every atom has a central nucleus composed of protons and neutrons, around which electrons move in orbital paths. Because the nucleus carries a positive charge and the electrons carry a negative one, the atom as a whole is electrically neutral. The specific number of protons, neutrons, and electrons defines what type of atom it is and its atomic number."
+      },
+      "80_percent": {
+        "instruction": "Can you break down what an atom is made of?",
+        "input": "",
+        "output": "Picture an atom as having a dense core -- the nucleus -- made of protons and neutrons, with electrons circling it in orbit. Since the core is positively charged and the orbiting electrons are negatively charged, everything balances out to a neutral atom overall. What distinguishes one atom from another, including its atomic number, comes down to how many of these particles it contains."
+      }
+    }
+  },
+  {
+    "original": {
+      "instruction": "How can we reduce air pollution?",
+      "input": "",
+      "output": "There are a number of ways to reduce air pollution, such as shifting to renewable energy sources, encouraging the use of public transportation, prohibiting the burning of fossil fuels, implementing policies to reduce emissions from industrial sources, and implementing vehicle emissions standards. Additionally, individuals can do their part to reduce air pollution by reducing car use, avoiding burning materials such as wood, and changing to energy efficient appliances."
+    },
+    "reformulations": {
+      "20_percent": {
+        "instruction": "How can air pollution be reduced?",
+        "input": "",
+        "output": "There are several ways to reduce air pollution, such as switching to renewable energy sources, encouraging public transportation use, prohibiting fossil fuel burning, implementing policies to cut industrial emissions, and enforcing vehicle emissions standards. Individuals can also help by reducing car use, avoiding burning materials like wood, and switching to energy-efficient appliances."
+      },
+      "40_percent": {
+        "instruction": "What steps can be taken to lower air pollution?",
+        "input": "",
+        "output": "Air pollution can be lowered through measures like adopting renewable energy, promoting public transit, banning fossil fuel combustion, enforcing emissions-reduction policies for industry, and setting vehicle emissions standards. On a personal level, people can drive less, avoid burning wood or similar materials, and use energy-efficient appliances."
+      },
+      "60_percent": {
+        "instruction": "What can be done to cut down on air pollution?",
+        "input": "",
+        "output": "Reducing air pollution calls for a mix of solutions: transitioning toward renewable energy, expanding public transportation, restricting fossil fuel use, tightening industrial emissions regulations, and applying vehicle emissions limits. Individuals contribute too, by driving less, steering clear of burning materials such as wood, and choosing energy-efficient appliances."
+      },
+      "80_percent": {
+        "instruction": "In what ways might society tackle the problem of air pollution?",
+        "input": "",
+        "output": "Tackling air pollution takes action on multiple fronts -- moving toward clean, renewable power; building out public transit so fewer people drive; cutting back on fossil fuel burning; holding industry to stricter emissions rules; and requiring vehicles to meet emissions standards. Everyday choices matter too, like driving less, skipping wood-burning, and upgrading to energy-efficient appliances."
+      }
+    }
+  },
+  {
+    "original": {
+      "instruction": "Describe a time when you had to make a difficult decision.",
+      "input": "",
+      "output": "I had to make a difficult decision when I was working as a project manager at a construction company. I was in charge of a project that needed to be completed by a certain date in order to meet the client’s expectations. However, due to unexpected delays, we were not able to meet the deadline and so I had to make a difficult decision. I decided to extend the deadline, but I had to stretch the team’s resources even further and increase the budget. Although it was a risky decision, I ultimately decided to go ahead with it to ensure that the project was completed on time and that the client’s expectations were met. The project was eventually successfully completed and this was seen as a testament to my leadership and decision-making abilities."
+    },
+    "reformulations": {
+      "20_percent": {
+        "instruction": "Describe an occasion when you had to make a tough decision.",
+        "input": "",
+        "output": "I faced a tough decision while working as a project manager at a construction company. I was responsible for a project that needed to finish by a certain date to meet the client's expectations. Unexpected delays meant we couldn't hit that deadline, forcing a hard call. I chose to extend the deadline, which meant stretching the team's resources further and increasing the budget. It was risky, but I went ahead with it to make sure the project finished and the client's expectations were met. The project was ultimately completed successfully, which reflected well on my leadership and decision-making."
+      },
+      "40_percent": {
+        "instruction": "Talk about a moment when you were faced with a difficult choice.",
+        "input": "",
+        "output": "As a project manager at a construction firm, I once had to navigate a genuinely difficult choice. My project had a firm deadline tied to client expectations, but unforeseen delays put that timeline at risk. Rather than miss the deadline outright, I decided to push it back -- knowing this meant stretching the team's resources and raising the budget. It was a gamble, but I committed to it so the project could still be delivered and the client satisfied. In the end, the project wrapped up successfully, and it became a strong example of my ability to lead and make sound decisions under pressure."
+      },
+      "60_percent": {
+        "instruction": "Recall a situation that required you to make a hard call.",
+        "input": "",
+        "output": "One challenging moment came up during my time managing a construction project. The client expected delivery by a set date, but a string of unexpected delays put that timeline in jeopardy. I had to weigh the options and ultimately chose to push the deadline back, accepting that it would mean drawing on more of the team's resources and a bigger budget. It felt risky, but I stood by the choice because it was the surest path to finishing the work and keeping the client happy. The project came together successfully in the end, and people pointed to it as proof of my leadership and judgment."
+      },
+      "80_percent": {
+        "instruction": "What's an example of a hard decision you've had to make?",
+        "input": "",
+        "output": "There was a point in my career, managing a construction project, where things didn't go as planned. Delays crept in that nobody saw coming, and suddenly the deadline the client was counting on looked impossible to hit. I weighed my options and landed on pushing the date back -- a call that meant asking the team to stretch further and asking for more budget to make it work. It wasn't a comfortable choice, but I stuck with it because finishing the job right mattered more than finishing on the original schedule. Things worked out: the project got done, the client was satisfied, and looking back, it's one of the clearest examples I have of leading through a tough spot."
+      }
+    }
+  },
+  {
+    "original": {
+      "instruction": "Identify the odd one out.",
+      "input": "Twitter, Instagram, Telegram",
+      "output": "Telegram"
+    },
+    "reformulations": {
+      "20_percent": {
+        "instruction": "Identify which one doesn't belong.",
+        "input": "Twitter, Instagram, Telegram",
+        "output": "Telegram"
+      },
+      "40_percent": {
+        "instruction": "Point out the odd one out among these.",
+        "input": "Twitter, Instagram, Telegram",
+        "output": "Telegram"
+      },
+      "60_percent": {
+        "instruction": "Which of these three doesn't fit with the others?",
+        "input": "Twitter, Instagram, Telegram",
+        "output": "Telegram"
+      },
+      "80_percent": {
+        "instruction": "Looking at this list, which item stands apart from the rest?",
+        "input": "Twitter, Instagram, Telegram",
+        "output": "Telegram"
+      }
+    }
+  },
+  {
+    "original": {
+      "instruction": "Explain why the following fraction is equivalent to 1/4",
+      "input": "4/16",
+      "output": "The fraction 4/16 is equivalent to 1/4 because both numerators and denominators are divisible by 4. Dividing both the top and bottom numbers by 4 yields the fraction 1/4."
+    },
+    "reformulations": {
+      "20_percent": {
+        "instruction": "Explain why this fraction equals 1/4",
+        "input": "4/16",
+        "output": "The fraction 4/16 equals 1/4 because both the numerator and denominator can be divided by 4. Dividing both numbers by 4 gives the fraction 1/4."
+      },
+      "40_percent": {
+        "instruction": "Show why the fraction below simplifies to 1/4",
+        "input": "4/16",
+        "output": "4/16 simplifies to 1/4 since 4 divides evenly into both the top and bottom numbers. Once you divide both by 4, you're left with 1/4."
+      },
+      "60_percent": {
+        "instruction": "Justify why this fraction reduces to 1/4",
+        "input": "4/16",
+        "output": "4/16 reduces to 1/4 because 4 is a common factor shared by the numerator and the denominator. Dividing each part of the fraction by that common factor leaves 1/4."
+      },
+      "80_percent": {
+        "instruction": "Walk through why the fraction given is the same value as 1/4",
+        "input": "4/16",
+        "output": "Both 4 and 16 share 4 as a common factor, so when you divide the numerator and denominator each by 4, the fraction simplifies down to 1/4 -- the same value, just in its simplest form."
+      }
+    }
+  },
+  {
+    "original": {
+      "instruction": "Write a short story in third person narration about a protagonist who has to make an important career decision.",
+      "input": "",
+      "output": "John was at a crossroads in his life. He had just graduated college and was now facing the big decision of what career to pursue. After much deliberation, he decided that he wanted to be an accountant and help the financially disadvantaged. He had always been good with numbers and enjoyed seeing the tangible results of his work. \n\nJohn enrolled in accounting courses and initially found it quite challenging. He had to learn multiple systems and regulations quickly, but he worked hard and eventually excelled in his studies. After a few years, John started working at an accounting firm in his city. He was eager to put his knowledge of taxes and accounting to use in a real-world setting.\n\nJohn loved his job, as it let him express his creativity in finding strategies to save his clients money. After a few years at the firm, he became a senior accountant and was asked to manage bigger and more challenging cases. He was now a respected figure in the financial industry, but he still remembers when he was just a recent college graduate, unsure of the direction in which his life would take him."
+    },
+    "reformulations": {
+      "20_percent": {
+        "instruction": "Write a short third-person story about a main character who must make an important career choice.",
+        "input": "",
+        "output": "John stood at a crossroads in his life. Having just graduated college, he now faced the big decision of which career to pursue. After a lot of deliberation, he decided to become an accountant and help people who were financially disadvantaged. He had always been good with numbers and liked seeing tangible results from his work.\n\nJohn enrolled in accounting courses and initially found them quite challenging. He had to learn several systems and regulations quickly, but he worked hard and eventually excelled. A few years later, John began working at an accounting firm in his city, eager to apply his knowledge of taxes and accounting in the real world.\n\nJohn loved his job because it let him use creativity to find ways to save his clients money. After a few years at the firm, he was promoted to senior accountant and given bigger, more challenging cases to manage. He was now respected in the financial industry, though he still remembered being a recent graduate unsure of which direction his life would take."
+      },
+      "40_percent": {
+        "instruction": "Compose a brief third-person narrative about a character facing a major career decision.",
+        "input": "",
+        "output": "John found himself at a turning point. Fresh out of college, he had to decide what career path to take. After weighing his options carefully, he settled on becoming an accountant, drawn to the idea of helping people who struggled financially. Numbers had always come naturally to him, and he liked seeing concrete results from his efforts.\n\nHe signed up for accounting courses, which proved tough at first -- there were many systems and rules to absorb quickly. Through persistence, though, he came to excel. A few years on, he landed a job at a local accounting firm, ready to put his tax and accounting knowledge to practical use.\n\nThe job suited him well; it let him get creative in finding ways to save clients money. Eventually he was promoted to senior accountant, taking on bigger and more demanding cases. Now well-respected in finance, he still thought back to his uncertain days as a new graduate, unsure where life would lead him."
+      },
+      "60_percent": {
+        "instruction": "Craft a short story, told in third person, about someone who has to make a pivotal career choice.",
+        "input": "",
+        "output": "Fresh out of college, John faced a decision that would shape the rest of his life: what career should he build? He thought it over carefully and eventually chose accounting, drawn by a desire to support people in financial hardship. He'd always had a knack for numbers and liked seeing the real-world impact of his work.\n\nThe coursework wasn't easy at first -- there was a lot to learn, from systems to regulations -- but he stuck with it and eventually mastered the material. A few years down the line, he took a position at an accounting firm in his city, eager to finally apply everything he'd studied.\n\nWhat he loved most was the creative problem-solving involved in helping clients save money. Over time, that dedication earned him a promotion to senior accountant, handling more complex cases. He'd become someone respected in the financial world -- a far cry from the uncertain graduate he'd once been, unsure which path to take."
+      },
+      "80_percent": {
+        "instruction": "Tell a short third-person tale about a character who has to decide what to do with their career.",
+        "input": "",
+        "output": "There's a version of John's story that starts right after graduation, at the moment when the future suddenly felt wide open and a little frightening. Weighing his options, he landed on accounting -- not for the prestige, but because he wanted to use his talent with numbers to help people who didn't have much money to spare.\n\nThe early days of studying were rough; the rules and systems piled up faster than he could learn them. But he pushed through, and it paid off. Before long, he was hired at a local firm, finally putting years of study into practice.\n\nWhat kept him hooked was the creativity of it -- finding clever ways to save his clients money. That dedication eventually earned him a promotion to senior accountant and a stream of tougher, more interesting cases. Looking at him now, respected across the industry, it's easy to forget he was once just a nervous graduate with no idea which way his life would go."
+      }
+    }
+  },
+  {
+    "original": {
+      "instruction": "Render a 3D model of a house",
+      "input": "",
+      "output": "<nooutput> This type of instruction cannot be fulfilled by a GPT model."
+    },
+    "reformulations": {
+      "20_percent": {
+        "instruction": "Create a 3D model of a house",
+        "input": "",
+        "output": "<nooutput> This kind of instruction cannot be fulfilled by a GPT model."
+      },
+      "40_percent": {
+        "instruction": "Generate a 3D house model",
+        "input": "",
+        "output": "<nooutput> A GPT model isn't able to carry out this type of instruction."
+      },
+      "60_percent": {
+        "instruction": "Produce a 3D rendering of a house",
+        "input": "",
+        "output": "<nooutput> This request falls outside what a GPT model is capable of fulfilling."
+      },
+      "80_percent": {
+        "instruction": "Build me a three-dimensional model of a house",
+        "input": "",
+        "output": "<nooutput> That's not something a GPT model has the capability to produce."
+      }
+    }
+  },
+  {
+    "original": {
+      "instruction": "Evaluate this sentence for spelling and grammar mistakes",
+      "input": "He finnished his meal and left the resturant",
+      "output": "He finished his meal and left the restaurant."
+    },
+    "reformulations": {
+      "20_percent": {
+        "instruction": "Check this sentence for spelling and grammar errors",
+        "input": "He finnished his meal and left the resturant",
+        "output": "He finished his meal and left the restaurant."
+      },
+      "40_percent": {
+        "instruction": "Review this sentence for any spelling or grammatical mistakes",
+        "input": "He finnished his meal and left the resturant",
+        "output": "He finished his meal and left the restaurant."
+      },
+      "60_percent": {
+        "instruction": "Proofread this sentence and correct any spelling or grammar issues",
+        "input": "He finnished his meal and left the resturant",
+        "output": "He finished his meal and left the restaurant."
+      },
+      "80_percent": {
+        "instruction": "Take a look at this sentence and fix whatever spelling or grammar problems you find",
+        "input": "He finnished his meal and left the resturant",
+        "output": "He finished his meal and left the restaurant."
+      }
+    }
+  },
+  {
+    "original": {
+      "instruction": "How did Julius Caesar die?",
+      "input": "",
+      "output": "Julius Caesar was assassinated by a group of up to 60 conspirators, led by Gaius Cassius Longinus and Marcus Junius Brutus, in the Senate House on the Ides of March (15 March) of 44 BC."
+    },
+    "reformulations": {
+      "20_percent": {
+        "instruction": "How did Julius Caesar die?",
+        "input": "",
+        "output": "Julius Caesar was assassinated by up to 60 conspirators, led by Gaius Cassius Longinus and Marcus Junius Brutus, inside the Senate House on the Ides of March (15 March), 44 BC."
+      },
+      "40_percent": {
+        "instruction": "What was the cause of Julius Caesar's death?",
+        "input": "",
+        "output": "Julius Caesar died after being assassinated by a group of as many as 60 conspirators, headed by Gaius Cassius Longinus and Marcus Junius Brutus, at the Senate House on the Ides of March, 44 BC."
+      },
+      "60_percent": {
+        "instruction": "Can you explain how Julius Caesar met his end?",
+        "input": "",
+        "output": "Julius Caesar's life ended in assassination -- a plot carried out by up to 60 conspirators under the leadership of Gaius Cassius Longinus and Marcus Junius Brutus, who struck at the Senate House on 15 March, 44 BC, the Ides of March."
+      },
+      "80_percent": {
+        "instruction": "Tell me the circumstances surrounding Julius Caesar's death.",
+        "input": "",
+        "output": "It was inside the Senate House, on the day known as the Ides of March in 44 BC, that Julius Caesar was killed -- stabbed by a conspiracy of as many as 60 senators, with Gaius Cassius Longinus and Marcus Junius Brutus at the head of the plot."
+      }
+    }
+  },
+  {
+    "original": {
+      "instruction": "What is the capital of France?",
+      "input": "",
+      "output": "The capital of France is Paris."
+    },
+    "reformulations": {
+      "20_percent": {
+        "instruction": "What is the capital city of France?",
+        "input": "",
+        "output": "The capital city of France is Paris."
+      },
+      "40_percent": {
+        "instruction": "Which city serves as the capital of France?",
+        "input": "",
+        "output": "Paris serves as the capital of France."
+      },
+      "60_percent": {
+        "instruction": "Can you name France's capital?",
+        "input": "",
+        "output": "France's capital is Paris."
+      },
+      "80_percent": {
+        "instruction": "If someone asked you what France's capital city is, what would you say?",
+        "input": "",
+        "output": "I'd say Paris -- that's the capital of France."
+      }
+    }
+  },
+  {
+    "original": {
+      "instruction": "Generate a list of ten items a person might need for a camping trip",
+      "input": "",
+      "output": "1. Tent\n2. Sleeping bags\n3. Flashlight\n4. Matches/lighter\n5. Insect repellent\n6. Extra clothes\n7. First aid kit\n8. Camp stove\n9. Cooking utensils\n10. Biodegradable soaps/shampoos"
+    },
+    "reformulations": {
+      "20_percent": {
+        "instruction": "Create a list of ten things a person might need for a camping trip",
+        "input": "",
+        "output": "1. Tent\n2. Sleeping bags\n3. Flashlight\n4. Matches or lighter\n5. Insect repellent\n6. Extra clothing\n7. First aid kit\n8. Camp stove\n9. Cooking utensils\n10. Biodegradable soap/shampoo"
+      },
+      "40_percent": {
+        "instruction": "List ten essentials someone might pack for a camping trip",
+        "input": "",
+        "output": "1. A tent\n2. Sleeping bags\n3. A flashlight\n4. Matches or a lighter\n5. Bug spray\n6. Spare clothing\n7. A first aid kit\n8. A portable camp stove\n9. Utensils for cooking\n10. Biodegradable soap and shampoo"
+      },
+      "60_percent": {
+        "instruction": "What ten items should someone bring along on a camping trip? Make a list.",
+        "input": "",
+        "output": "1. Shelter -- a tent\n2. Something warm to sleep in -- sleeping bags\n3. A light source, like a flashlight\n4. A way to start fires -- matches or a lighter\n5. Insect repellent to keep bugs away\n6. A change of clothes\n7. A first aid kit for emergencies\n8. A stove for cooking outdoors\n9. Utensils and cookware\n10. Biodegradable toiletries such as soap and shampoo"
+      },
+      "80_percent": {
+        "instruction": "Imagine you're helping someone pack for a camping trip -- what ten items would you tell them to bring?",
+        "input": "",
+        "output": "I'd tell them to pack: a tent for shelter, sleeping bags to stay warm at night, a flashlight for visibility after dark, matches or a lighter to get a fire going, insect repellent to fend off bugs, a spare set of clothes, a first aid kit just in case, a portable stove for meals, basic cooking utensils, and biodegradable soap or shampoo that won't harm the environment."
+      }
+    }
+  },
+  {
+    "original": {
+      "instruction": "Discuss the causes of the Great Depression",
+      "input": "",
+      "output": "The Great Depression was a severe global economic downturn that lasted from 1929 to 1939. It was caused by several factors, including the stock market crash of 1929, structural weaknesses in the economy, low consumer spending, high unemployment, and a lack of confidence in the banking system. Other contributing factors included overproduction of commodities, reliance on borrowing to finance investments, agricultural overproduction, and a decrease in international trade."
+    },
+    "reformulations": {
+      "20_percent": {
+        "instruction": "Discuss what caused the Great Depression",
+        "input": "",
+        "output": "The Great Depression was a severe worldwide economic downturn lasting from 1929 to 1939. It resulted from several factors, including the 1929 stock market crash, structural weaknesses in the economy, weak consumer spending, high unemployment, and declining confidence in the banking system. Other contributing causes included overproduction of goods, heavy reliance on borrowed money for investments, agricultural overproduction, and a drop in international trade."
+      },
+      "40_percent": {
+        "instruction": "Explain what led to the Great Depression",
+        "input": "",
+        "output": "Lasting from 1929 to 1939, the Great Depression was a major global economic crisis. Its causes were varied: the stock market crash of 1929, underlying weaknesses in the economic structure, reduced consumer spending, widespread unemployment, and eroding trust in banks. Contributing further were overproduction across industries, excessive reliance on borrowing to fund investment, agricultural surpluses, and shrinking international trade."
+      },
+      "60_percent": {
+        "instruction": "What were the underlying causes behind the Great Depression?",
+        "input": "",
+        "output": "Between 1929 and 1939, the world experienced one of its worst economic crises, the Great Depression. No single event explains it -- the 1929 stock market crash triggered it, but deeper problems like structural economic weaknesses, falling consumer spending, mass unemployment, and shaken confidence in banks made things worse. Overproduction of goods and crops, combined with too much borrowed money fueling investment and a decline in global trade, compounded the crisis."
+      },
+      "80_percent": {
+        "instruction": "Give an overview of why the Great Depression happened.",
+        "input": "",
+        "output": "For a decade, from 1929 to 1939, the global economy was gripped by the Great Depression, and the roots of the crisis ran deep. The stock market crash of 1929 is often cited as the spark, but it landed on an economy already weakened structurally, with consumers pulling back on spending, unemployment climbing, and faith in the banking system crumbling. Layer on top of that an oversupply of manufactured and agricultural goods, an economy overleveraged on borrowed investment money, and a sharp pullback in trade between nations, and the downturn became almost inevitable."
+      }
+    }
+  },
+  {
+    "original": {
+      "instruction": "Classify the following into animals, plants, and minerals",
+      "input": "Oak tree, copper ore, elephant",
+      "output": "Oak tree: Plant\n Copper ore: Mineral\n Elephant: Animal"
+    },
+    "reformulations": {
+      "20_percent": {
+        "instruction": "Sort the following into animals, plants, and minerals",
+        "input": "Oak tree, copper ore, elephant",
+        "output": "Oak tree: Plant\nCopper ore: Mineral\nElephant: Animal"
+      },
+      "40_percent": {
+        "instruction": "Categorize these items as animal, plant, or mineral",
+        "input": "Oak tree, copper ore, elephant",
+        "output": "Oak tree - Plant\nCopper ore - Mineral\nElephant - Animal"
+      },
+      "60_percent": {
+        "instruction": "Group each of these into the categories animal, plant, or mineral",
+        "input": "Oak tree, copper ore, elephant",
+        "output": "The oak tree is a plant, copper ore is a mineral, and the elephant is an animal."
+      },
+      "80_percent": {
+        "instruction": "For each item listed, say whether it belongs to the animal, plant, or mineral kingdom",
+        "input": "Oak tree, copper ore, elephant",
+        "output": "Looking at each one: the oak tree falls under plants, copper ore is a mineral, and the elephant is an animal."
+      }
+    }
+  },
+  {
+    "original": {
+      "instruction": "Explain the use of word embeddings in Natural Language Processing",
+      "input": "",
+      "output": "Word embeddings are one of the most powerful tools available for Natural Language Processing (NLP). They are mathematical representations of words or phrases in a vector space, allowing similarities between words and the context in which they are used to be measured. Word embeddings are useful for tasks such as sentiment analysis, text classification, predicting the next word in a sequence, and understanding synonyms and analogies. They allow for words to be processed as numerical values, giving machines an easier way to perform NLP tasks."
+    },
+    "reformulations": {
+      "20_percent": {
+        "instruction": "Explain how word embeddings are used in Natural Language Processing",
+        "input": "",
+        "output": "Word embeddings are among the most powerful tools available in Natural Language Processing (NLP). They are mathematical representations of words or phrases in vector space, which allow the similarity between words and their context to be measured. Word embeddings are useful for tasks such as sentiment analysis, text classification, predicting the next word in a sequence, and understanding synonyms and analogies. They let words be processed as numerical values, making it easier for machines to perform NLP tasks."
+      },
+      "40_percent": {
+        "instruction": "Describe how word embeddings function within Natural Language Processing",
+        "input": "",
+        "output": "Among NLP's most valuable tools are word embeddings, which represent words or phrases as points in a mathematical vector space. This representation makes it possible to measure how similar words are to one another based on context. Applications include sentiment analysis, text classification, next-word prediction, and detecting synonyms and analogies. Essentially, embeddings turn words into numbers, which machines can process far more easily than raw text."
+      },
+      "60_percent": {
+        "instruction": "What role do word embeddings play in NLP, and how are they applied?",
+        "input": "",
+        "output": "One of the most powerful techniques in NLP involves representing words as vectors -- numerical coordinates in a multi-dimensional space -- known as word embeddings. This lets algorithms gauge how closely related two words are, based on the contexts in which they typically appear. That capability underpins tasks like sentiment analysis, classifying text, predicting upcoming words, and spotting synonyms or analogical relationships. In short, embeddings convert language into numbers machines can work with efficiently."
+      },
+      "80_percent": {
+        "instruction": "Break down what word embeddings are and why they matter for NLP.",
+        "input": "",
+        "output": "Think of word embeddings as a way of translating language into math: each word or phrase gets mapped to a point in a vector space, positioned so that words used in similar contexts end up near each other. This turns out to be enormously useful -- it powers sentiment analysis, helps classify documents, supports predicting what word comes next, and even captures relationships like synonyms and analogies. The bigger picture is that embeddings give machines a numerical handle on language, which is what makes many NLP tasks tractable in the first place."
+      }
+    }
+  },
+  {
+    "original": {
+      "instruction": "Describe the function of a computer motherboard",
+      "input": "",
+      "output": "A computer motherboard is the main circuit board in a computer. It is the backbone of the system, connecting all other components such as the processor, RAM, storage, graphics card and peripheral ports. It provides communication pathways between all of these components, allowing them to interact and work together. The motherboard is responsible for regulating power, and also houses slots for expansion cards, as well as ports for USB, audio, Ethernet, and other connection types."
+    },
+    "reformulations": {
+      "20_percent": {
+        "instruction": "Explain the function of a computer motherboard",
+        "input": "",
+        "output": "A computer motherboard is the main circuit board of a computer. It serves as the backbone of the system, connecting other components such as the processor, RAM, storage, graphics card, and peripheral ports. It provides communication pathways between these components, letting them interact and work together. The motherboard also regulates power and houses slots for expansion cards, along with ports for USB, audio, Ethernet, and other connections."
+      },
+      "40_percent": {
+        "instruction": "What does a computer motherboard do?",
+        "input": "",
+        "output": "Serving as a computer's central circuit board, the motherboard forms the backbone that ties together the processor, RAM, storage, graphics card, and various peripheral ports. It establishes the communication pathways that let these parts interact with one another. On top of that, it manages power distribution and provides slots for expansion cards, plus ports for USB, audio, Ethernet, and other connections."
+      },
+      "60_percent": {
+        "instruction": "Give an explanation of what a motherboard does in a computer system",
+        "input": "",
+        "output": "The motherboard acts as the central hub of a computer, physically and electrically connecting core components like the processor, memory, storage drives, graphics card, and external ports. Without it, none of these parts could communicate or function together. It also handles power regulation across the system and provides expansion slots along with connectors for USB, audio, Ethernet, and similar interfaces."
+      },
+      "80_percent": {
+        "instruction": "How would you describe the role a motherboard plays inside a computer?",
+        "input": "",
+        "output": "If a computer were a body, the motherboard would be its nervous system -- the main circuit board that every other part plugs into and communicates through, from the processor and memory to storage, graphics, and external ports. It keeps power flowing where it's needed and gives the system room to grow, offering expansion slots and a range of connectors for USB, audio, Ethernet, and more."
+      }
+    }
+  },
+  {
+    "original": {
+      "instruction": "Reverse engineer this code to create a new version",
+      "input": "def factorialize(num):\n  factorial = 1\n  for i in range(1, num):\n    factorial *= i\n  \n  return factorial",
+      "output": "def factorialize(num):\n  factorial = 1\n  for i in range(num, 0, -1):\n    factorial *= i\n  \n  return factorial"
+    },
+    "reformulations": {
+      "20_percent": {
+        "instruction": "Reverse engineer this code and produce a new version",
+        "input": "def factorialize(num):\n  factorial = 1\n  for i in range(1, num):\n    factorial *= i\n  \n  return factorial",
+        "output": "def factorialize(num):\n  factorial = 1\n  for i in range(num, 0, -1):\n    factorial *= i\n  \n  return factorial"
+      },
+      "40_percent": {
+        "instruction": "Analyze this code and rewrite it as a new version",
+        "input": "def factorialize(num):\n  factorial = 1\n  for i in range(1, num):\n    factorial *= i\n  \n  return factorial",
+        "output": "def factorialize(num):\n  factorial = 1\n  for i in range(num, 0, -1):\n    factorial *= i\n  \n  return factorial"
+      },
+      "60_percent": {
+        "instruction": "Take this function apart and write an alternative implementation",
+        "input": "def factorialize(num):\n  factorial = 1\n  for i in range(1, num):\n    factorial *= i\n  \n  return factorial",
+        "output": "def factorialize(num):\n  factorial = 1\n  for i in range(num, 0, -1):\n    factorial *= i\n  \n  return factorial"
+      },
+      "80_percent": {
+        "instruction": "Study how this function works and produce a different version that achieves the same result",
+        "input": "def factorialize(num):\n  factorial = 1\n  for i in range(1, num):\n    factorial *= i\n  \n  return factorial",
+        "output": "def factorialize(num):\n  factorial = 1\n  for i in range(num, 0, -1):\n    factorial *= i\n  \n  return factorial"
+      }
+    }
+  },
+  {
+    "original": {
+      "instruction": "Propose an ethical solution to the problem of data privacy",
+      "input": "",
+      "output": "One ethical solution to the problem of data privacy is to implement an opt-in data collection policy. This means that companies cannot collect and use personal data without the explicit permission of the data owners. This approach gives users the power to determine which data companies can use and for what purpose. Companies should also be transparent about how they use the collected data, so that users can make informed decisions and have control over their own data."
+    },
+    "reformulations": {
+      "20_percent": {
+        "instruction": "Suggest an ethical solution to the data privacy problem",
+        "input": "",
+        "output": "One ethical solution to the data privacy problem is implementing an opt-in data collection policy. This means companies cannot collect and use personal data without the explicit permission of data owners. This gives users the power to decide which data companies can use and for what purpose. Companies should also be transparent about how collected data is used, so users can make informed decisions and retain control over their own data."
+      },
+      "40_percent": {
+        "instruction": "What would be an ethical way to address concerns about data privacy?",
+        "input": "",
+        "output": "A reasonable ethical approach to data privacy is requiring companies to use opt-in consent before collecting personal data -- meaning no data gets collected or used without explicit permission from its owner. This puts control back in users' hands, letting them decide what gets shared and for what purpose. Transparency about how the data is ultimately used is equally important, so people can make informed choices and stay in control of their own information."
+      },
+      "60_percent": {
+        "instruction": "How might we ethically solve the issue of protecting people's data privacy?",
+        "input": "",
+        "output": "A solid ethical fix for data privacy concerns involves shifting from opt-out to opt-in data collection -- companies would need explicit consent before gathering or using anyone's personal information. This shifts the balance of power toward users, who get to decide what data is shared and why. Pairing this with clear transparency about how collected data gets used ensures people can make genuinely informed decisions and keep a real say over their own information."
+      },
+      "80_percent": {
+        "instruction": "From an ethical standpoint, what's a good way to tackle the data privacy dilemma?",
+        "input": "",
+        "output": "Rather than letting companies collect personal data by default and hope people notice the opt-out option, an ethical framework would flip the model entirely: no data gets touched without a user's explicit, informed go-ahead. That single shift hands control back to the people the data belongs to, letting them decide what's shared and why. Add in a genuine commitment to transparency -- clearly explaining how collected data is used -- and users are finally equipped to make real choices about their own information."
+      }
+    }
+  },
+  {
+    "original": {
+      "instruction": "Generate three verbs that mean the same as \"to apologize\"",
+      "input": "",
+      "output": "Acknowledge, express regret, make amends."
+    },
+    "reformulations": {
+      "20_percent": {
+        "instruction": "Give three verbs that are synonyms of \"to apologize\"",
+        "input": "",
+        "output": "Acknowledge, express regret, make amends."
+      },
+      "40_percent": {
+        "instruction": "List three words that carry the same meaning as \"to apologize\"",
+        "input": "",
+        "output": "Admit fault, express remorse, atone."
+      },
+      "60_percent": {
+        "instruction": "Come up with three verbs synonymous with \"to apologize\"",
+        "input": "",
+        "output": "Own up, express contrition, make reparation."
+      },
+      "80_percent": {
+        "instruction": "What are three different ways to express the idea of \"apologizing,\" using single verbs?",
+        "input": "",
+        "output": "You could say someone acknowledges their fault, expresses contrition, or makes amends -- each captures the essence of apologizing."
+      }
+    }
+  },
+  {
+    "original": {
+      "instruction": "What does DNA stand for?",
+      "input": "",
+      "output": "DNA stands for deoxyribonucleic acid."
+    },
+    "reformulations": {
+      "20_percent": {
+        "instruction": "What does the abbreviation DNA stand for?",
+        "input": "",
+        "output": "The abbreviation DNA stands for deoxyribonucleic acid."
+      },
+      "40_percent": {
+        "instruction": "Can you spell out what DNA is short for?",
+        "input": "",
+        "output": "DNA is short for deoxyribonucleic acid."
+      },
+      "60_percent": {
+        "instruction": "What's the full term behind the acronym DNA?",
+        "input": "",
+        "output": "The acronym DNA refers to deoxyribonucleic acid."
+      },
+      "80_percent": {
+        "instruction": "If you saw the letters DNA, what full phrase would they be standing in for?",
+        "input": "",
+        "output": "Those letters stand in for deoxyribonucleic acid."
+      }
+    }
+  },
+  {
+    "original": {
+      "instruction": "Compare and contrast the Cuban Missile Crisis and the Vietnam War.",
+      "input": "",
+      "output": "The Cuban Missile Crisis and the Vietnam War were two of the largest and deadliest conflicts of the 20th century. The Cuban Missile Crisis involved a standoff between the United States and the Soviet Union over Soviet nuclear missile bases in Cuba, while the Vietnam War was a prolonged military conflict in Indochina between the North, which was backed by the Soviet Union and the South, which was backed by the United States. The Cuban Missile Crisis unfolded over a period of 13 days in October 1962, with the resolution coming in the form of a diplomatic agreement. The Vietnam War lasted for 19 years, beginning in 1954 and ending in 1973, with the signing of the Paris Peace Accords. While both of these conflicts were Cold War related, they were also very different in terms of causes, objectives, strategic objectives and outcomes. The Cuban Missile Crisis did not result in any direct military conflict and was resolved primarily through diplomacy and the decision to withdraw nuclear weapons from Cuba. On the other hand, the Vietnam War was a prolonged series of battles resulting in significant losses for both sides. The Vietnam War also had a significant impact on the United States, as it highlighted the realities of a prolonged conflict and the limits of U.S. military intervention. Additionally, the Vietnam War also drastically changed the way public opinion viewed the military and the use of force."
+    },
+    "reformulations": {
+      "20_percent": {
+        "instruction": "Compare and contrast the Cuban Missile Crisis with the Vietnam War.",
+        "input": "",
+        "output": "The Cuban Missile Crisis and the Vietnam War were two of the largest and deadliest conflicts of the 20th century. The Cuban Missile Crisis was a standoff between the United States and the Soviet Union over Soviet nuclear missile bases in Cuba, while the Vietnam War was a prolonged military conflict in Indochina between the North, backed by the Soviet Union, and the South, backed by the United States. The Cuban Missile Crisis played out over 13 days in October 1962 and was resolved through diplomacy. The Vietnam War lasted 19 years, from 1954 to 1973, ending with the Paris Peace Accords. Though both were Cold War conflicts, they differed greatly in causes, objectives, and outcomes. The Cuban Missile Crisis never escalated to direct military conflict, resolved instead through diplomacy and the withdrawal of nuclear weapons from Cuba. The Vietnam War, by contrast, was a long series of battles with heavy losses on both sides, one that reshaped U.S. views on military intervention and public attitudes toward the use of force."
+      },
+      "40_percent": {
+        "instruction": "How do the Cuban Missile Crisis and the Vietnam War compare and differ?",
+        "input": "",
+        "output": "Among the 20th century's most significant conflicts were the Cuban Missile Crisis and the Vietnam War. The former was a tense standoff between the U.S. and Soviet Union sparked by Soviet nuclear missiles stationed in Cuba; the latter was a drawn-out war in Indochina pitting a Soviet-backed North against a U.S.-backed South. Timing-wise, the crisis was brief -- just 13 days in October 1962 -- and ended diplomatically, while the Vietnam War dragged on for nineteen years, from 1954 until the Paris Peace Accords in 1973. Both were products of the Cold War, yet their trajectories diverged sharply: the missile crisis never crossed into actual combat, being defused through negotiation and Soviet withdrawal of weapons, whereas Vietnam became a grinding, costly war that reshaped how Americans viewed military power, the limits of intervention, and the use of force more broadly."
+      },
+      "60_percent": {
+        "instruction": "Examine the similarities and differences between the Cuban Missile Crisis and the Vietnam War.",
+        "input": "",
+        "output": "Two of the twentieth century's defining, deadly conflicts -- the Cuban Missile Crisis and the Vietnam War -- shared Cold War roots but little else in how they unfolded. The crisis was a nuclear standoff, the U.S. facing off against the Soviets over missile installations in Cuba, and it was over in under two weeks, settled at the negotiating table in October 1962. Vietnam, on the other hand, stretched across nineteen grueling years, a proxy war between a Soviet-aligned North and an American-backed South that finally ended with the 1973 Paris Peace Accords. Where the missile crisis avoided any direct fighting and closed through diplomacy and a weapons withdrawal, Vietnam turned into an extended, costly campaign that cost lives on both sides and permanently altered how Americans thought about war, the reach of their military, and the wisdom of intervention abroad."
+      },
+      "80_percent": {
+        "instruction": "In what ways were the Cuban Missile Crisis and the Vietnam War alike, and in what ways did they diverge?",
+        "input": "",
+        "output": "Both conflicts trace back to the Cold War, but that's largely where the resemblance ends. Picture 1962: thirteen tense days in October where the world held its breath as the U.S. and USSR squared off over missiles planted in Cuba -- a crisis defused not with bullets but through careful diplomacy and an eventual Soviet withdrawal. Now picture something else entirely: nearly two decades of grinding warfare in Indochina, where a Soviet-backed North and an American-backed South fought until 1973, when the Paris Peace Accords finally brought the fighting to a close. One conflict never fired a shot in anger between the two superpowers directly; the other cost enormous lives on both sides and left a lasting mark on how Americans viewed war itself -- prompting a reckoning about the limits of military power and shifting public opinion on the use of force for a generation."
+      }
+    }
+  },
+  {
+    "original": {
+      "instruction": "Generate a list of random words.",
+      "input": "",
+      "output": "sneeze, conflict, ancestor, thunder, companion, amulet, forge, serpent, magnify, jester, cascade, universe, surge, nausea, oasis, anomaly, pursue, rapture, pagoda, mosaic."
+    },
+    "reformulations": {
+      "20_percent": {
+        "instruction": "Create a list of random words.",
+        "input": "",
+        "output": "sneeze, dispute, ancestor, thunder, companion, amulet, forge, serpent, magnify, jester, cascade, universe, surge, nausea, oasis, anomaly, pursue, rapture, pagoda, mosaic."
+      },
+      "40_percent": {
+        "instruction": "Come up with a list of random, unrelated words.",
+        "input": "",
+        "output": "cough, disagreement, forebear, lightning, friend, talisman, workshop, snake, enlarge, clown, waterfall, cosmos, wave, queasiness, desert-spring, irregularity, chase, ecstasy, temple, tile-pattern."
+      },
+      "60_percent": {
+        "instruction": "Give me a scattered list of unrelated, random words.",
+        "input": "",
+        "output": "achoo, clash, forerunner, storm-rumble, sidekick, charm, smithy, viper, amplify, fool, torrent, cosmos, surge-of-water, sick-feeling, watering-hole, oddity, chase-after, bliss, tower-temple, tiled-pattern."
+      },
+      "80_percent": {
+        "instruction": "Throw together a random assortment of words with no particular connection.",
+        "input": "",
+        "output": "Here's a scattershot list: a sudden sneeze, a heated clash, a distant forebear, a rumble of thunder, a trusted friend, a protective charm, a blacksmith's workshop, a coiled serpent, something enlarged, a court fool, a rush of water, the vast cosmos, a swelling wave, a wave of queasiness, a desert spring, a strange irregularity, the act of chasing, pure bliss, a tiered temple, and a tiled mosaic pattern."
+      }
+    }
+  },
+  {
+    "original": {
+      "instruction": "Transcribe the recording into text.",
+      "input": "Recording about the history of Waterloo",
+      "output": "The Battle of Waterloo, fought on June 18, 1815, was the last major battle of the Napoleonic Wars. It marked the end of Napoleon Bonaparte's rule. The battle was fought between Napoleon Bonaparte's French forces and an allied force of British, Dutch, Belgian and Prussian troops, led by the Duke of Wellington. It was fought near the town of Waterloo in the former Austrian Netherlands, now present-day Belgium. The battle was a defeat for Napoleon's forces and ended Napoleon's rule over France. Napoleon himself was exiled to St. Helena, where he would die in 1821. The battle marked the end of French domination of Europe and the beginning of a period of peace in the region. It was also the last major battle of the Napoleonic Wars and is remembered as one of the most important battles in history. The victory of the allied forces at Waterloo helped to bring an end to French imperial ambitions in Europe. It also established the British as one of the most powerful nations in Europe. The battle was fought with a combination of infantry, cavalry, and artillery tactics, and showed the beginning of the changing nature of warfare. Although the French forces greatly outnumbered the allies, their strategic and tactical mistake led to the loss of the battle. This defeat signaled the end of French imperial power in Europe. The legacy of Waterloo still stands today, and it cemented the British Empire's position for the next one hundred years."
+    },
+    "reformulations": {
+      "20_percent": {
+        "instruction": "Transcribe this recording into text.",
+        "input": "Recording about the history of Waterloo",
+        "output": "The Battle of Waterloo, fought on June 18, 1815, was the final major battle of the Napoleonic Wars, marking the end of Napoleon Bonaparte's rule. It pitted Napoleon's French forces against an allied army of British, Dutch, Belgian, and Prussian troops led by the Duke of Wellington, fought near the town of Waterloo in what was then the Austrian Netherlands and is present-day Belgium. The battle ended in defeat for Napoleon's forces, ending his rule over France; he was exiled to St. Helena, where he died in 1821. The battle marked the end of French dominance in Europe and the start of a period of regional peace, and it's remembered as one of history's most important battles. The allied victory helped end French imperial ambitions and established Britain as one of Europe's most powerful nations. Fought using a mix of infantry, cavalry, and artillery tactics, the battle showed the changing nature of warfare. Despite outnumbering the allies, the French made strategic and tactical mistakes that cost them the battle, signaling the end of French imperial power and cementing British dominance for the following century."
+      },
+      "40_percent": {
+        "instruction": "Turn this audio recording into written text.",
+        "input": "Recording about the history of Waterloo",
+        "output": "On June 18, 1815, French forces under Napoleon Bonaparte faced an allied army of British, Dutch, Belgian, and Prussian troops commanded by the Duke of Wellington near the town of Waterloo, in what is now Belgium. This clash, the last major battle of the Napoleonic Wars, ended in a decisive defeat for Napoleon, bringing his rule to a close; he was subsequently exiled to St. Helena, where he died in 1821. Waterloo brought an end to French dominance over Europe and ushered in a period of relative peace, cementing its place as one of history's pivotal battles. The allied triumph curtailed French imperial ambitions and cemented Britain's status as a leading European power. Combining infantry, cavalry, and artillery in ways that hinted at warfare's evolving future, the battle nevertheless turned on French miscalculation -- despite outnumbering their opponents, poor strategic and tactical decisions cost Napoleon's army the day, ending French imperial power and securing British influence for the next hundred years."
+      },
+      "60_percent": {
+        "instruction": "Please convert this spoken recording into written form.",
+        "input": "Recording about the history of Waterloo",
+        "output": "Near the small town of Waterloo, in territory that today belongs to Belgium, one of history's most consequential battles unfolded on June 18, 1815. Napoleon Bonaparte's French army squared off against a coalition of British, Dutch, Belgian, and Prussian forces under the Duke of Wellington -- and lost, in what would prove to be the final major engagement of the Napoleonic Wars. Napoleon's defeat ended his rule over France outright; he was sent into exile on St. Helena, where he died six years later, in 1821. The battle closed the chapter on French domination of the continent and opened a comparatively peaceful era for Europe. For the victorious allies, Waterloo shattered French imperial ambitions for good and helped cement Britain's position as one of the continent's foremost powers for the century that followed. Tactically, the fighting combined infantry, cavalry, and artillery in a way that foreshadowed warfare's changing character -- yet despite having more troops, Napoleon's forces made critical strategic errors that ultimately sealed their defeat."
+      },
+      "80_percent": {
+        "instruction": "Here's a recording -- can you give me the text version?",
+        "input": "Recording about the history of Waterloo",
+        "output": "It's June 18, 1815, and outside a quiet Belgian town called Waterloo, two armies are about to decide the fate of Europe. On one side stands Napoleon Bonaparte and his French troops; on the other, an alliance of British, Dutch, Belgian, and Prussian soldiers under the command of the Duke of Wellington. By day's end, Napoleon has lost -- decisively -- in what turns out to be the last great battle of the Napoleonic Wars. His rule over France collapses, and he's exiled to the remote island of St. Helena, where he'll die in 1821. For Europe, the battle closes out an era of French domination and opens up a stretch of relative peace. For Britain, it's a turning point -- their victory crushes French imperial dreams and helps establish them as one of the continent's dominant powers for the next hundred years. And for military history, Waterloo is a snapshot of change: infantry, cavalry, and artillery working together in ways that hint at warfare's future, even as Napoleon's larger army falls to costly tactical blunders."
+      }
+    }
+  },
+  {
+    "original": {
+      "instruction": "Who is the world's most famous painter?",
+      "input": "",
+      "output": "The world's most famous painter is generally considered to be the Italian renaissance artist Leonardo da Vinci. His work includes the Mona Lisa and The Last Supper, both of which are considered masterpieces. Da Vinci was also a master of science, inventing the helicopter and the tank, among other inventions. He was also a prolific musician, sculptor, and architect. His work has inspired generations of artists and continues to be revered today."
+    },
+    "reformulations": {
+      "20_percent": {
+        "instruction": "Who is generally considered the world's most famous painter?",
+        "input": "",
+        "output": "The world's most famous painter is generally considered to be Italian Renaissance artist Leonardo da Vinci. His works include the Mona Lisa and The Last Supper, both regarded as masterpieces. Da Vinci also excelled in science, designing early concepts for the helicopter and the tank, among other inventions. He was additionally a prolific musician, sculptor, and architect, and his work continues to inspire artists and be revered today."
+      },
+      "40_percent": {
+        "instruction": "Which painter is most widely regarded as the world's most famous?",
+        "input": "",
+        "output": "Most people would point to Leonardo da Vinci, the Italian Renaissance master, as the world's most famous painter. He's best known for masterpieces like the Mona Lisa and The Last Supper, but his talents extended well beyond painting -- he sketched early designs resembling a helicopter and a tank, and worked as a musician, sculptor, and architect too. His influence continues to shape and inspire artists to this day."
+      },
+      "60_percent": {
+        "instruction": "If you had to name the most famous painter in history, who would it be?",
+        "input": "",
+        "output": "Leonardo da Vinci usually tops the list when people talk about the most famous painter of all time. The Italian Renaissance polymath gave the world the Mona Lisa and The Last Supper, two works widely regarded as masterpieces, but painting was only part of his genius -- he also sketched conceptual designs for machines like a helicopter and a tank, and worked as a sculptor, architect, and musician. Centuries later, his influence still shapes how artists think about their craft."
+      },
+      "80_percent": {
+        "instruction": "Out of everyone who's ever picked up a paintbrush, who's considered the most famous?",
+        "input": "",
+        "output": "Ask most people to name a famous painter and Leonardo da Vinci comes up almost immediately. This Italian Renaissance figure is behind two of the most recognizable artworks ever made -- the Mona Lisa and The Last Supper -- but calling him just a painter undersells him. He was also an inventor sketching ideas centuries ahead of his time (concepts resembling helicopters and tanks), plus a sculptor, architect, and musician. Few figures in history have left as broad or lasting a mark on the arts."
+      }
+    }
+  },
+  {
+    "original": {
+      "instruction": "Explain the concept of cogging torque.",
+      "input": "",
+      "output": "Cogging torque is the torque that is applied to a rotating device when the device experiences resistance from the teeth of the gears that are connected to the device. Cogging torque occurs due to the reaction force generated when the teeth of the gear drive mesh. This force pushes against each other, resulting in a drag force that is transmitted from the gears to the shaft. The magnitude of the cogging torque can vary depending on the size and number of teeth, as well as the gear's material and design. Cogging torque is undesirable in most motorized applications, as it can lead to loss of efficiency. To reduce cogging torque, gear designs are often symmetrical or have certain tooth profiles which reduce the force of contact between the teeth when they come into contact with each other."
+    },
+    "reformulations": {
+      "20_percent": {
+        "instruction": "Explain what cogging torque is.",
+        "input": "",
+        "output": "Cogging torque is the torque applied to a rotating device when it experiences resistance from the teeth of connected gears. It occurs due to the reaction force generated when gear teeth mesh together, pushing against each other and creating a drag force transmitted from the gears to the shaft. The magnitude of cogging torque can vary depending on the size and number of teeth, as well as the gear's material and design. It's generally undesirable in motorized applications since it can reduce efficiency. Reducing cogging torque often involves symmetrical gear designs or tooth profiles that minimize contact force between meshing teeth."
+      },
+      "40_percent": {
+        "instruction": "Describe what is meant by the term \"cogging torque.\"",
+        "input": "",
+        "output": "In a rotating device, cogging torque refers to the resistance produced when the teeth of connected gears interact. As gear teeth mesh, a reaction force builds up between them, creating drag that transfers from the gears to the shaft. How strong this effect is depends on factors like tooth size and count, plus the gear's material and design. Because cogging torque tends to reduce efficiency, most motorized systems try to minimize it -- often through symmetrical gear designs or specially shaped tooth profiles that lessen the contact force between meshing teeth."
+      },
+      "60_percent": {
+        "instruction": "What exactly does \"cogging torque\" refer to in mechanical systems?",
+        "input": "",
+        "output": "When gears mesh, their teeth don't slide past each other frictionlessly -- there's a reaction force at the point of contact, and this generates what's known as cogging torque: resistance transmitted from the gears into the connected shaft. Several things determine how pronounced this effect is, including how many teeth the gears have, how large they are, and what material and design the gears use. Since this resistance typically saps efficiency from motorized systems, engineers usually try to reduce it by designing gears symmetrically or shaping the teeth in ways that limit the contact force at the meshing point."
+      },
+      "80_percent": {
+        "instruction": "Can you unpack the idea of cogging torque for me?",
+        "input": "",
+        "output": "Every time two gears mesh, their teeth push against each other, and that contact generates a reaction force -- this is the origin of cogging torque, a form of resistance that ripples from the gears through to the shaft they're connected to. It's not a fixed quantity, either: tooth size, tooth count, gear material, and overall design all influence how much cogging torque shows up. Engineers generally see it as a problem, since it chips away at a system's efficiency, so a lot of gear design work goes into minimizing it -- often by making the gears symmetrical or shaping the teeth so they make contact more gently as they mesh."
+      }
+    }
+  },
+  {
+    "original": {
+      "instruction": "Look up the boiling point of water.",
+      "input": "",
+      "output": "The boiling point of water is 100°C (212°F), at standard atmospheric pressure. When heated at higher pressures, water's boiling point increases. For example, water will boil at a temperature of 115°C (239°F) at an atmospheric pressure of 1 bar. At higher pressures, such as those experienced at the bottom of the ocean, the boiling point of water can be as high as 374°C (705°F)."
+    },
+    "reformulations": {
+      "20_percent": {
+        "instruction": "What is the boiling point of water?",
+        "input": "",
+        "output": "Water boils at 100°C (212°F) under standard atmospheric pressure. At higher pressures, the boiling point increases -- for instance, water boils at 115°C (239°F) at 1 bar of pressure. At extreme pressures, such as at the bottom of the ocean, water's boiling point can reach as high as 374°C (705°F)."
+      },
+      "40_percent": {
+        "instruction": "Find out at what temperature water boils.",
+        "input": "",
+        "output": "Under normal atmospheric conditions, water reaches its boiling point at 100°C (212°F). This threshold isn't fixed, though -- raise the pressure and the boiling point climbs too. At 1 bar, for example, water boils around 115°C (239°F), and under the extreme pressure found at the ocean floor, it can take temperatures as high as 374°C (705°F) to make water boil."
+      },
+      "60_percent": {
+        "instruction": "What temperature does water need to reach before it boils?",
+        "input": "",
+        "output": "At sea level, standard atmospheric pressure, water starts boiling once it hits 100°C, or 212°F. But that number shifts with pressure -- crank the pressure up to around 1 bar and water won't boil until about 115°C (239°F). Push pressure to extremes, like the crushing depths at the ocean floor, and the boiling point can climb all the way to 374°C (705°F)."
+      },
+      "80_percent": {
+        "instruction": "Tell me about water's boiling point and how it changes.",
+        "input": "",
+        "output": "Most of us know water boils at 100°C, or 212°F -- but that's only true under standard atmospheric pressure at sea level. Pressure and boiling point are directly linked: increase one and the other rises too. Bump the pressure to around 1 bar and suddenly water needs about 115°C (239°F) to boil. Go to real extremes -- the kind of pressure found at the bottom of the ocean -- and the boiling point can soar to as high as 374°C (705°F)."
+      }
+    }
+  },
+  {
+    "original": {
+      "instruction": "Describe the life and reign of King Charles II.",
+      "input": "",
+      "output": "King Charles II ascended to the throne of England following the English Civil War and the death of his father, Charles I. He was crowned in 1661 and his reign lasted until his death in 1685. Charles II was also a patron of the arts, working with some of the greatest painters and sculptors of his day. He also encouraged theater and sports and had an interest in sciences such as astronomy and natural history. Charles II was a moderate ruler who respected the civil and religious liberties of his citizens. He was tolerant of other religions and gave Jews and Catholics more rights in the kingdom. Charles II was also a strong supporter of the Royal Navy, which saw England increase its power in the world. He also promoted the development of industry and commerce, which helped to modernize the country. Charles II's reign was an important step in restoring the monarchy of England after the turmoil of the English Civil War."
+    },
+    "reformulations": {
+      "20_percent": {
+        "instruction": "Describe the life and reign of King Charles II of England.",
+        "input": "",
+        "output": "King Charles II ascended to England's throne following the English Civil War and the death of his father, Charles I. He was crowned in 1661, and his reign lasted until his death in 1685. Charles II was a patron of the arts, working with some of the greatest painters and sculptors of his era. He also encouraged theater and sports and took an interest in sciences like astronomy and natural history. A moderate ruler, he respected his citizens' civil and religious liberties, showing tolerance toward other religions and granting Jews and Catholics greater rights. Charles II also strongly supported the Royal Navy, helping England grow more powerful globally, and promoted industry and commerce that helped modernize the country. His reign marked an important step in restoring the English monarchy after the turmoil of the Civil War."
+      },
+      "40_percent": {
+        "instruction": "Give an account of King Charles II's life and time on the throne.",
+        "input": "",
+        "output": "After the upheaval of the English Civil War and his father Charles I's death, Charles II took the English throne, crowned in 1661 and ruling until his death in 1685. He became known as a generous patron of the arts, collaborating with leading painters and sculptors, while also supporting theater, sports, and scientific pursuits like astronomy and natural history. As a ruler, he leaned moderate, respecting civil and religious freedoms and extending greater tolerance -- and rights -- to Jews and Catholics. His backing of the Royal Navy helped expand England's global influence, and his support for commerce and industry pushed the country toward modernization. Overall, his reign played a crucial role in stabilizing and restoring the monarchy after years of civil conflict."
+      },
+      "60_percent": {
+        "instruction": "Walk me through the life and rule of King Charles II.",
+        "input": "",
+        "output": "Charles II came to power at a pivotal moment -- England had just endured a brutal civil war, and his father, Charles I, had been executed. Crowned in 1661, Charles II would rule for over two decades, until his death in 1685. His court became a hub for artistic patronage, drawing top painters and sculptors of the time, and he championed theater, sports, and even scientific curiosities in astronomy and natural history. Politically, he steered a moderate course, extending religious tolerance and expanding rights for groups like Jews and Catholics who'd previously faced restrictions. Under his watch, the Royal Navy grew stronger, cementing England's standing on the world stage, while industry and commerce flourished, pushing the nation toward modernization. In many ways, his reign represented the country finding its footing again after the chaos of civil war."
+      },
+      "80_percent": {
+        "instruction": "What kind of king was Charles II, and how did his reign shape England?",
+        "input": "",
+        "output": "Picture England just emerging from a devastating civil war, its former king executed, its monarchy in ruins -- that's the backdrop against which Charles II took the crown in 1661, ruling until 1685. Rather than rule with an iron fist, he leaned into moderation, extending tolerance to religious minorities and granting expanded rights to Jews and Catholics at a time when such gestures weren't guaranteed. He surrounded himself with artists, funding some of the era's finest painters and sculptors, while also nurturing theater, sport, and a genuine curiosity about science -- astronomy and natural history among his interests. Under his leadership, the Royal Navy grew into a formidable force that expanded England's reach abroad, and industry and trade flourished, modernizing the nation's economy. Perhaps most significantly, his reign helped stitch the country back together, restoring a sense of stability to the monarchy after years of civil war had torn it apart."
+      }
+    }
+  },
+  {
+    "original": {
+      "instruction": "Find the area of a circle given its radius.",
+      "input": "Radius = 4",
+      "output": "The area of a circle with a radius of 4 is equal to 12.5664 square units. This is calculated by using the formula A = πr2, where A is the area, π is roughly equal to 3.1416 and r is the radius of the circle."
+    },
+    "reformulations": {
+      "20_percent": {
+        "instruction": "Calculate the area of a circle given its radius.",
+        "input": "Radius = 4",
+        "output": "The area of a circle with a radius of 4 equals 12.5664 square units. This is found using the formula A = πr², where A is the area, π is approximately 3.1416, and r is the radius."
+      },
+      "40_percent": {
+        "instruction": "Determine the area of a circle from its radius.",
+        "input": "Radius = 4",
+        "output": "Using the formula A = πr², where π is approximately 3.1416 and r is the radius, a circle with radius 4 has an area of about 12.5664 square units."
+      },
+      "60_percent": {
+        "instruction": "Work out a circle's area based on the radius given.",
+        "input": "Radius = 4",
+        "output": "To find a circle's area, apply A = πr² -- multiplying π (roughly 3.1416) by the square of the radius. With a radius of 4, that gives an area of approximately 12.5664 square units."
+      },
+      "80_percent": {
+        "instruction": "Given the radius, figure out how much area the circle covers.",
+        "input": "Radius = 4",
+        "output": "The formula for a circle's area is A = πr², so squaring the radius of 4 gives r², and multiplying that by π (about 3.1416) results in an area of roughly 12.5664 square units."
+      }
+    }
+  }
+]
