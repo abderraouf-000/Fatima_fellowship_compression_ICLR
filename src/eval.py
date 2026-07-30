@@ -4,7 +4,7 @@ import time
 
 import numpy as np
 import torch
-from datasets import load_dataset
+from datasets import load_dataset, concatenate_datasets
 
 
 from src.adapters.model_adapter import MLPComponents, ModelAdapter
@@ -178,9 +178,10 @@ def load_alpaca_reformulated_texts(calib_size, model, tokenizer, batch_size, ref
 
     ## Let's upsample to 1000 samples if the dataset is smaller than that
     if len(dataset) < 1000:
-        dataset = dataset.shuffle(seed=seed).select(range(len(dataset)))
-        dataset = dataset.concatenate(dataset.shuffle(seed=seed).select(range(len(dataset))))
-        dataset = dataset.shuffle(seed=seed).select(range(1000))
+        repeats = math.ceil(1000 / len(dataset))
+        dataset = concatenate_datasets([dataset] * repeats)
+        dataset = dataset.select(range(1000))
+
 
     max_length = min(2048, model.config.max_position_embeddings);
 
