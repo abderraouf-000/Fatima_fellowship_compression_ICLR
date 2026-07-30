@@ -129,6 +129,7 @@ def load_GMS8K_texts(calib_size, model, tokenizer, batch_size: int, seed=1234):
         ids = tokenizer(text, return_tensors=None, add_special_tokens=False)["input_ids"]
         tokens.extend(ids);
         if len(tokens) >= n_tokens:
+            print(f"Reached n_tokens: {n_tokens}, breaking loop.")
             break
 
     tokens = tokens[:n_tokens]
@@ -176,35 +177,40 @@ def load_alpaca_reformulated_texts(calib_size, model, tokenizer, batch_size, ref
     dataset = load_dataset("json", data_files={"train": f"src/calibration_datasets/perturbated_calibrations/alpaca_reformulated/reformulation_{reformulation_rate*100:.0f}.jsonl"}, split="train");
 
     ## because the dataset is small, we can upsample it to the required calib_size
-    dataset = dataset.shuffle(seed=seed).select(range(min(calib_size, len(dataset))));
+    # dataset = dataset.shuffle(seed=seed).select(range(min(calib_size, len(dataset))));
 
     max_length = min(2048, model.config.max_position_embeddings);
+
+
     print(f"max_length: {max_length}")
     
 
     n_tokens = max_length * calib_size;
+    print(f"n_tokens: {n_tokens}")
 
     tokens = []
 
     for sample in dataset:
         text = format_sample(sample)
-
         # ids of shape [num_tokens of text]
         ids = tokenizer(text, return_tensors=None, add_special_tokens=False)["input_ids"]
         tokens.extend(ids)
 
         if len(tokens) >= n_tokens:
+            print(f"Reached n_tokens: {n_tokens}, breaking loop.")
             break
 
     tokens = tokens[:n_tokens]
 
     tokens = torch.tensor(tokens, dtype=torch.long)
+    ## here tokens should have a correct shape that can be reshaped to (calib_size, max_length)
     tokens = tokens.view(calib_size, max_length)
 
     batches = []
     for i in range(0, calib_size, batch_size):
         batch_tensor = tokens[i : i + batch_size]
         batches.append(batch_tensor.to(device="cuda"))
+
 
     # batched_tokens = tokens.view(-1, batch_size, max_length).to(device="cuda")
 
