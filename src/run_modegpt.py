@@ -154,6 +154,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         pca_visualizer = PCAVisualizer(mlp_activations, adapter.config.dataset);
         pca_visualizer.matplotlib_visualize(0)
         pca_visualizer.matplotlib_visualize(11)
+        pca_visualizer.matplotlib_visualize(6)
 
         
     #     layer_keep_ratios = allocate_global_sparsity(
