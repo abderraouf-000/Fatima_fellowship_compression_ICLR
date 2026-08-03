@@ -127,6 +127,7 @@ def save_compressed_model(
         rebuild_path = "./src/patchers/LlamaRebuild.py"
     elif "qwen" in arch:
         rebuild_path = "./src/patchers/DenseQwenRebuild.py"
+
     else:
         raise Exception("Cannot save compressed model ... no compressed model definition")
 
@@ -180,16 +181,26 @@ def reload_compressed_model(model_dir: str, device="cuda:0", tokenizer_source: s
         else:
             tokenizer_source = model_dir
 
-
+    #microsoft/Phi-tiny-MoE-instruct
     tokenizer = AutoTokenizer.from_pretrained(tokenizer_source)
-    # from transformers import LlamaTokenizer
 
-    # tokenizer = LlamaTokenizer.from_pretrained(tokenizer_source)
+
+    #microsoft/Phi-tiny-MoE-instruct (Should I quantize???)
+    
+    ###Let's quantize the model to 8-bit to save memory and speed up inference
+    import bitsandbytes as bnb
+
+    bnb_config = bnb.quantization_config.QuantizationConfig(
+        load_in_8bit=True,
+        llm_int8_threshold=6.0,
+        llm_int8_has_fp16_weight=False,
+    )
 
     model = AutoModelForCausalLM.from_pretrained(
         model_dir,
         trust_remote_code=True,
         # device_map="auto",
+        bnb_8bit_quantization_config=bnb_config,
         torch_dtype="auto",  # low_cpu_mem_usage=True,
     );
 
