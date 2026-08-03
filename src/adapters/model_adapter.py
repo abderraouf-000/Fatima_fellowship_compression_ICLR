@@ -40,6 +40,7 @@ class VOTensors:
         return self
 
 
+
 @dataclass
 class QKTensors:
     query_proj: Tensor
@@ -49,6 +50,8 @@ class QKTensors:
         self.query_proj = self.query_proj.to(dtype=dtype)
         self.key_proj = self.key_proj.to(dtype=dtype)
         return self
+
+
 
 
 @dataclass
@@ -577,9 +580,41 @@ class ModelAdapter(ABC):
             ##activations_list type display
             print(f"activations_list type _make_fc_hook_activations: {type(activations_list)}")
             print(f"activations_list[layer_idx] type _make_fc_hook_activations: {type(activations_list[layer_idx])}")
-            activations_list[layer_idx].append(H.to(dtype=torch.float64).cpu())
+            activations_list[layer_idx].append(H.to(dtype=torch.float32).cpu())
+        return hook
+    
+
+    @staticmethod
+    def _make_gate_hook(layer_idx, gate_logits_list):
+        @torch.no_grad()
+        def hook(module, inp, out):
+            print(f"gate_logits_list type _make_gate_hook: {type(gate_logits_list)}, layer_idx: {layer_idx}, shape: {out.shape}")
+            gate_logits = out.detach().to(dtype=dtype_p, device=calib_device)
+            gate_logits_list[layer_idx].append(gate_logits.to(dtype=torch.float32).cpu())
         return hook
 
+
+
+    @staticmethod
+    def _make_up_proj_hook(layer_idx, up_activations_list):
+        @torch.no_grad()
+        def hook(module, inp, out):
+            print(f"up_activations_list type _make_up_proj_hook: {type(up_activations_list)}, layer_idx: {layer_idx}, shape: {out.shape}")
+            up_activations = out.detach().to(dtype=dtype_p, device=calib_device)
+            up_activations_list[layer_idx].append(up_activations.to(dtype=torch.float32).cpu())
+        return hook
+
+    
+
+    @staticmethod
+    def _make_down_proj_hook(layer_idx, down_activations_list):
+        @torch.no_grad()
+        def hook(module, inp, out):
+            print(f"down_activations_list type _make_down_proj_hook: {type(down_activations_list)}, layer_idx: {layer_idx}, shape: {out.shape}")
+            down_activations = out.detach().to(dtype=dtype_p, device=calib_device)
+            down_activations_list[layer_idx].append(down_activations.to(dtype=torch.float32).cpu())
+        return hook
+ 
 
 
 

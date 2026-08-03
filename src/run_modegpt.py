@@ -126,13 +126,14 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     save_dir = os.path.join(config.output_dir, "model")
 
     layers_per_step = 48
+
     rotary_masks = [];
 
     for start_idx in range(0, n_layers, layers_per_step):
 
         target_layers = [i for i in range(start_idx, min(n_layers, start_idx + layers_per_step))]
 
-        cov_mlp, cov_q, cov_k, cov_x, bi_scores, mlp_activations = load_calibs(
+        gate_logits, up_proj_activations, down_proj_activations = load_calibs(
             adapter=adapter,
             n_samples=config.calib_size,
             batch_size=config.calibs_batch_size,
@@ -140,21 +141,23 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             target_layers=target_layers,
         );
 
-        print(f"MLP covariance len: {len(cov_mlp)}, Queries Covariance {len(cov_q)}, Keys Covariacne {len(cov_k)}, Input Covariance {len(cov_x)}")
-        ## Inspect element shape
-        print(f"MLP covariance shape: {cov_mlp[0].shape}, Queries Covariance {cov_q[0].shape}, Keys Covariacne {cov_k[0].shape}, Input Covariance {cov_x[0].shape}")
-        print(f"MLP covariance Matrix: {cov_mlp[0].mean()}, Queries Covariance {cov_q[0].mean()}, Keys Covariacne {cov_k[0].mean()}, Input Covariance {cov_x[0].mean()}")
-        print(f"MLP Activations shape: {mlp_activations[0].shape}, MLP Activations mean: {mlp_activations[0].mean()}");
+        print(f"Layer {start_idx} to {min(n_layers, start_idx + layers_per_step)}: gate_logits shape: {gate_logits[start_idx].shape}, up_proj_activations shape: {up_proj_activations[start_idx].shape}, down_proj_activations shape: {down_proj_activations[start_idx].shape}")
 
-        #### Visulalization of the activations using PCA for the first layer and the last layer:
-        ## float type
-        print(f"MLP Activations dtype: {mlp_activations[0].dtype}, MLP Activations device: {mlp_activations[0].device}");
-        print("Layer 0 tensor norm:", torch.norm(mlp_activations[0]))
-        print("Layer 0 tensor shape:", mlp_activations[0].shape)
-        pca_visualizer = PCAVisualizer(mlp_activations, adapter.config.dataset);
-        pca_visualizer.matplotlib_visualize(0)
-        pca_visualizer.matplotlib_visualize(11)
-        pca_visualizer.matplotlib_visualize(6)
+        # print(f"MLP covariance len: {len(cov_mlp)}, Queries Covariance {len(cov_q)}, Keys Covariacne {len(cov_k)}, Input Covariance {len(cov_x)}")
+        # ## Inspect element shape
+        # print(f"MLP covariance shape: {cov_mlp[0].shape}, Queries Covariance {cov_q[0].shape}, Keys Covariacne {cov_k[0].shape}, Input Covariance {cov_x[0].shape}")
+        # print(f"MLP covariance Matrix: {cov_mlp[0].mean()}, Queries Covariance {cov_q[0].mean()}, Keys Covariacne {cov_k[0].mean()}, Input Covariance {cov_x[0].mean()}")
+        # print(f"MLP Activations shape: {mlp_activations[0].shape}, MLP Activations mean: {mlp_activations[0].mean()}");
+
+        # #### Visulalization of the activations using PCA for the first layer and the last layer:
+        # ## float type
+        # print(f"MLP Activations dtype: {mlp_activations[0].dtype}, MLP Activations device: {mlp_activations[0].device}");
+        # print("Layer 0 tensor norm:", torch.norm(mlp_activations[0]))
+        # print("Layer 0 tensor shape:", mlp_activations[0].shape)
+        # pca_visualizer = PCAVisualizer(mlp_activations, adapter.config.dataset);
+        # pca_visualizer.matplotlib_visualize(0)
+        # pca_visualizer.matplotlib_visualize(11)
+        # pca_visualizer.matplotlib_visualize(6)
 
         
     #     layer_keep_ratios = allocate_global_sparsity(

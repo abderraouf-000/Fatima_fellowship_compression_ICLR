@@ -26,7 +26,7 @@ def load_calibs(
 ):
 
 
-    cov_mlp, cov_q, cov_k, cov_x, bi_scores, mlp_activations = __calibrate_model(
+    gate_logits, up_proj_activations, down_proj_activations  = __calibrate_model(
         adapter,
         n_samples=n_samples,
         batch_size=batch_size,
@@ -35,7 +35,7 @@ def load_calibs(
     );
 
 
-    return cov_mlp, cov_q, cov_k, cov_x, bi_scores, mlp_activations
+    return gate_logits, up_proj_activations, down_proj_activations
 
 
 
@@ -79,14 +79,24 @@ def __calibrate_model(
     ## What is the adapter
     print(f"Adapter : {adapter}")
 
-    arch = adapter.arch
-    transformer_blocks = adapter.get_transformer_blocks()
+
+
+
+
+    arch = adapter.arch;
+
+
+    transformer_blocks = adapter.get_transformer_blocks();
+    ## In expert models, we get layers, so it should be indexed.
+
 
 
     
 
     if not target_layers:
-        target_layers = [i for i in range(n_layers)]
+        target_layers = [i for i in range(n_layers)];
+
+    
 
     calc_bi_scores = True
 
@@ -95,6 +105,7 @@ def __calibrate_model(
 
 
     if adapter.calibs is None:
+
 
         adapter.calibs = load_calibration_texts(
             calib_size=n_samples,
@@ -105,46 +116,39 @@ def __calibrate_model(
         )
 
 
-
     logger.info(f"Detected architecture: {arch}")
 
     logger.info(f"target_layers = {target_layers}")
 
     logger.info("Calibrating model")
 
-    bi_scores = [0.0 for _ in range(n_layers)]
+    # bi_scores = [0.0 for _ in range(n_layers)]
 
-    cov_mlp_list = [None for i in range(n_layers)]
+    # cov_mlp_list = [None for i in range(n_layers)]
     
-    cov_k_list = [None for i in range(n_layers)]
+    # cov_k_list = [None for i in range(n_layers)]
     
-    cov_q_list = [None for i in range(n_layers)]
+    # cov_q_list = [None for i in range(n_layers)]
 
-    cov_x_list = [None for i in range(n_layers)]
+    # cov_x_list = [None for i in range(n_layers)]
 
-    mlp_activations = [[] for _ in range(n_layers)];
+    # mlp_activations = [[] for _ in range(n_layers)];
+
+    gate_logits = [None for _ in range(n_layers)]
+    up_proj_activations = [None for _ in range(n_layers)]
+    down_proj_activations = [None for _ in range(n_layers)]
+
 
     for i in target_layers:
         
         # mlp_activations[i] = torch.zeros(
         #     2048*batch_size, adapter.get_n_inner(), dtype=dtype_p, device=calib_device
         # );
+        gate_logits[i] = torch.zeros(batch_size*2048, n_experts, dtype=dtype_p, device=calib_device);
+        up_proj_activations[i] = torch.zeros(batch_size*2048, adapter.get_n_inner(), dtype=dtype_p, device=calib_device);
+        down_proj_activations[i] = torch.zeros(batch_size*2048, adapter.get_n_inner(), dtype=dtype_p, device=calib_device);
 
-        cov_mlp_list[i] = torch.zeros(
-            adapter.get_n_inner(),
-            adapter.get_n_inner(),
-            dtype=dtype_p,
-            device=calib_device,
-        )
-
-        cov_q_list[i] = torch.zeros(n_heads, head_dim, head_dim, dtype=dtype_p, device=calib_device);
-
-        cov_k_list[i] = torch.zeros(
-            adapter.n_kv_heads, head_dim, head_dim, dtype=dtype_p, device=calib_device
-        )
-        cov_x_list[i] = torch.zeros(
-            adapter.d_model, adapter.d_model, dtype=dtype_p, device=calib_device
-        )
+ 
 
     handles = []
 
@@ -153,14 +157,13 @@ def __calibrate_model(
         adapter.register_hooks(
             layer_idx,
             transformer_blocks[layer_idx],
-            cov_mlp_list=cov_mlp_list,
-            cov_q_list=cov_q_list,
-            cov_k_list=cov_k_list,
-            cov_x_list=cov_x_list,
-            mlp_activations=mlp_activations,
+            gate_logits=gate_logits,
+            up_activations=up_proj_activations,
+            down_activations=down_proj_activations,
             handles=handles,
             logger=logger,
         );
+
 
     model.eval()
     n_texts = 0
@@ -172,47 +175,39 @@ def __calibrate_model(
         print(f"batch.shape: {batch.shape}")
         print(f"Total texts processed: {n_texts}")
 
-        outputs = model(batch, output_hidden_states=calc_bi_scores)
+        outputs = model(batch)
 
-        hidden_states = outputs.hidden_states;
+        # hidden_states = outputs.hidden_states;
 
-        for layer_idx in range(n_layers):
+        # for layer_idx in range(n_layers):
 
-            x_in: Tensor = hidden_states[layer_idx].to(dtype_p)  # [B, T, D]
+        #     x_in: Tensor = hidden_states[layer_idx].to(dtype_p)  # [B, T, D]
 
-            x_out = hidden_states[layer_idx + 1].to(dtype_p)  # [B, T, D]
+        #     x_out = hidden_states[layer_idx + 1].to(dtype_p)  # [B, T, D]
 
-            bi_scores[layer_idx] += (
-                torch.sum((1 - torch.cosine_similarity(x_in, x_out, dim=2)), dim=0).mean().item()
-            )
+        #     del x_in, x_out
 
-            del x_in, x_out
-
-        del hidden_states, outputs
+        del outputs
 
 
     for h in handles:
         h.remove()
 
-    for layer in range(n_layers):
-        bi_scores[layer] /= n_texts
-
-    if calc_bi_scores:
-        adapter.bi_scores = bi_scores
-
     total_tokens = n_texts * 2048;
 
     for layer_idx in target_layers:
-        cov_mlp_list[layer_idx] /= total_tokens
-        cov_x_list[layer_idx] /= total_tokens
-        cov_k_list[layer_idx] /= total_tokens
-        cov_q_list[layer_idx] /= total_tokens
-        if isinstance(mlp_activations[layer_idx], list):
-            if len(mlp_activations[layer_idx]) > 0:
-                mlp_activations[layer_idx] = torch.cat(mlp_activations[layer_idx], dim=0)
-            else:
-                mlp_activations[layer_idx] = torch.zeros(0, adapter.get_n_inner())
+        print(f"Layer {layer_idx}: gate_logits shape: {gate_logits[layer_idx].shape}, up_proj_activations shape: {up_proj_activations[layer_idx].shape}, down_proj_activations shape: {down_proj_activations[layer_idx].shape}")
+        # cov_mlp_list[layer_idx] /= total_tokens
+        # cov_x_list[layer_idx] /= total_tokens
+        # cov_k_list[layer_idx] /= total_tokens
+        # cov_q_list[layer_idx] /= total_tokens
+        # if isinstance(mlp_activations[layer_idx], list):
+        #     if len(mlp_activations[layer_idx]) > 0:
+        #         mlp_activations[layer_idx] = torch.cat(mlp_activations[layer_idx], dim=0)
+        #     else:
+        #         mlp_activations[layer_idx] = torch.zeros(0, adapter.get_n_inner())
 
     if logger:
-        logger.info("Finished calibration and computed BI scores.")
-    return cov_mlp_list, cov_q_list, cov_k_list, cov_x_list, bi_scores, mlp_activations
+        logger.info("Finished calibration.")
+
+    return gate_logits, up_proj_activations, down_proj_activations 
