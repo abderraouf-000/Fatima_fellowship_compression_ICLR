@@ -200,7 +200,7 @@ def reload_compressed_model(model_dir: str, device="cuda:0", tokenizer_source: s
         model_dir,
         trust_remote_code=True,
         # device_map="auto",
-        quantization_config = bnb_config
+        quantization_config = bnb_config,
         torch_dtype="auto",  # low_cpu_mem_usage=True,
     );
 
