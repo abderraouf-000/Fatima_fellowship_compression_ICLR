@@ -300,7 +300,7 @@ class ModelAdapter(ABC):
     def n_experts(self) -> int:
         if self.arch == "deepseek":
             return getattr(self.model_config, "n_routed_experts", 0)
-        return getattr(self.model_config, "num_local_experts", 0)
+        return getattr(self.model_config, "num_experts", 0)
 
     @property
     def n_kv_heads(self) -> int:
