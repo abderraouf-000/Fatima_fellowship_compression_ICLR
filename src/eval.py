@@ -82,7 +82,7 @@ def load_calibration_texts(calib_size, model, tokenizer, batch_size: int, datase
         raise ValueError(f"Unknown dataset: {dataset}. Must be 'wikitext' or 'c4'")
 
     chunked = chunk_text(
-        model=model, tokenizer=tokenizer, long_texts=joined_texts, min_threshold=2048
+        model=model, tokenizer=tokenizer, long_texts=joined_texts, min_threshold=512
     )
 
     np.random.seed(1234)
@@ -117,7 +117,7 @@ def load_GMS8K_texts(calib_size, model, tokenizer, batch_size: int, seed=1234):
         ) + tokenizer.eos_token
 
     dataset = load_dataset("openai/gsm8k", "main", split="train")
-    max_length = min(2048, model.config.max_position_embeddings)
+    max_length = min(512, model.config.max_position_embeddings)
     dataset = dataset.shuffle(seed=seed)
 
     n_tokens = max_length * calib_size
@@ -154,8 +154,8 @@ def load_GSM8K_eval_texts(n_samples, tokenizer, seed=1234):
 
 
 
-def load_alpaca_reformulated_texts(calib_size, model, tokenizer, batch_size, reformulation_rate = 0.2, seed=1234):
 
+def load_alpaca_reformulated_texts(calib_size, model, tokenizer, batch_size, reformulation_rate = 0.2, seed=1234):
     def format_sample(sample):
         if sample.get("input"):
             return (
@@ -181,19 +181,11 @@ def load_alpaca_reformulated_texts(calib_size, model, tokenizer, batch_size, ref
         repeats = math.ceil(1000 / len(dataset))
         dataset = concatenate_datasets([dataset] * repeats)
         dataset = dataset.select(range(1000))
-
-
-    max_length = min(2048, model.config.max_position_embeddings);
-
-
+    max_length = min(512, model.config.max_position_embeddings);
     print(f"max_length: {max_length}")
-    
-
     n_tokens = max_length * calib_size;
     print(f"n_tokens: {n_tokens}")
-
     tokens = []
-
     for sample in dataset:
         text = format_sample(sample)
         # ids of shape [num_tokens of text]
@@ -203,21 +195,15 @@ def load_alpaca_reformulated_texts(calib_size, model, tokenizer, batch_size, ref
         if len(tokens) >= n_tokens:
             print(f"Reached n_tokens: {n_tokens}, breaking loop.")
             break
-
     tokens = tokens[:n_tokens]
-
     tokens = torch.tensor(tokens, dtype=torch.long)
     ## here tokens should have a correct shape that can be reshaped to (calib_size, max_length)
     tokens = tokens.view(calib_size, max_length)
-
     batches = []
     for i in range(0, calib_size, batch_size):
         batch_tensor = tokens[i : i + batch_size]
         batches.append(batch_tensor.to(device="cuda"))
-
-
     # batched_tokens = tokens.view(-1, batch_size, max_length).to(device="cuda")
-
     return batches
 
 
@@ -247,7 +233,7 @@ def load_alpaca_texts(calib_size, model, tokenizer, batch_size, seed=1234):
             ) + tokenizer.eos_token
 
     dataset = load_dataset("tatsu-lab/alpaca", split="train")
-    max_length = min(2048, model.config.max_position_embeddings)
+    max_length = min(512, model.config.max_position_embeddings)
 
     dataset = dataset.shuffle(seed=seed)
 
@@ -290,7 +276,7 @@ def chunk_text(model, tokenizer, long_texts: str, min_threshold):
         long_texts, truncation=False, return_tensors="pt", add_special_tokens=False
     )["input_ids"]
 
-    max_length = min(2048, model.config.max_position_embeddings)
+    max_length = min(512, model.config.max_position_embeddings)
 
     n_chunks = input_ids[0].size(0) // max_length
     chunked = input_ids[0][: n_chunks * max_length].view(-1, max_length)
@@ -319,6 +305,7 @@ def compute_perplexity(
     if dataset == "wikitext":
         dataset_obj = load_dataset("wikitext", "wikitext-2-raw-v1", split="test")
         text = "\n\n".join(dataset_obj["text"])
+
     elif dataset == "c4":
         dataset_obj = load_dataset(
             "json",
@@ -326,6 +313,8 @@ def compute_perplexity(
                 "validation": "https://huggingface.co/datasets/allenai/c4/resolve/main/en/c4-validation.00000-of-00008.json.gz"
             },
         )
+
+
         texts = [t for t in dataset_obj["validation"]["text"] if len(t.strip()) > 0]
         text = "\n\n".join(texts[:5000])
     elif dataset == "alpaca":

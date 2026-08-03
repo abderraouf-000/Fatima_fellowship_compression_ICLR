@@ -164,7 +164,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     #         bi_scores,
     #         compression_ratio=config.compression_ratio,
     #         smoothing=adapter.config.sparsity_smoothing,
-    #         max_sparsity=adapter.config.max_sparsity,
+    #         f_sparsity=adapter.config.max_sparsity,
     #         adapter=adapter,
     #     )
 
