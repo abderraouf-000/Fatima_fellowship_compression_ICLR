@@ -181,7 +181,7 @@ def load_alpaca_reformulated_texts(calib_size, model, tokenizer, batch_size, ref
         repeats = math.ceil(1000 / len(dataset))
         dataset = concatenate_datasets([dataset] * repeats)
         dataset = dataset.select(range(1000))
-    max_length = min(512, model.config.max_position_embeddings);
+    max_length = min(256, model.config.max_position_embeddings);
     print(f"max_length: {max_length}")
     n_tokens = max_length * calib_size;
     print(f"n_tokens: {n_tokens}")
@@ -233,7 +233,7 @@ def load_alpaca_texts(calib_size, model, tokenizer, batch_size, seed=1234):
             ) + tokenizer.eos_token
 
     dataset = load_dataset("tatsu-lab/alpaca", split="train")
-    max_length = min(512, model.config.max_position_embeddings)
+    max_length = min(256, model.config.max_position_embeddings)
 
     dataset = dataset.shuffle(seed=seed)
 
@@ -276,7 +276,7 @@ def chunk_text(model, tokenizer, long_texts: str, min_threshold):
         long_texts, truncation=False, return_tensors="pt", add_special_tokens=False
     )["input_ids"]
 
-    max_length = min(512, model.config.max_position_embeddings)
+    max_length = min(256, model.config.max_position_embeddings)
 
     n_chunks = input_ids[0].size(0) // max_length
     chunked = input_ids[0][: n_chunks * max_length].view(-1, max_length)
@@ -335,9 +335,9 @@ def compute_perplexity(
     testenc = tokenizer(text, return_tensors="pt")
     testenc = testenc.input_ids
 
-    seqlen = 2048
+    seqlen = 256
 
-    nsamples = min(testenc.numel() // seqlen, 512)
+    nsamples = min(testenc.numel() // seqlen, 256)
 
     nlls = []
     total_tokens_processed = 0
@@ -472,7 +472,7 @@ def evaluate_perplexity_alpaca(model, tokenizer, device="cuda"):
     total_loss = 0.0
     total_tokens = 0
 
-    max_length = 2048
+    max_length = 256
 
     print(f"Evaluating Perplexity on {len(texts)} samples...")
 
