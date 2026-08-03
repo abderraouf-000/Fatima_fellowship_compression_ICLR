@@ -42,18 +42,20 @@ class OLMoEAdapter(ModelAdapter):
 
 
     def register_hooks(
-        self, layer_idx, block,gate_logits,up_activations,down_activations, handles, logger
+        self, layer_idx, block,gate_logits,experts_activations, handles, logger
     ):
 
         ## Here we get a specific layer, so we should extract the expert MLP,...
 
 
         handles.append(block.mlp.gate.register_forward_hook(self._make_gate_hook(layer_idx, gate_logits))); ## 64
-
-        handles.append(block.mlp.experts.gate_up_proj.register_forward_hook(self._make_up_proj_hook(layer_idx, up_activations))); ## 2048 
-        ## TODO (Abderraouf): You can add the splitting + SILU 
+        handles.append(block.mlp.experts.register_forward_hook(self._make_up_proj_hook(layer_idx, experts_activations))); ## 2048
         
-        handles.append(block.mlp.experts.down_proj.register_forward_hook(self._make_down_proj_hook(layer_idx, down_activations))); ## 2048
+     
+        ## TODO (Abderraouf): Add manual hooks for internal layers.
+        
+        
+        # handles.append(block.mlp.experts.down_proj.register_forward_hook(self._make_down_proj_hook(layer_idx, down_activations))); ## 2048
 
 
 

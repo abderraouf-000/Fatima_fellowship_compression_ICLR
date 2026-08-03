@@ -135,8 +135,7 @@ def __calibrate_model(
     # mlp_activations = [[] for _ in range(n_layers)];
 
     gate_logits = [None for _ in range(n_layers)]
-    up_proj_activations = [None for _ in range(n_layers)]
-    down_proj_activations = [None for _ in range(n_layers)]
+    experts_activations = [None for _ in range(n_layers)]
 
 
     for i in target_layers:
@@ -145,8 +144,7 @@ def __calibrate_model(
         #     2048*batch_size, adapter.get_n_inner(), dtype=dtype_p, device=calib_device
         # );
         gate_logits[i] = torch.zeros(batch_size*2048, n_experts, dtype=dtype_p, device=calib_device);
-        up_proj_activations[i] = torch.zeros(batch_size*2048, adapter.get_n_inner(), dtype=dtype_p, device=calib_device);
-        down_proj_activations[i] = torch.zeros(batch_size*2048, adapter.get_n_inner(), dtype=dtype_p, device=calib_device);
+        experts_activations[i] = torch.zeros(batch_size*2048, adapter.get_n_inner(), dtype=dtype_p, device=calib_device);
 
  
 
@@ -158,8 +156,7 @@ def __calibrate_model(
             layer_idx,
             transformer_blocks[layer_idx],
             gate_logits=gate_logits,
-            up_activations=up_proj_activations,
-            down_activations=down_proj_activations,
+            experts_activations=experts_activations,
             handles=handles,
             logger=logger,
         );
@@ -196,7 +193,7 @@ def __calibrate_model(
     total_tokens = n_texts * 2048;
 
     for layer_idx in target_layers:
-        print(f"Layer {layer_idx}: gate_logits shape: {gate_logits[layer_idx].shape}, up_proj_activations shape: {up_proj_activations[layer_idx].shape}, down_proj_activations shape: {down_proj_activations[layer_idx].shape}")
+        print(f"Layer {layer_idx}: gate_logits shape: {gate_logits[layer_idx].shape}, experts_activations shape: {experts_activations[layer_idx].shape}")
         # cov_mlp_list[layer_idx] /= total_tokens
         # cov_x_list[layer_idx] /= total_tokens
         # cov_k_list[layer_idx] /= total_tokens
@@ -210,4 +207,5 @@ def __calibrate_model(
     if logger:
         logger.info("Finished calibration.")
 
-    return gate_logits, up_proj_activations, down_proj_activations 
+    return gate_logits, experts_activations 
+
