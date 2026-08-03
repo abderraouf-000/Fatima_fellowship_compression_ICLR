@@ -592,7 +592,9 @@ class ModelAdapter(ABC):
     def _make_gate_hook(layer_idx, gate_logits_list):
         @torch.no_grad()
         def hook(module, inp, out):
-            print(f"gate_logits_list type _make_gate_hook: {type(gate_logits_list)}, layer_idx: {layer_idx}, shape: {out.shape}")
+            print(f"gate_logits_list type _make_gate_hook: {type(gate_logits_list)}, layer_idx: {layer_idx}, shape: {type(out)}")
+            print(f"len(out): {len(out)}")
+            print(out)
             gate_logits = out.detach().to(dtype=dtype_p, device=calib_device)
             gate_logits_list[layer_idx].append(gate_logits.to(dtype=torch.float32).cpu())
         return hook
