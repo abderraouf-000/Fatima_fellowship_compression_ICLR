@@ -2,9 +2,7 @@ import logging
 import os
 
 import torch
-from transformers import AutoModelForCausalLM, AutoTokenizer, AutoConfig
-
-
+from transformers import AutoModelForCausalLM, AutoTokenizer, AutoConfig,BitsAndBytesConfig
 logger = logging.getLogger("MoDeGPT")
 
 
@@ -188,12 +186,14 @@ def reload_compressed_model(model_dir: str, device="cuda:0", tokenizer_source: s
     #microsoft/Phi-tiny-MoE-instruct (Should I quantize???)
     
     ###Let's quantize the model to 8-bit to save memory and speed up inference
-    import bitsandbytes as bnb
 
-    bnb_config = bnb.quantization_config.QuantizationConfig(
+    bnb_config = BitsAndBytesConfig(
         load_in_8bit=True,
         llm_int8_threshold=6.0,
         llm_int8_has_fp16_weight=False,
+        bnb_4bit_compute_dtype=torch.float16,
+        bnb_4bit_use_double_quant=True,
+        bnb_4bit_quant_type="nf4",
     )
 
     model = AutoModelForCausalLM.from_pretrained(
