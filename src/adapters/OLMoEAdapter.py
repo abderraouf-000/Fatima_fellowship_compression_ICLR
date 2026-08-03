@@ -50,7 +50,7 @@ class OLMoEAdapter(ModelAdapter):
 
         handles.append(block.mlp.experts.gate.register_forward_hook(self._make_gate_hook(layer_idx, gate_logits))); ## 64
 
-        handles.append(block.mlp.experts.gate_up_proj.register_forward_hook(self._make_up_proj_hook(layer_idx, up_activations))); ## 2048 
+        handles.append(block.mlp.gate_up_proj.register_forward_hook(self._make_up_proj_hook(layer_idx, up_activations))); ## 2048 
         ## TODO (Abderraouf): You can add the splitting + SILU 
         
         handles.append(block.mlp.experts.down_proj.register_forward_hook(self._make_down_proj_hook(layer_idx, down_activations))); ## 2048
