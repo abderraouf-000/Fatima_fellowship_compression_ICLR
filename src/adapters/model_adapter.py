@@ -130,6 +130,7 @@ class ModelAdapter(ABC):
         from .LlamaAdapter import LlamaAdapter
         from .OPTAdapter import OPTAdapter
         from .QwenAdapter import QwenAdapter
+        from .OLMoEAdapter import OLMoEAdapter 
 
         if hasattr(model, "model") and hasattr(model.model, "decoder"):
             return OPTAdapter(model, tokenizer=tokenizer)
@@ -139,6 +140,9 @@ class ModelAdapter(ABC):
             arch = getattr(model.config, "model_type", None)
             if "qwen3" in arch:
                 return QwenAdapter(model, tokenizer=tokenizer)
+
+            if "olmoe" in arch:
+                return OLMoEAdapter(model, tokenizer=tokenizer)
 
             return LlamaAdapter(model, tokenizer=tokenizer)
         else:
