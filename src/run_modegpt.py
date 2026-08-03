@@ -106,18 +106,18 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
     # adapter.metrics["args"] = vars(config)
 
-    baseline_ppl = compute_perplexity(
-        model,
-        tokenizer,
-        dataset=adapter.config.dataset,
-        adapter=adapter,
-    )
+    # baseline_ppl = compute_perplexity(
+    #     model,
+    #     tokenizer,
+    #     dataset=adapter.config.dataset,
+    #     adapter=adapter,
+    # )
 
-    logger.info(f"Baseline ppl: {baseline_ppl}");
+    # logger.info(f"Baseline ppl: {baseline_ppl}");
 
-    adapter.metrics["baseline-ppl"] = baseline_ppl
+    # adapter.metrics["baseline-ppl"] = baseline_ppl
 
-    torch.cuda.empty_cache()
+    # torch.cuda.empty_cache()
 
     order = config.order;
 

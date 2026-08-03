@@ -317,6 +317,8 @@ def compute_perplexity(
 
         texts = [t for t in dataset_obj["validation"]["text"] if len(t.strip()) > 0]
         text = "\n\n".join(texts[:5000])
+
+        
     elif dataset == "alpaca":
         texts = get_alpaca_eval_data()
         text = "\n\n".join(texts)
