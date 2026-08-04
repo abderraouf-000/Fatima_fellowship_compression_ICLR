@@ -26,7 +26,7 @@ def load_calibs(
 ):
 
 
-    gate_logits, up_proj_activations, down_proj_activations  = __calibrate_model(
+    gate_logits, experts_activations  = __calibrate_model(
         adapter,
         n_samples=n_samples,
         batch_size=batch_size,
@@ -35,7 +35,7 @@ def load_calibs(
     );
 
 
-    return gate_logits, up_proj_activations, down_proj_activations
+    return gate_logits, experts_activations
 
 
 
