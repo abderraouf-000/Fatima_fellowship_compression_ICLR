@@ -149,13 +149,18 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         );
 
             
-        gate_logits_token_calib_dimension_merged = torch.stack([
-    token_tensor
+        gate_logits_merged = [
+    torch.cat(layer, dim=0)      # Concatenate along the token dimension
     for layer in gate_logits
-    for token_tensor in layer
-])
-        
-        print(f"gate_logits_token_calib_dimension_merged shape: {gate_logits_token_calib_dimension_merged.shape}")
+            ]
+
+        experts_activations_merged = [
+    torch.cat(layer, dim=0)      # Concatenate along the token dimension
+    for layer in experts_activations
+            ]
+        print(len(gate_logits_merged), len(experts_activations_merged))
+        print(f"Gate logits merged shapes: {[g.shape for g in gate_logits_merged]}")
+        print(f"Experts activations merged shapes: {[e.shape for e in experts_activations_merged]}")
 
         # print(f"MLP covariance len: {len(cov_mlp)}, Queries Covariance {len(cov_q)}, Keys Covariacne {len(cov_k)}, Input Covariance {len(cov_x)}")
         # ## Inspect element shape
