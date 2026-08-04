@@ -143,6 +143,9 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             target_layers=target_layers,
         );
 
+        torch.save(gate_logits, os.path.join(config.output_dir, f"gate_logits_{start_idx}.pt"))
+        torch.save(experts_activations, os.path.join(config.output_dir, f"experts_activations_{start_idx}.pt"))
+
         print(f"Layer {start_idx} to {min(n_layers, start_idx + layers_per_step)}: gate_logits shape: {len(gate_logits[start_idx])}, experts_activations shape: {len(experts_activations[start_idx])}")
 
         # print(f"MLP covariance len: {len(cov_mlp)}, Queries Covariance {len(cov_q)}, Keys Covariacne {len(cov_k)}, Input Covariance {len(cov_x)}")

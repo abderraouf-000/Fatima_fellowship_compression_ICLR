@@ -238,6 +238,7 @@ def load_alpaca_texts(calib_size, model, tokenizer, batch_size, seed=1234):
 
 
     dataset = load_dataset("tatsu-lab/alpaca", split="train")
+    
     max_length = min(2056, model.config.max_position_embeddings)
 
     dataset = dataset.shuffle(seed=seed)
