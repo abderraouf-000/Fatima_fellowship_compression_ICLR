@@ -31,7 +31,7 @@ import gc
 import optuna
 
 from src.visualizers.PCA_visualizer import PCAVisualizer
-from visualizers.router_statistics import RouterStatisticsVisualizer
+from src.visualizers.router_statistics import RouterStatisticsVisualizer
 
 logger = logging.getLogger("MoDeGPT")
 logger.setLevel(logging.INFO)
