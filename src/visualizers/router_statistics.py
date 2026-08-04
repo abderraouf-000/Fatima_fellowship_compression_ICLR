@@ -1,0 +1,32 @@
+import matplotlib.pyplot as plt
+import torch
+## do not use type3 font
+plt.rcParams['pdf.fonttype'] = 42
+plt.rcParams['ps.fonttype'] = 42
+
+
+
+class RouterStatisticsVisualizer:
+
+    def __init__(self, num_experts, layer_idx, dataset=None):
+        self.num_experts = num_experts
+        self.layer_idx = layer_idx
+        self.dataset = dataset
+
+    def historgram_visualize(self, gate_logits):
+        """
+        Visualizes the histogram of gate logits for a specific layer.
+        """
+
+        ## Extract indices top k experts based on gate logits
+        top_k_indices = torch.topk(gate_logits, k=20, dim=-1).indices
+        print(f"Top-k expert indices for layer {self.layer_idx}: {top_k_indices.cpu().numpy()}, shape: {top_k_indices.shape}")
+
+        plt.figure(figsize=(10, 6))
+        plt.hist(top_k_indices.cpu().numpy(), bins=50, alpha=0.7, color='blue')
+        plt.title(f'Histogram of Gate Logits for Layer {self.layer_idx}')
+        plt.xlabel('Top-k Expert Indices')
+        plt.ylabel('Frequency')
+        plt.grid(True)
+        plt.savefig(f'gate_logits_histogram_layer_{self.layer_idx}_{self.dataset}.png', dpi=300)
+        plt.close()

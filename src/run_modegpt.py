@@ -31,6 +31,7 @@ import gc
 import optuna
 
 from src.visualizers.PCA_visualizer import PCAVisualizer
+from visualizers.router_statistics import RouterStatisticsVisualizer
 
 logger = logging.getLogger("MoDeGPT")
 logger.setLevel(logging.INFO)
@@ -158,9 +159,15 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     torch.cat(layer, dim=0)      # Concatenate along the token dimension
     for layer in experts_activations
             ]
+
+        
+
+        
         print(len(gate_logits_merged), len(experts_activations_merged))
         print(f"Gate logits merged shapes: {[g.shape for g in gate_logits_merged]}")
         print(f"Experts activations merged shapes: {[e.shape for e in experts_activations_merged]}")
+
+        RouterStatisticsVisualizer(num_experts=adapter.n_experts, layer_idx=0, dataset=adapter.config.dataset).historgram_visualize(gate_logits_merged[0])
 
         # print(f"MLP covariance len: {len(cov_mlp)}, Queries Covariance {len(cov_q)}, Keys Covariacne {len(cov_k)}, Input Covariance {len(cov_x)}")
         # ## Inspect element shape
