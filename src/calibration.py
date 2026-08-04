@@ -193,7 +193,8 @@ def __calibrate_model(
     total_tokens = n_texts * 2048;
 
     for layer_idx in target_layers:
-        print(f"Layer {layer_idx}: gate_logits shape: {gate_logits[layer_idx].shape}, experts_activations shape: {experts_activations[layer_idx].shape}")
+        print(f"Layer {layer_idx}: gate_logits shape: {len(gate_logits[layer_idx])}, experts_activations shape: {len(experts_activations[layer_idx])}");
+        print(f"Layer {layer_idx}: gate_logits[0] shape: {gate_logits[layer_idx][0].shape}, experts_activations[0] shape: {experts_activations[layer_idx][0].shape}");
         # cov_mlp_list[layer_idx] /= total_tokens
         # cov_x_list[layer_idx] /= total_tokens
         # cov_k_list[layer_idx] /= total_tokens
