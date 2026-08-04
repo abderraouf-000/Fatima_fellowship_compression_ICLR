@@ -138,13 +138,13 @@ def __calibrate_model(
     experts_activations = [[] for _ in range(n_layers)]
 
 
-    for i in target_layers:
+    # for i in target_layers:
         
-        # mlp_activations[i] = torch.zeros(
-        #     2048*batch_size, adapter.get_n_inner(), dtype=dtype_p, device=calib_device
-        # );
-        gate_logits[i] = torch.zeros(batch_size*2048, n_experts, dtype=dtype_p, device=calib_device);
-        experts_activations[i] = torch.zeros(batch_size*2048, adapter.get_n_inner(), dtype=dtype_p, device=calib_device);
+    #     # mlp_activations[i] = torch.zeros(
+    #     #     2048*batch_size, adapter.get_n_inner(), dtype=dtype_p, device=calib_device
+    #     # );
+    #     # gate_logits[i] = torch.zeros(batch_size*2048, n_experts, dtype=dtype_p, device=calib_device);
+    #     # experts_activations[i] = torch.zeros(batch_size*2048, adapter.get_n_inner(), dtype=dtype_p, device=calib_device);
 
  
 
