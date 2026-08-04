@@ -135,8 +135,12 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     
     for start_idx in range(0, n_layers, layers_per_step):
 
+        print(f"Processing layers {start_idx} to {min(n_layers, start_idx + layers_per_step)}")
+        
         target_layers = [i for i in range(start_idx, min(n_layers, start_idx + layers_per_step))]
 
+
+        
         gate_logits, experts_activations = load_calibs(
             adapter=adapter,
             n_samples=config.calib_size,
@@ -145,16 +149,14 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             target_layers=target_layers,
         );
 
-        if os.path.exists(os.path.join(config.output_dir, f"gate_logits_{start_idx}_{config.dataset}.pt")) and os.path.exists(os.path.join(config.output_dir, f"experts_activations_{start_idx}_{config.dataset}.pt")):
-            logger.info(f"Calibration files for layers {start_idx} to {min(n_layers, start_idx + layers_per_step)} already exist. Skipping calibration.")
-            continue
-
-
-
-        torch.save(gate_logits, os.path.join(config.output_dir, f"gate_logits_{start_idx}_{config.dataset}.pt"))
-        torch.save(experts_activations, os.path.join(config.output_dir, f"experts_activations_{start_idx}_{config.dataset}.pt"))
+        print("dtype of gate_logits:", type(gate_logits))
+        print(f"len(gate_logits): {len(gate_logits)}, len(experts_activations): {len(experts_activations)}");
+        print(f"gate_logits: {len(gate_logits[0])}")
 
         print(f"Layer {start_idx} to {min(n_layers, start_idx + layers_per_step)}: gate_logits shape: {len(gate_logits[start_idx])}, experts_activations shape: {len(experts_activations[start_idx])}")
+
+        
+        
 
         # print(f"MLP covariance len: {len(cov_mlp)}, Queries Covariance {len(cov_q)}, Keys Covariacne {len(cov_k)}, Input Covariance {len(cov_x)}")
         # ## Inspect element shape
