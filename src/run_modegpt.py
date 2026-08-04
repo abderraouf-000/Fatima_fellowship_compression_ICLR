@@ -130,7 +130,9 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     rotary_masks = [];
 
 
-
+    if not os.path.exists(f"{config.output_dir}"):
+        os.makedirs(f"{config.output_dir}", exist_ok=True);
+    
     for start_idx in range(0, n_layers, layers_per_step):
 
         target_layers = [i for i in range(start_idx, min(n_layers, start_idx + layers_per_step))]
@@ -143,8 +145,14 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             target_layers=target_layers,
         );
 
-        torch.save(gate_logits, os.path.join(config.output_dir, f"gate_logits_{start_idx}.pt"))
-        torch.save(experts_activations, os.path.join(config.output_dir, f"experts_activations_{start_idx}.pt"))
+        if os.path.exists(os.path.join(config.output_dir, f"gate_logits_{start_idx}_{config.dataset}.pt")) and os.path.exists(os.path.join(config.output_dir, f"experts_activations_{start_idx}_{config.dataset}.pt")):
+            logger.info(f"Calibration files for layers {start_idx} to {min(n_layers, start_idx + layers_per_step)} already exist. Skipping calibration.")
+            continue
+
+
+
+        torch.save(gate_logits, os.path.join(config.output_dir, f"gate_logits_{start_idx}_{config.dataset}.pt"))
+        torch.save(experts_activations, os.path.join(config.output_dir, f"experts_activations_{start_idx}_{config.dataset}.pt"))
 
         print(f"Layer {start_idx} to {min(n_layers, start_idx + layers_per_step)}: gate_logits shape: {len(gate_logits[start_idx])}, experts_activations shape: {len(experts_activations[start_idx])}")
 
