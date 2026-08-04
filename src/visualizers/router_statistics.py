@@ -13,21 +13,21 @@ class RouterStatisticsVisualizer:
         self.layer_idx = layer_idx
         self.dataset = dataset
 
-    def historgram_visualize(self, gate_logits):
+    def historgram_visualize(self, layer_gate_logits):
         """
         Visualizes the histogram of gate logits for a specific layer.
         """
 
         ## Extract indices top k experts based on gate logits
-        top_k_indices = torch.topk(gate_logits, k=20, dim=-1).indices
+        top_k_indices = torch.topk(layer_gate_logits, k=8, dim=-1).indices
         print(f"Top-k expert indices for layer {self.layer_idx}: {top_k_indices.cpu().numpy()}, shape: {top_k_indices.shape}")
         print("Numpy array of top-k expert indices shape:")
         print(top_k_indices.cpu().numpy().shape)
         print("--------------------------------")
         plt.figure(figsize=(10, 6))
-        plt.hist(top_k_indices.cpu().numpy(), bins=50, alpha=0.7)
+        plt.hist(top_k_indices.cpu().numpy().flatten(), bins=50, alpha=0.7)
         plt.title(f'Histogram of selected experts for Layer {self.layer_idx}')
-        plt.xlabel('Top-k Expert Indices')
+        plt.xlabel('Top-8 Expert Indices')
         plt.ylabel('Frequency')
         plt.grid(True)
         plt.savefig(f'gate_logits_histogram_layer_{self.layer_idx}_{self.dataset}.png', dpi=300)
