@@ -134,8 +134,8 @@ def __calibrate_model(
 
     # mlp_activations = [[] for _ in range(n_layers)];
 
-    gate_logits = [None for _ in range(n_layers)]
-    experts_activations = [None for _ in range(n_layers)]
+    gate_logits = [[] for _ in range(n_layers)]
+    experts_activations = [[] for _ in range(n_layers)]
 
 
     for i in target_layers:
