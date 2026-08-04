@@ -140,7 +140,6 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         target_layers = [i for i in range(start_idx, min(n_layers, start_idx + layers_per_step))]
 
 
-        
         gate_logits, experts_activations = load_calibs(
             adapter=adapter,
             n_samples=config.calib_size,
@@ -149,14 +148,14 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             target_layers=target_layers,
         );
 
-        print("dtype of gate_logits:", type(gate_logits))
-        print(f"len(gate_logits): {len(gate_logits)}, len(experts_activations): {len(experts_activations)}");
-        print(f"gate_logits: {len(gate_logits[0])}")
-
-        print(f"Layer {start_idx} to {min(n_layers, start_idx + layers_per_step)}: gate_logits shape: {len(gate_logits[start_idx])}, experts_activations shape: {len(experts_activations[start_idx])}")
-
+            
+        gate_logits_token_calib_dimension_merged = torch.stack([
+    token_tensor
+    for layer in gate_logits
+    for token_tensor in layer
+])
         
-        
+        print(f"gate_logits_token_calib_dimension_merged shape: {gate_logits_token_calib_dimension_merged.shape}")
 
         # print(f"MLP covariance len: {len(cov_mlp)}, Queries Covariance {len(cov_q)}, Keys Covariacne {len(cov_k)}, Input Covariance {len(cov_x)}")
         # ## Inspect element shape

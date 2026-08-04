@@ -135,6 +135,7 @@ def __calibrate_model(
     # mlp_activations = [[] for _ in range(n_layers)];
 
     gate_logits = [[] for _ in range(n_layers)]
+
     experts_activations = [[] for _ in range(n_layers)]
 
 
@@ -149,6 +150,7 @@ def __calibrate_model(
  
 
     handles = []
+
 
     for layer_idx in target_layers:
 
@@ -167,14 +169,19 @@ def __calibrate_model(
     n_texts = 0
     
     for count, batch in enumerate(adapter.calibs):
+
         n_texts += len(batch)
 
         print(f"Calibrating batch {count + 1}/{len(adapter.calibs)} with {len(batch)} samples.")
+
         print(f"batch.shape: {batch.shape}")
+
         print(f"Total texts processed: {n_texts}")
 
         outputs = model(batch)
 
+
+        
         # hidden_states = outputs.hidden_states;
 
         # for layer_idx in range(n_layers):

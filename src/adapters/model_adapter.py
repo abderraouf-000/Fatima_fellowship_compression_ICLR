@@ -602,8 +602,10 @@ class ModelAdapter(ABC):
             print(f"out[1].shape: {out[1].shape}")
             print(f"out[2].shape: {out[2].shape}")
 
-            gate_logits = out[0].detach().to(dtype=dtype_p, device=calib_device)
+            gate_logits = out[0].detach().to(dtype=dtype_p, device=calib_device);
+            
             gate_logits_list[layer_idx].append(gate_logits.to(dtype=torch.float32).cpu())
+
         return hook
 
 

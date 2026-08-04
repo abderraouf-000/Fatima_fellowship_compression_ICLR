@@ -221,7 +221,6 @@ def load_alpaca_texts(calib_size, model, tokenizer, batch_size, seed=1234):
             messages = [{"role": "user", "content": sample['instruction'] + (f"\n\n{sample['input']}" if sample.get("input") else "")}];
             text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True, return_tensors="pt") + tokenizer.eos_token
 
-            print(f"Using chat template for sample: {text[:100]}...")  # Print the first 100 characters of the formatted text
             return text;
 
         else:
@@ -238,7 +237,7 @@ def load_alpaca_texts(calib_size, model, tokenizer, batch_size, seed=1234):
 
 
     dataset = load_dataset("tatsu-lab/alpaca", split="train")
-    
+
     max_length = min(2056, model.config.max_position_embeddings)
 
     dataset = dataset.shuffle(seed=seed)
@@ -248,6 +247,7 @@ def load_alpaca_texts(calib_size, model, tokenizer, batch_size, seed=1234):
     tokens = []
 
     for sample in dataset:
+        
         text = format_sample(sample)
 
         # ids of shape [num_tokens of text]
