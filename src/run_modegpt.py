@@ -143,7 +143,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             target_layers=target_layers,
         );
 
-        print(f"Layer {start_idx} to {min(n_layers, start_idx + layers_per_step)}: gate_logits shape: {gate_logits[start_idx].shape}, experts_activations shape: {experts_activations[start_idx].shape}")
+        print(f"Layer {start_idx} to {min(n_layers, start_idx + layers_per_step)}: gate_logits shape: {len(gate_logits[start_idx])}, experts_activations shape: {len(experts_activations[start_idx])}")
 
         # print(f"MLP covariance len: {len(cov_mlp)}, Queries Covariance {len(cov_q)}, Keys Covariacne {len(cov_k)}, Input Covariance {len(cov_x)}")
         # ## Inspect element shape
