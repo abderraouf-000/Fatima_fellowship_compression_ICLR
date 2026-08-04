@@ -23,7 +23,7 @@ class RouterStatisticsVisualizer:
         print(f"Top-k expert indices for layer {self.layer_idx}: {top_k_indices.cpu().numpy()}, shape: {top_k_indices.shape}")
 
         plt.figure(figsize=(10, 6))
-        plt.hist(top_k_indices.cpu().numpy(), bins=50, alpha=0.7, color='blue')
+        plt.hist(top_k_indices.cpu().numpy(), bins=50, alpha=0.7)
         plt.title(f'Histogram of Gate Logits for Layer {self.layer_idx}')
         plt.xlabel('Top-k Expert Indices')
         plt.ylabel('Frequency')
