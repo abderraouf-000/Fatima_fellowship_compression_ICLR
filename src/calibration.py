@@ -162,7 +162,8 @@ def __calibrate_model(
         );
 
 
-    model.eval()
+    model.eval();
+
     n_texts = 0
     
     for count, batch in enumerate(adapter.calibs):

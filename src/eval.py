@@ -216,24 +216,29 @@ def load_alpaca_reformulated_texts(calib_size, model, tokenizer, batch_size, ref
 
 def load_alpaca_texts(calib_size, model, tokenizer, batch_size, seed=1234):
     def format_sample(sample):
-        if sample.get("input"):
+
+        if tokenizer.chat_template is not None:
+            messages = [{"role": "user", "content": sample['instruction'] + (f"\n\n{sample['input']}" if sample.get("input") else "")}];
+            text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True, return_tensors="pt") + tokenizer.eos_token
+
+            print(f"Using chat template for sample: {text[:100]}...")  # Print the first 100 characters of the formatted text
+            return text;
+
+        else:
+            ## Check if tokenizer has a chat template, if so, use it to format the sample
             return (
                 f"Below is an instruction that describes a task, paired with an input that provides further context. "
                 f"Write a response that appropriately completes the request.\n\n"
                 f"### Instruction:\n{sample['instruction']}\n\n"
-                f"### Input:\n{sample['input'] if 'input' in sample else ''}\n\n"
+                f"### Input:\n{sample.get('input', '')}\n\n"
                 f"### Response:\n"
             ) + tokenizer.eos_token
-        else:
-            return (
-                f"Below is an instruction that describes a task. "
-                f"Write a response that appropriately completes the request.\n\n"
-                f"### Instruction:\n{sample['instruction']}\n\n"
-                f"### Response:\n"
-            ) + tokenizer.eos_token
+            
+            
+
 
     dataset = load_dataset("tatsu-lab/alpaca", split="train")
-    max_length = min(256, model.config.max_position_embeddings)
+    max_length = min(512, model.config.max_position_embeddings)
 
     dataset = dataset.shuffle(seed=seed)
 
@@ -318,7 +323,7 @@ def compute_perplexity(
         texts = [t for t in dataset_obj["validation"]["text"] if len(t.strip()) > 0]
         text = "\n\n".join(texts[:5000])
 
-        
+
     elif dataset == "alpaca":
         texts = get_alpaca_eval_data()
         text = "\n\n".join(texts)
