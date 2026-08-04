@@ -49,11 +49,11 @@ class OLMoEAdapter(ModelAdapter):
 
 
         handles.append(block.mlp.gate.register_forward_hook(self._make_gate_hook(layer_idx, gate_logits))); ## 64
-        handles.append(block.mlp.experts.register_forward_hook(self._make_up_proj_hook(layer_idx, experts_activations))); ## 2048
+        handles.append(block.mlp.experts.register_forward_hook(self._make_experts_hook(layer_idx, experts_activations))); ## 2048
         
      
         ## TODO (Abderraouf): Add manual hooks for internal layers.
-        
+
         
         # handles.append(block.mlp.experts.down_proj.register_forward_hook(self._make_down_proj_hook(layer_idx, down_activations))); ## 2048
 

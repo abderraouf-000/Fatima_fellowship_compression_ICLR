@@ -609,12 +609,13 @@ class ModelAdapter(ABC):
 
 
     @staticmethod
-    def _make_up_proj_hook(layer_idx, up_activations_list):
+    def _make_experts_hook(layer_idx, experts_activations_list):
         @torch.no_grad()
         def hook(module, inp, out):
-            print(f"up_activations_list type _make_up_proj_hook: {type(up_activations_list)}, layer_idx: {layer_idx}, shape: {out.shape}")
-            up_activations = out.detach().to(dtype=dtype_p, device=calib_device)
-            up_activations_list[layer_idx].append(up_activations.to(dtype=torch.float32).cpu())
+            print(f"experts_activations_list type _make_experts_hook: {type(experts_activations_list)}, layer_idx: {layer_idx}, shape: {out.shape}")
+            experts_activations = out.detach().to(dtype=dtype_p, device=calib_device)
+            print(f"experts_activations shape: {experts_activations.shape}, experts_activations: {experts_activations}")
+            experts_activations_list[layer_idx].append(experts_activations.to(dtype=torch.float32).cpu())
         return hook
 
     
