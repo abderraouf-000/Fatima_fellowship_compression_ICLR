@@ -575,6 +575,8 @@ class ModelAdapter(ABC):
 
 
 
+
+
     @staticmethod
     def _make_fc_hook_activations(layer_idx:int, activations_list:list[list[torch.Tensor]]):
         @torch.no_grad()
@@ -588,6 +590,8 @@ class ModelAdapter(ABC):
         return hook
     
 
+
+
     @staticmethod
     def _make_gate_hook(layer_idx, gate_logits_list):
         @torch.no_grad()
@@ -598,7 +602,7 @@ class ModelAdapter(ABC):
             print(f"out[1].shape: {out[1].shape}, out[1]: {out[1]}")
             print(f"out[2].shape: {out[2].shape}, out[2]: {out[2]}")
 
-            gate_logits = out.detach().to(dtype=dtype_p, device=calib_device)
+            gate_logits = out[0].detach().to(dtype=dtype_p, device=calib_device)
             gate_logits_list[layer_idx].append(gate_logits.to(dtype=torch.float32).cpu())
         return hook
 

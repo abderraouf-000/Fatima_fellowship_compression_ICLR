@@ -129,11 +129,13 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
     rotary_masks = [];
 
+
+
     for start_idx in range(0, n_layers, layers_per_step):
 
         target_layers = [i for i in range(start_idx, min(n_layers, start_idx + layers_per_step))]
 
-        gate_logits, up_proj_activations, down_proj_activations = load_calibs(
+        gate_logits, experts_activations = load_calibs(
             adapter=adapter,
             n_samples=config.calib_size,
             batch_size=config.calibs_batch_size,
@@ -141,7 +143,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             target_layers=target_layers,
         );
 
-        print(f"Layer {start_idx} to {min(n_layers, start_idx + layers_per_step)}: gate_logits shape: {gate_logits[start_idx].shape}, up_proj_activations shape: {up_proj_activations[start_idx].shape}, down_proj_activations shape: {down_proj_activations[start_idx].shape}")
+        print(f"Layer {start_idx} to {min(n_layers, start_idx + layers_per_step)}: gate_logits shape: {gate_logits[start_idx].shape}, experts_activations shape: {experts_activations[start_idx].shape}")
 
         # print(f"MLP covariance len: {len(cov_mlp)}, Queries Covariance {len(cov_q)}, Keys Covariacne {len(cov_k)}, Input Covariance {len(cov_x)}")
         # ## Inspect element shape
