@@ -598,9 +598,9 @@ class ModelAdapter(ABC):
         def hook(module, inp, out):
             print(f"gate_logits_list type _make_gate_hook: {type(gate_logits_list)}, layer_idx: {layer_idx}, shape: {type(out)}")
             print(f"len(out): {len(out)}")
-            print(f"out[0].shape: {out[0].shape}, out[0]: {out[0]}")
-            print(f"out[1].shape: {out[1].shape}, out[1]: {out[1]}")
-            print(f"out[2].shape: {out[2].shape}, out[2]: {out[2]}")
+            print(f"out[0].shape: {out[0].shape}")
+            print(f"out[1].shape: {out[1].shape}")
+            print(f"out[2].shape: {out[2].shape}")
 
             gate_logits = out[0].detach().to(dtype=dtype_p, device=calib_device)
             gate_logits_list[layer_idx].append(gate_logits.to(dtype=torch.float32).cpu())
@@ -614,7 +614,7 @@ class ModelAdapter(ABC):
         def hook(module, inp, out):
             print(f"experts_activations_list type _make_experts_hook: {type(experts_activations_list)}, layer_idx: {layer_idx}, shape: {out.shape}")
             experts_activations = out.detach().to(dtype=dtype_p, device=calib_device)
-            print(f"experts_activations shape: {experts_activations.shape}, experts_activations: {experts_activations}")
+            print(f"experts_activations len: {len(experts_activations)}, shape: {experts_activations[0].shape}")
             experts_activations_list[layer_idx].append(experts_activations.to(dtype=torch.float32).cpu())
         return hook
 
