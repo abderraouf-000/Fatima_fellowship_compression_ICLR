@@ -8,7 +8,7 @@ plt.rcParams['ps.fonttype'] = 42
 
 class RouterStatisticsVisualizer:
 
-    def __init__(self, num_experts, layer_idx, dataset=None):
+    def __init__(self, num_experts, dataset=None, layer_idx=None):
         self.num_experts = num_experts
         self.layer_idx = layer_idx
         self.dataset = dataset
@@ -34,10 +34,12 @@ class RouterStatisticsVisualizer:
 
     
     
-    def historgram_visualize(self, layer_gate_logits):
+    def historgram_visualize(self, layer_gate_logits, layer_idx=None):
         """
         Visualizes the histogram of gate logits for a specific layer.
         """
+        if layer_idx is not None:
+            self.layer_idx = layer_idx
 
         ## Extract indices top k experts based on gate logits
         k = 8
