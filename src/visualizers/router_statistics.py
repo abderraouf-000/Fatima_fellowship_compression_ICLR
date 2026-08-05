@@ -14,7 +14,7 @@ class RouterStatisticsVisualizer:
         self.dataset = dataset
 
 
-    def calculate_entropy_distribution(self, layer_gate_probabilities):
+    def calculate_entropy_distribution(self, all_layers_gate_probabilities):
         """
         Calculates the entropy distribution of gate logits for a specific layer.
         """
@@ -23,14 +23,13 @@ class RouterStatisticsVisualizer:
         
         # Calculate entropy
         # the shape is (tokens, experts_probabilities), we want to calculate entropy for each token across experts, and the average across all tokens
-
-        entropy = -torch.sum(layer_gate_probabilities * torch.log(layer_gate_probabilities + 1e-10), dim=-1)  # Adding a small value to avoid log(0)
-        print(f"Layer {self.layer_idx}: Entropy shape: {entropy.shape}, dtype: {entropy.dtype}, device: {entropy.device}")
-        average_entropy = torch.mean(entropy);
-
-        print(f"Layer {self.layer_idx}: Average Entropy of Gate Logits: {average_entropy.item()}, shape: {average_entropy.shape}")
-        
-        return average_entropy.cpu().numpy()  # Return as a numpy array for easier visualization;
+        layer_entropies = []
+        for count, layer_gate_probabilities in enumerate(all_layers_gate_probabilities):
+            entropy = -torch.sum(layer_gate_probabilities * torch.log(layer_gate_probabilities + 1e-10), dim=-1)  # Adding a small value to avoid log(0)
+            average_entropy = torch.mean(entropy)
+            layer_entropies.append(average_entropy.item())
+            
+        return layer_entropies
 
 
     

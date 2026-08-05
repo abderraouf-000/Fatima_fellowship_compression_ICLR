@@ -180,8 +180,6 @@ def __calibrate_model(
 
         outputs = model(batch)
 
-
-        
         # hidden_states = outputs.hidden_states;
 
         # for layer_idx in range(n_layers):
