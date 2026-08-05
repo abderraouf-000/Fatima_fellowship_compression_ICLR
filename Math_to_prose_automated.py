@@ -125,6 +125,7 @@ def main(
     outputJson: str = "data/gsm8k_prose_answers.json",
     modelString: str = "meta-llama/Llama-3.1-8B-Instruct",
     batchSize: int = 2,
+    data_size: int = 100,
     hfToken: str = ""  # Pass HF Token or set via environment variable
 ):
 
@@ -138,8 +139,8 @@ def main(
     print("📥 Loading GSM8K dataset from Hugging Face...")
     raw_dataset = load_dataset("openai/gsm8k", "main", split="train")
 
-    # Select the first 2,000 samples and convert to a list of dicts
-    data = list(raw_dataset.select(range(min(100, len(raw_dataset)))))
+    # Select the first `data_size` samples and convert to a list of dicts
+    data = list(raw_dataset.select(range(min(data_size, len(raw_dataset)))))
 
     print(f"📂 Loaded {len(data)} samples from GSM8K")
     print(f"📁 Intermediate samples: {output_dir}/")
