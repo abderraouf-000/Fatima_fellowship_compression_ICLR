@@ -104,6 +104,8 @@ class RouterStatisticsVisualizer:
                 else f"Calibration {i + 1}"
             )
 
+            print(f"Visualization Flat indices {flat_indices} -> {i}")
+
             # Plot discrete histogram
             plt.hist(
                 flat_indices,
