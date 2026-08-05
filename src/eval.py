@@ -42,18 +42,22 @@ def load_c4(tokenizer, texts, n_samples):
 
 
 
-def load_calibration_texts(calib_size, model, tokenizer, batch_size: int, dataset="wikitext"):
+
+
+def load_calibration_texts(calib_size, model, tokenizer, batch_size: int, dataset="wikitext", include_answers=False):
 
     ## MATHEMATICAL REASONING
     if dataset == "GSM8K":
         return load_GMS8K_texts(
-            calib_size=calib_size, model=model, tokenizer=tokenizer, batch_size=batch_size
+            calib_size=calib_size, model=model, tokenizer=tokenizer, batch_size=batch_size, include_answers=include_answers
         )
     
     elif dataset == "alpaca":
         return load_alpaca_texts(
-            calib_size=calib_size, model=model, tokenizer=tokenizer, batch_size=batch_size
+            calib_size=calib_size, model=model, tokenizer=tokenizer, batch_size=batch_size, include_answers=include_answers
         );
+
+
 
     elif dataset.startswith("alpaca_reformulated"):
         reformulation_rate = float(dataset.split("_")[-1]) / 100.0
@@ -65,9 +69,13 @@ def load_calibration_texts(calib_size, model, tokenizer, batch_size: int, datase
             reformulation_rate=reformulation_rate,
         )
 
+    
+
     elif dataset == "wikitext":
         dataset_obj = load_dataset("wikitext", "wikitext-2-raw-v1", split="train")
         joined_texts = "\n\n".join(dataset_obj["text"])
+
+
 
     elif dataset == "c4":
         dataset_obj = load_dataset(
@@ -95,6 +103,63 @@ def load_calibration_texts(calib_size, model, tokenizer, batch_size: int, datase
         batch_tensor = chunked[batch_ind]
         batches.append(batch_tensor.to("cuda"))
 
+
+
+    return batches
+
+
+
+
+
+
+
+
+
+def load_GMS8K_prose_reformulated_texts(calib_size, model, tokenizer, batch_size: int, seed=1234):
+
+    def format_sample(sample):
+        if tokenizer.chat_template is not None:
+            messages = [{"role": "user", "content": sample['question']}];
+            text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True, return_tensors="pt") + tokenizer.eos_token
+            return text;
+        else:
+            ## Check if tokenizer has a chat template, if so, use it to format the sample
+            return (
+                f"Below is an instruction that describes a task, paired with an input that provides further context. "
+                f"Write a response that appropriately completes the request.\n\n"
+                f"### Instruction:\n{sample['question']}\n\n"
+                f"### Response:\n"
+            ) + tokenizer.eos_token
+
+
+    dataset = load_dataset("openai/gsm8k", "main", split="train")
+    max_length = min(2056, model.config.max_position_embeddings)
+    dataset = dataset.shuffle(seed=seed)
+
+    n_tokens = max_length * calib_size
+    tokens = []
+
+    for sample in dataset:
+        text = format_sample(sample)
+        # ids of shape [num_tokens of text]
+        ids = tokenizer(text, return_tensors=None, add_special_tokens=False)["input_ids"]
+        tokens.extend(ids);
+        if len(tokens) >= n_tokens:
+            print(f"Reached n_tokens: {n_tokens}, breaking loop.")
+            break
+
+    tokens = tokens[:n_tokens]
+
+    tokens = torch.tensor(tokens, dtype=torch.long)
+    tokens = tokens.view(calib_size, max_length)
+
+    batches = []
+    for i in range(0, calib_size, batch_size):
+        batch_tensor = tokens[i : i + batch_size]
+        batches.append(batch_tensor.to(device="cuda"))
+
+    # batched_tokens = tokens.view(-1, batch_size, max_length).to(device="cuda")
+
     return batches
 
 
@@ -107,10 +172,22 @@ def load_calibration_texts(calib_size, model, tokenizer, batch_size: int, datase
 
 
 
-def load_GMS8K_texts(calib_size, model, tokenizer, batch_size: int, seed=1234):
+
+
+
+
+
+
+
+def load_GMS8K_texts(calib_size, model, tokenizer, batch_size: int, seed=1234, include_answers=False):
     def format_sample(sample):
         if tokenizer.chat_template is not None:
-            messages = [{"role": "user", "content": sample['question']}];
+            messages = [{"role": "user", "content": sample['question']},
+                        {"role": "assistant", "content": sample['answer'] if include_answers else ""}];
+            if not include_answers:
+                print("Answers are not included in the calibration texts")
+                messages = [{"role": "user", "content": sample['question']}]
+
             text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True, return_tensors="pt") + tokenizer.eos_token
             return text;
         else:
@@ -168,6 +245,7 @@ def load_GSM8K_eval_texts(n_samples, tokenizer, seed=1234):
 
 
 def load_alpaca_reformulated_texts(calib_size, model, tokenizer, batch_size, reformulation_rate = 0.2, seed=1234):
+
     def format_sample(sample):
         if sample.get("input"):
             return (
@@ -177,6 +255,7 @@ def load_alpaca_reformulated_texts(calib_size, model, tokenizer, batch_size, ref
                 f"### Input:\n{sample['input'] if 'input' in sample else ''}\n\n"
                 f"### Response:\n"
             ) + tokenizer.eos_token
+
         else:
             return (
                 f"Below is an instruction that describes a task. "
@@ -184,8 +263,10 @@ def load_alpaca_reformulated_texts(calib_size, model, tokenizer, batch_size, ref
                 f"### Instruction:\n{sample['instruction']}\n\n"
                 f"### Response:\n"
             ) + tokenizer.eos_token
+
         
     ## load from json file: src\calibration_datasets\perturbated_calibrations\alpaca_perturbed.jsonl
+  
     dataset = load_dataset("json", data_files={"train": f"src/calibration_datasets/perturbated_calibrations/alpaca_reformulated/reformulation_{reformulation_rate*100:.0f}.jsonl"}, split="train");
 
     ## Let's upsample to 1000 samples if the dataset is smaller than that
@@ -225,48 +306,53 @@ def load_alpaca_reformulated_texts(calib_size, model, tokenizer, batch_size, ref
 
 
 
+def load_prose_gsm8k_texts(calib_size, model, tokenizer, batch_size: int, seed=1234):
 
-def load_alpaca_texts(calib_size, model, tokenizer, batch_size, seed=1234):
     def format_sample(sample):
 
         if tokenizer.chat_template is not None:
-            messages = [{"role": "user", "content": sample['instruction'] + (f"\n\n{sample['input']}" if sample.get("input") else "")}];
+
+            messages = [{"role": "user", "content": sample['question']}];
+
             text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True, return_tensors="pt") + tokenizer.eos_token
 
             return text;
-
+    
         else:
             ## Check if tokenizer has a chat template, if so, use it to format the sample
             return (
                 f"Below is an instruction that describes a task, paired with an input that provides further context. "
                 f"Write a response that appropriately completes the request.\n\n"
-                f"### Instruction:\n{sample['instruction']}\n\n"
-                f"### Input:\n{sample.get('input', '')}\n\n"
+                f"### Instruction:\n{sample['question']}\n\n"
                 f"### Response:\n"
             ) + tokenizer.eos_token
-            
-            
 
 
-    dataset = load_dataset("tatsu-lab/alpaca", split="train")
+    dataset = load_dataset("json", data_files={"train": f"src/calibration_datasets/custom_calibrations/gsm8k_prose_answers.json"}, split="train");
 
-    max_length = min(2056, model.config.max_position_embeddings)
 
-    dataset = dataset.shuffle(seed=seed)
+    max_length = min(2056, model.config.max_position_embeddings);
+
+
+    dataset = dataset.shuffle(seed=seed);
+
 
     n_tokens = max_length * calib_size;
 
+
     tokens = []
 
+
+
     for sample in dataset:
-
         text = format_sample(sample)
-
         # ids of shape [num_tokens of text]
-        ids = tokenizer(text, return_tensors=None, add_special_tokens=False)["input_ids"]
-        tokens.extend(ids)
+        ids = tokenizer(text, return_tensors=None, add_special_tokens=False)["input_ids"];
+
+        tokens.extend(ids);
 
         if len(tokens) >= n_tokens:
+            print(f"Reached n_tokens: {n_tokens}, breaking loop.")
             break
 
     tokens = tokens[:n_tokens]
@@ -282,6 +368,106 @@ def load_alpaca_texts(calib_size, model, tokenizer, batch_size, seed=1234):
     # batched_tokens = tokens.view(-1, batch_size, max_length).to(device="cuda")
 
     return batches
+    
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+def load_alpaca_texts(calib_size, model, tokenizer, batch_size, seed=1234, include_answers=False):
+    def format_sample(sample):
+        if tokenizer.chat_template is not None:
+            messages = [{"role": "user", "content": sample['instruction'] + (f"\n\n{sample['input']}" if sample.get("input") else "")}];
+            if include_answers:
+                messages.append({"role": "assistant", "content": sample['output']})
+            text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True, return_tensors="pt") + tokenizer.eos_token
+            return text;
+        else:
+            ## Check if tokenizer has a chat template, if so, use it to format the sample
+            return (
+                f"Below is an instruction that describes a task, paired with an input that provides further context. "
+                f"Write a response that appropriately completes the request.\n\n"
+                f"### Instruction:\n{sample['instruction']}\n\n"
+                f"### Input:\n{sample.get('input', '')}\n\n"
+                f"### Response:\n"
+            ) + tokenizer.eos_token
+
+            
+
+
+    dataset = load_dataset("tatsu-lab/alpaca", split="train")
+
+
+    max_length = min(2056, model.config.max_position_embeddings)
+    dataset = dataset.shuffle(seed=seed)
+    n_tokens = max_length * calib_size;
+    tokens = []
+    for sample in dataset:
+        text = format_sample(sample)
+        # ids of shape [num_tokens of text]
+        ids = tokenizer(text, return_tensors=None, add_special_tokens=False)["input_ids"]
+        tokens.extend(ids)
+        if len(tokens) >= n_tokens:
+            break
+    tokens = tokens[:n_tokens]
+    tokens = torch.tensor(tokens, dtype=torch.long)
+    tokens = tokens.view(calib_size, max_length)
+    batches = []
+    for i in range(0, calib_size, batch_size):
+        batch_tensor = tokens[i : i + batch_size]
+        batches.append(batch_tensor.to(device="cuda"))
+
+    # batched_tokens = tokens.view(-1, batch_size, max_length).to(device="cuda")
+
+    return batches
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -306,120 +492,120 @@ def chunk_text(model, tokenizer, long_texts: str, min_threshold):
 
 
 
-@torch.no_grad()
+# @torch.no_grad()
+# def compute_perplexity(
+#     model, tokenizer, bs=16, device="cuda", dataset="wikitext", adapter: ModelAdapter = None
+# ):
+
+#     model.eval()
+
+#     if dataset == "wikitext":
+#         dataset_obj = load_dataset("wikitext", "wikitext-2-raw-v1", split="test")
+#         text = "\n\n".join(dataset_obj["text"])
+
+#     elif dataset == "c4":
+#         dataset_obj = load_dataset(
+#             "json",
+#             data_files={
+#                 "validation": "https://huggingface.co/datasets/allenai/c4/resolve/main/en/c4-validation.00000-of-00008.json.gz"
+#             },
+#         )
 
 
+#         texts = [t for t in dataset_obj["validation"]["text"] if len(t.strip()) > 0]
+#         text = "\n\n".join(texts[:5000])
 
 
+#     elif dataset == "alpaca":
+#         texts = get_alpaca_eval_data()
+#         text = "\n\n".join(texts)
 
 
-
-def compute_perplexity(
-    model, tokenizer, bs=16, device="cuda", dataset="wikitext", adapter: ModelAdapter = None
-):
-
-    model.eval()
-
-    if dataset == "wikitext":
-        dataset_obj = load_dataset("wikitext", "wikitext-2-raw-v1", split="test")
-        text = "\n\n".join(dataset_obj["text"])
-
-    elif dataset == "c4":
-        dataset_obj = load_dataset(
-            "json",
-            data_files={
-                "validation": "https://huggingface.co/datasets/allenai/c4/resolve/main/en/c4-validation.00000-of-00008.json.gz"
-            },
-        )
-
-
-        texts = [t for t in dataset_obj["validation"]["text"] if len(t.strip()) > 0]
-        text = "\n\n".join(texts[:5000])
-
-
-    elif dataset == "alpaca":
-        texts = get_alpaca_eval_data()
-        text = "\n\n".join(texts)
     
-    elif dataset.startswith("alpaca_reformulated"):
-        ## We can evaluate with normal alpaca evaluation data
-        texts = get_alpaca_eval_data()
-        text = "\n\n".join(texts)
+#     elif dataset.startswith("alpaca_reformulated"):
+#         ## We can evaluate with normal alpaca evaluation data
+#         texts = get_alpaca_eval_data()
+#         text = "\n\n".join(texts)
 
-    elif dataset == "GSM8K":
-        ## Just for evaluation, we can use 200 samples of the GSM8K dataset for evaluation, for now
-        texts = get_GSM8K_eval_data(n_samples=200)
-        text = "\n\n".join(texts)
-    else:
-        raise ValueError(f"Unknown dataset: {dataset}. Must be 'wikitext', 'c4', or 'alpaca'")
-    testenc = tokenizer(text, return_tensors="pt")
-    testenc = testenc.input_ids
 
-    seqlen = 256
 
-    nsamples = min(testenc.numel() // seqlen, 256)
+#     elif dataset == "GSM8K":
+#         ## Just for evaluation, we can use 200 samples of the GSM8K dataset for evaluation, for now
+#         texts = get_GSM8K_eval_data(n_samples=200)
+#         text = "\n\n".join(texts)
+#     else:
+#         raise ValueError(f"Unknown dataset: {dataset}. Must be 'wikitext', 'c4', or 'alpaca'")
 
-    nlls = []
-    total_tokens_processed = 0
-    print(f"nsamples {nsamples}")
 
-    torch.cuda.synchronize()
-    t_start = time.perf_counter()
+#     testenc = tokenizer(text, return_tensors="pt")
 
-    for i in range(0, nsamples, bs):
-        elapsed_so_far = time.perf_counter() - t_start
-        if nlls:
-            running_ppl = torch.exp(torch.stack(nlls).sum() / (total_tokens_processed)).item()
-            tps = total_tokens_processed / elapsed_so_far if elapsed_so_far > 0 else 0
-            print(
-                f"\rsample {i}/{nsamples} | ppl: {running_ppl:.2f} | {tps:,.0f} tok/s | {elapsed_so_far:.1f}s    ",
-                end="",
-                flush=True,
-            )
-        else:
-            print(f"\rsample {i}/{nsamples}", end="", flush=True)
+#     testenc = testenc.input_ids
 
-        j = min(i + bs, nsamples)
+#     seqlen = 256
 
-        inputs = testenc[:, (i * seqlen) : (j * seqlen)].to(device)
-        inputs = inputs.reshape(j - i, seqlen)
+#     nsamples = min(testenc.numel() // seqlen, 256)
 
-        lm_logits = model(inputs).logits
+#     nlls = []
+#     total_tokens_processed = 0
+#     print(f"nsamples {nsamples}")
 
-        shift_logits = lm_logits[:, :-1, :].contiguous()
-        shift_labels = inputs[:, 1:]
+#     torch.cuda.synchronize()
+#     t_start = time.perf_counter()
 
-        loss_fct = torch.nn.CrossEntropyLoss()
-        loss = loss_fct(shift_logits.reshape(-1, shift_logits.size(-1)), shift_labels.reshape(-1))
+#     for i in range(0, nsamples, bs):
+#         elapsed_so_far = time.perf_counter() - t_start
+#         if nlls:
+#             running_ppl = torch.exp(torch.stack(nlls).sum() / (total_tokens_processed)).item()
+#             tps = total_tokens_processed / elapsed_so_far if elapsed_so_far > 0 else 0
+#             print(
+#                 f"\rsample {i}/{nsamples} | ppl: {running_ppl:.2f} | {tps:,.0f} tok/s | {elapsed_so_far:.1f}s    ",
+#                 end="",
+#                 flush=True,
+#             )
+#         else:
+#             print(f"\rsample {i}/{nsamples}", end="", flush=True)
 
-        neg_log_likelihood = loss.float() * (seqlen - 1) * (j - i)
+#         j = min(i + bs, nsamples)
 
-        nlls.append(neg_log_likelihood)
+#         inputs = testenc[:, (i * seqlen) : (j * seqlen)].to(device)
+#         inputs = inputs.reshape(j - i, seqlen)
 
-        total_tokens_processed += (j - i) * seqlen
+#         lm_logits = model(inputs).logits
 
-    torch.cuda.synchronize()
-    t_end = time.perf_counter()
-    elapsed = t_end - t_start
-    tokens_per_sec = total_tokens_processed / elapsed
-    print(f"\n── Throughput ──")
-    print(f"  Total tokens : {total_tokens_processed:,}")
-    print(f"  Wall time    : {elapsed:.2f} s")
-    print(f"  Throughput   : {tokens_per_sec:,.0f} tok/s ({tokens_per_sec / 1000:.1f} ktok/s)")
+#         shift_logits = lm_logits[:, :-1, :].contiguous()
+#         shift_labels = inputs[:, 1:]
 
-    if adapter:
-        adapter.metrics["throughput_tok/s"] = tokens_per_sec
-        adapter.metrics["throughput_ktok/s"] = tokens_per_sec / 1000
+#         loss_fct = torch.nn.CrossEntropyLoss()
+#         loss = loss_fct(shift_logits.reshape(-1, shift_logits.size(-1)), shift_labels.reshape(-1))
 
-    # Compute perplexity
-    # ppl = torch.exp(torch.stack(nlls).sum() / (nsamples * seqlen))
+#         neg_log_likelihood = loss.float() * (seqlen - 1) * (j - i)
 
-    ppl = torch.exp(torch.stack(nlls).sum() / (nsamples * (seqlen - 1)))
+#         nlls.append(neg_log_likelihood)
 
-    # Empty CUDA cache to save memory
-    torch.cuda.empty_cache()
+#         total_tokens_processed += (j - i) * seqlen
 
-    return ppl.item()
+#     torch.cuda.synchronize()
+#     t_end = time.perf_counter()
+#     elapsed = t_end - t_start
+#     tokens_per_sec = total_tokens_processed / elapsed
+#     print(f"\n── Throughput ──")
+#     print(f"  Total tokens : {total_tokens_processed:,}")
+#     print(f"  Wall time    : {elapsed:.2f} s")
+#     print(f"  Throughput   : {tokens_per_sec:,.0f} tok/s ({tokens_per_sec / 1000:.1f} ktok/s)")
+
+#     if adapter:
+#         adapter.metrics["throughput_tok/s"] = tokens_per_sec
+#         adapter.metrics["throughput_ktok/s"] = tokens_per_sec / 1000
+
+#     # Compute perplexity
+#     # ppl = torch.exp(torch.stack(nlls).sum() / (nsamples * seqlen))
+
+#     ppl = torch.exp(torch.stack(nlls).sum() / (nsamples * (seqlen - 1)))
+
+#     # Empty CUDA cache to save memory
+#     torch.cuda.empty_cache()
+
+#     return ppl.item()
 
 
 
@@ -464,6 +650,10 @@ def get_alpaca_eval_data(n_samples: int = 500):
     return formatted_texts
 
 
+
+
+
+
 def get_GSM8K_eval_data(n_samples: int = 200):
 
     dataset = load_dataset("openai/gsm8k", "main", split="test")
@@ -480,6 +670,15 @@ def get_GSM8K_eval_data(n_samples: int = 200):
         formatted_texts.append(text)
 
     return formatted_texts
+
+
+
+
+
+
+
+
+
 
 
 

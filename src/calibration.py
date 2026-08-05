@@ -113,6 +113,7 @@ def __calibrate_model(
             tokenizer=adapter.tokenizer,
             batch_size=batch_size,
             dataset=dataset,
+            include_answers = adapter.config.include_answers if hasattr(adapter.config, 'include_answers') else False
         )
 
 

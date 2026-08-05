@@ -103,7 +103,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     adapter = ModelAdapter.from_model(model=model, tokenizer=tokenizer);
 
 
-    adapter.config = config
+    adapter.config = config;
 
     # adapter.metrics["args"] = vars(config)
 
