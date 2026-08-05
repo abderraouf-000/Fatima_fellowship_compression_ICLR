@@ -179,7 +179,12 @@ def load_GMS8K_prose_reformulated_texts(calib_size, model, tokenizer, batch_size
 
 
 
-def load_GMS8K_texts(calib_size, model, tokenizer, batch_size: int, seed=1234, include_answers=False):
+
+
+
+
+def load_prose_gsm8k_texts(calib_size, model, tokenizer, batch_size: int, seed=1234, include_answers=False):
+    
     def format_sample(sample):
         if tokenizer.chat_template is not None:
             messages = [{"role": "user", "content": sample['question']},
@@ -199,6 +204,71 @@ def load_GMS8K_texts(calib_size, model, tokenizer, batch_size: int, seed=1234, i
                 f"### Response:\n"
             ) + tokenizer.eos_token
 
+
+    dataset = load_dataset("json", data_files={"train": f"src/calibration_datasets/custom_calibrations/gsm8k_prose_answers.json"}, split="train");
+
+
+    max_length = min(2056, model.config.max_position_embeddings);
+
+
+    dataset = dataset.shuffle(seed=seed);
+
+
+    n_tokens = max_length * calib_size;
+
+
+    tokens = []
+
+
+
+    for sample in dataset:
+        text = format_sample(sample)
+        # ids of shape [num_tokens of text]
+        ids = tokenizer(text, return_tensors=None, add_special_tokens=False)["input_ids"];
+
+        tokens.extend(ids);
+
+        if len(tokens) >= n_tokens:
+            print(f"Reached n_tokens: {n_tokens}, breaking loop.")
+            break
+
+    tokens = tokens[:n_tokens]
+
+    tokens = torch.tensor(tokens, dtype=torch.long)
+    tokens = tokens.view(calib_size, max_length)
+
+    batches = []
+    for i in range(0, calib_size, batch_size):
+        batch_tensor = tokens[i : i + batch_size]
+        batches.append(batch_tensor.to(device="cuda"))
+
+    # batched_tokens = tokens.view(-1, batch_size, max_length).to(device="cuda")
+
+    return batches
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+def load_GMS8K_texts(calib_size, model, tokenizer, batch_size: int, seed=1234, include_answers=False):
 
     dataset = load_dataset("openai/gsm8k", "main", split="train")
     max_length = min(2056, model.config.max_position_embeddings)
@@ -306,68 +376,6 @@ def load_alpaca_reformulated_texts(calib_size, model, tokenizer, batch_size, ref
 
 
 
-def load_prose_gsm8k_texts(calib_size, model, tokenizer, batch_size: int, seed=1234):
-
-    def format_sample(sample):
-
-        if tokenizer.chat_template is not None:
-
-            messages = [{"role": "user", "content": sample['question']}];
-
-            text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True, return_tensors="pt") + tokenizer.eos_token
-
-            return text;
-    
-        else:
-            ## Check if tokenizer has a chat template, if so, use it to format the sample
-            return (
-                f"Below is an instruction that describes a task, paired with an input that provides further context. "
-                f"Write a response that appropriately completes the request.\n\n"
-                f"### Instruction:\n{sample['question']}\n\n"
-                f"### Response:\n"
-            ) + tokenizer.eos_token
-
-
-    dataset = load_dataset("json", data_files={"train": f"src/calibration_datasets/custom_calibrations/gsm8k_prose_answers.json"}, split="train");
-
-
-    max_length = min(2056, model.config.max_position_embeddings);
-
-
-    dataset = dataset.shuffle(seed=seed);
-
-
-    n_tokens = max_length * calib_size;
-
-
-    tokens = []
-
-
-
-    for sample in dataset:
-        text = format_sample(sample)
-        # ids of shape [num_tokens of text]
-        ids = tokenizer(text, return_tensors=None, add_special_tokens=False)["input_ids"];
-
-        tokens.extend(ids);
-
-        if len(tokens) >= n_tokens:
-            print(f"Reached n_tokens: {n_tokens}, breaking loop.")
-            break
-
-    tokens = tokens[:n_tokens]
-
-    tokens = torch.tensor(tokens, dtype=torch.long)
-    tokens = tokens.view(calib_size, max_length)
-
-    batches = []
-    for i in range(0, calib_size, batch_size):
-        batch_tensor = tokens[i : i + batch_size]
-        batches.append(batch_tensor.to(device="cuda"))
-
-    # batched_tokens = tokens.view(-1, batch_size, max_length).to(device="cuda")
-
-    return batches
     
 
 

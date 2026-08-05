@@ -14,9 +14,9 @@ from src.compression.compress_vo import compress_vo
 from src.compression_utils import (
     allocate_global_sparsity,
 )
-from src.eval import (
-    compute_perplexity,
-)
+# from src.eval import (
+#     compute_perplexity,
+# )
 from src.model_utils import (
     reload_compressed_model,
     save_compressed_model,
