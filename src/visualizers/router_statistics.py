@@ -73,3 +73,25 @@ class RouterStatisticsVisualizer:
         plt.grid(True)
         plt.savefig(f'gate_logits_histogram_layer_{self.layer_idx}_{self.dataset}.png', dpi=300)
         plt.close()
+
+
+    def comparison_histogram(self, layer_gate_logits_for_two_calibrations, layer_idx=None, labels=None):
+        """
+        Compares the histograms of gate logits for multiple layers.
+        """
+        if layer_idx is not None:
+            self.layer_idx = layer_idx
+
+        plt.figure(figsize=(10, 6))
+        for i, gate_logits in enumerate(layer_gate_logits_for_two_calibrations):
+            k = 8
+            top_k_indices = torch.topk(gate_logits, k=k, dim=-1).indices
+            plt.hist(top_k_indices.cpu().numpy().flatten(), bins=self.num_experts, alpha=0.5, label=f'Calibration {i}' if labels is None else labels[i])
+        
+        plt.title(f'Comparison of Experts Chosen as Top-{k} for Layer {self.layer_idx} in two calibrations')
+        plt.xlabel(f'Expert Indices')
+        plt.ylabel('Frequency')
+        plt.legend()
+        plt.grid(True)
+        plt.savefig(f'gate_logits_comparison_histogram_layer_{self.layer_idx}_{self.dataset}.png', dpi=300)
+        plt.close()

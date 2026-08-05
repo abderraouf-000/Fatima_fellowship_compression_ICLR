@@ -152,6 +152,9 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             include_answers=adapter.config.include_answers,
         );
 
+        ## save gate_logits
+        ## check if directory
+
             
         gate_logits_merged = [
     torch.cat(layer, dim=0)      # Concatenate along the token dimension
@@ -159,6 +162,12 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             ]
 
 
+        if not os.path.exists({config.output_dir}/gate_logits):
+            os.makedirs(f"{config.output_dir}/gate_logits", exist_ok=True);
+        
+        torch.save(gate_logits_merged[0], f"{config.output_dir}/gate_logits/layer_{0}_gate_logits_{config.dataset}.pt");
+        torch.save(gate_logits_merged[15], f"{config.output_dir}/gate_logits/layer_{15}_gate_logits_{config.dataset}.pt");
+        print(f"Saved gate logits for layer {0}, 15 to {config.output_dir}/gate_logits/layer_{0}_gate_logits.pt")
 
 
         experts_activations_merged = [
@@ -184,6 +193,19 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         router_visualizer.entropy_plot_per_layer(gate_logits_merged);
 
         print("entropy for all layers:",router_visualizer.calculate_entropy_distribution(gate_logits_merged));
+
+
+        ### Load saved calibration router statistics and compare with the current calibration statistics
+        if os.path.exists(f"{config.output_dir}/gate_logits/layer_{0}_gate_logits_{config.dataset}.pt") and  os.path.exists(f"{config.output_dir}/gate_logits/layer_{15}_gate_logits_{config.dataset}.pt"):
+            previous_saved_gate_probs_layer0 =  torch.load(f"{config.output_dir}/gate_logits/layer_{0}_gate_logits_{config.dataset}.pt");
+            previous_saved_gate_probs_layer15 = torch.load(f"{config.output_dir}/gate_logits/layer_{15}_gate_logits_{config.dataset}.pt");
+            router_visualizer.comparison_histogram([previous_saved_gate_probs_layer0, gate_logits_merged[0]], labels = ["original GSM8K","Modified GSM8K"]);
+            router_visualizer.comparison_histogram([previous_saved_gate_probs_layer15, gate_logits_merged[15]], labels = ["original GSM8K","Modified GSM8K"]);
+            
+            
+
+
+
 
         # print(f"MLP covariance len: {len(cov_mlp)}, Queries Covariance {len(cov_q)}, Keys Covariacne {len(cov_k)}, Input Covariance {len(cov_x)}")
         # ## Inspect element shape
