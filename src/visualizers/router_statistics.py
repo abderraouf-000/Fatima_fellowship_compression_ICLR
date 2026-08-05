@@ -13,6 +13,27 @@ class RouterStatisticsVisualizer:
         self.layer_idx = layer_idx
         self.dataset = dataset
 
+
+    def calculate_entropy_distribution(self, layer_gate_logits):
+        """
+        Calculates the entropy distribution of gate logits for a specific layer.
+        """
+        # Apply softmax to get probabilities
+        # probabilities = torch.softmax(layer_gate_logits, dim=-1)
+        
+        # Calculate entropy
+        # the shape is (tokens, experts_probabilities), we want to calculate entropy for each token across experts, and the average across all tokens
+        probabilities = torch.softmax(layer_gate_logits, dim=-1)
+        entropy = -torch.sum(probabilities * torch.log(probabilities + 1e-10), dim=-1)  # Adding a small value to avoid log(0)
+        average_entropy = torch.mean(entropy);
+
+        print(f"Layer {self.layer_idx}: Average Entropy of Gate Logits: {average_entropy.item()}, shape: {average_entropy.shape}")
+        
+        return average_entropy.cpu().numpy()  # Return as a numpy array for easier visualization;
+
+
+    
+    
     def historgram_visualize(self, layer_gate_logits):
         """
         Visualizes the histogram of gate logits for a specific layer.
