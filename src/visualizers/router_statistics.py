@@ -19,15 +19,16 @@ class RouterStatisticsVisualizer:
         """
 
         ## Extract indices top k experts based on gate logits
-        top_k_indices = torch.topk(layer_gate_logits, k=8, dim=-1).indices
-        print(f"Top-k expert indices for layer {self.layer_idx}: {top_k_indices.cpu().numpy()}, shape: {top_k_indices.shape}")
+        k = 8
+        top_k_indices = torch.topk(layer_gate_logits, k=k, dim=-1).indices
+        print(f"Experts Chosen as Top-{k} for layer {self.layer_idx}: {top_k_indices.cpu().numpy()}, shape: {top_k_indices.shape}")
         print("Numpy array of top-k expert indices shape:")
         print(top_k_indices.cpu().numpy().shape)
         print("--------------------------------")
         plt.figure(figsize=(10, 6))
         plt.hist(top_k_indices.cpu().numpy().flatten(), bins=50, alpha=0.7)
         plt.title(f'Histogram of selected experts for Layer {self.layer_idx}')
-        plt.xlabel('Top-8 Expert Indices')
+        plt.xlabel(f'Top-{k} Expert Indices')
         plt.ylabel('Frequency')
         plt.grid(True)
         plt.savefig(f'gate_logits_histogram_layer_{self.layer_idx}_{self.dataset}.png', dpi=300)
