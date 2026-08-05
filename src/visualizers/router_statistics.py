@@ -31,7 +31,24 @@ class RouterStatisticsVisualizer:
             
         return layer_entropies
 
+    def entropy_plot_per_layer(self, all_layers_gate_probabilities):
+        """
+        Plots the entropy distribution of gate logits for all layers.
+        """
+        layer_entropies = self.calculate_entropy_distribution(all_layers_gate_probabilities)
+        
+        plt.figure(figsize=(10, 6))
+        ## plot as a function of layer index, with x-axis as layer index and y-axis as average entropy
+        plt.plot(range(len(layer_entropies)), layer_entropies, marker='o')
+        plt.title(f'Entropy Distribution of Gate Logits per Layer for {self.dataset}')
+        plt.xlabel('Layer Index')
+        plt.ylabel('Average Entropy')
+        plt.xticks(range(len(layer_entropies)))
+        plt.grid(True)
+        plt.savefig(f'gate_entropy_{self.dataset}.png', dpi=300)
+        plt.close()
 
+    
     
     
     def historgram_visualize(self, layer_gate_logits, layer_idx=None):

@@ -178,6 +178,8 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
         router_visualizer.historgram_visualize(gate_logits_merged[8], layer_idx = 8)
 
+        router_visualizer.
+
         print("entropy for all layers:",router_visualizer.calculate_entropy_distribution(gate_logits_merged));
 
         # print(f"MLP covariance len: {len(cov_mlp)}, Queries Covariance {len(cov_q)}, Keys Covariacne {len(cov_k)}, Input Covariance {len(cov_x)}")
