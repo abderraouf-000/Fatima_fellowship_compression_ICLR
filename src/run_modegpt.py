@@ -163,6 +163,8 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
     # Create output directory if it doesn't exist (fixed missing f-string)
     if not os.path.exists(f"{config.output_dir}/gate_logits"):
+
+
         os.makedirs(f"{config.output_dir}/gate_logits", exist_ok=True)
         # Save layer logits
         torch.save(
@@ -207,11 +209,15 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
     # Load saved calibration router statistics and compare with current statistics
     layer0_path = (
-        f"{config.output_dir}/gate_logits/layer_0_gate_logits_{config.dataset}.pt"
+        f"{config.output_dir}/gate_logits"
     )
     layer15_path = (
-        f"{config.output_dir}/gate_logits/layer_15_gate_logits_{config.dataset}.pt"
+        f"{config.output_dir}/gate_logits"
     )
+
+    print("path example of 15th layer",layer15_path)
+
+    print(os.path.exists(layer15_path))
 
     if os.path.exists(layer0_path) and os.path.exists(layer15_path):
         previous_saved_gate_probs_layer0 = torch.load(layer0_path)
