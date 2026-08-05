@@ -11,6 +11,7 @@ class CompressionConfig:
     nystrom_src_model: str = ""
     tokenizer_src: str = "mistralai/Mixtral-8x7B-v0.1"
     output_dir: str = "compressed_output"
+    include_answers: bool = False
 
     temp_storage_dir: str = "./compressed_output/layers/"
 

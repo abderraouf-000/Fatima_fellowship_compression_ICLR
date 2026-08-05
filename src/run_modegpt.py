@@ -17,6 +17,8 @@ from src.compression_utils import (
 # from src.eval import (
 #     compute_perplexity,
 # )
+
+
 from src.model_utils import (
     reload_compressed_model,
     save_compressed_model,
@@ -147,6 +149,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             batch_size=config.calibs_batch_size,
             dataset=adapter.config.dataset,
             target_layers=target_layers,
+            include_answers=adapter.config.include_answers,
         );
 
             
