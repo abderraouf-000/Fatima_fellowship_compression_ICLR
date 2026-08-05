@@ -7,15 +7,17 @@ from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 from huggingface_hub import login
 import fire
 from datasets import load_dataset
-# =========================
-# Quantization Config
-# =========================
+
+
+
 bnb_config = BitsAndBytesConfig(
     load_in_4bit=True,
     bnb_4bit_use_double_quant=True,
     bnb_4bit_quant_type="nf4",
     bnb_4bit_compute_dtype=torch.bfloat16
 )
+
+
 
 PROSE_REFORMULATION_PROMPT = """Transform the provided math problem and its numerical answer into purely textual reasoning. Remove all numbers, mathematical symbols, and explicit equations, while keeping the underlying logic intact to arrive at the same conclusion.
 
@@ -27,6 +29,8 @@ Prose Answer: To find out how many clips Natalia sold in total across both month
 Question: {question}
 Mathematical Answer: {answer}
 Prose Answer:"""
+
+
 
 
 def generate_batch_prose(model, tokenizer, batch_items):
@@ -41,11 +45,12 @@ def generate_batch_prose(model, tokenizer, batch_items):
         prompt = PROSE_REFORMULATION_PROMPT.format(question=q, answer=a)
         formatted_prompts.append([{"role": "user", "content": prompt}])
 
-    # Build batched prompts with chat template
+
     prompts_text = [
         tokenizer.apply_chat_template(msg, tokenize=False, add_generation_prompt=True)
         for msg in formatted_prompts
     ]
+
 
     inputs = tokenizer(
         prompts_text,
@@ -115,13 +120,11 @@ def merge_individual_files(output_dir, final_output_json):
     print(f"✅ Merged {len(all_results)} samples into {final_output_json}")
 
 
-# =========================
-# Main Execution
-# =========================
+
 def main(
     outputJson: str = "data/gsm8k_prose_answers.json",
     modelString: str = "meta-llama/Llama-3.1-8B-Instruct",
-    batchSize: int = 4,
+    batchSize: int = 2,
     hfToken: str = ""  # Pass HF Token or set via environment variable
 ):
 
@@ -136,7 +139,7 @@ def main(
     raw_dataset = load_dataset("openai/gsm8k", "main", split="train")
 
     # Select the first 2,000 samples and convert to a list of dicts
-    data = list(raw_dataset.select(range(min(2000, len(raw_dataset)))))
+    data = list(raw_dataset.select(range(min(100, len(raw_dataset)))))
 
     print(f"📂 Loaded {len(data)} samples from GSM8K")
     print(f"📁 Intermediate samples: {output_dir}/")
