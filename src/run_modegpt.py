@@ -155,6 +155,9 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     for layer in gate_logits
             ]
 
+
+
+
         experts_activations_merged = [
     torch.cat(layer, dim=0)      # Concatenate along the token dimension
     for layer in experts_activations
@@ -168,6 +171,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         print(f"Experts activations merged shapes: {[e.shape for e in experts_activations_merged]}")
 
         RouterStatisticsVisualizer(num_experts=adapter.n_experts, layer_idx=0, dataset=adapter.config.dataset).historgram_visualize(gate_logits_merged[0])
+        RouterStatisticsVisualizer(num_experts=adapter.n_experts, layer_idx=15, dataset=adapter.config.dataset).historgram_visualize(gate_logits_merged[15])
 
         # print(f"MLP covariance len: {len(cov_mlp)}, Queries Covariance {len(cov_q)}, Keys Covariacne {len(cov_k)}, Input Covariance {len(cov_x)}")
         # ## Inspect element shape
