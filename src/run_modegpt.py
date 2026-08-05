@@ -178,7 +178,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
         router_visualizer.historgram_visualize(gate_logits_merged[8], layer_idx = 8)
 
-        router_visualizer.
+        router_visualizer.entropy_plot_per_layer(gate_logits_merged);
 
         print("entropy for all layers:",router_visualizer.calculate_entropy_distribution(gate_logits_merged));
 
