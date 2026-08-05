@@ -164,19 +164,18 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     # Create output directory if it doesn't exist (fixed missing f-string)
     if not os.path.exists(f"{config.output_dir}/gate_logits"):
         os.makedirs(f"{config.output_dir}/gate_logits", exist_ok=True)
-
-    # Save layer logits
-    torch.save(
-        gate_logits_merged[0],
-        f"{config.output_dir}/gate_logits/layer_0_gate_logits_{config.dataset}.pt",
-    )
-    torch.save(
-        gate_logits_merged[15],
-        f"{config.output_dir}/gate_logits/layer_15_gate_logits_{config.dataset}.pt",
-    )
-    print(
-        f"Saved gate logits for layer 0, 15 to {config.output_dir}/gate_logits/layer_0_gate_logits_{config.dataset}.pt"
-    )
+        # Save layer logits
+        torch.save(
+            gate_logits_merged[0],
+            f"{config.output_dir}/gate_logits/layer_0_gate_logits_{config.dataset}.pt",
+        )
+        torch.save(
+            gate_logits_merged[15],
+            f"{config.output_dir}/gate_logits/layer_15_gate_logits_{config.dataset}.pt",
+        )
+        print(
+            f"Saved gate logits for layer 0, 15 to {config.output_dir}/gate_logits/layer_0_gate_logits_{config.dataset}.pt"
+        )
 
     # Merge expert activations
     experts_activations_merged = [
