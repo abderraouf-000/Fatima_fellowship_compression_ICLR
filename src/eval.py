@@ -109,15 +109,22 @@ def load_calibration_texts(calib_size, model, tokenizer, batch_size: int, datase
 
 def load_GMS8K_texts(calib_size, model, tokenizer, batch_size: int, seed=1234):
     def format_sample(sample):
-        return (
-            f"Below is an instruction that describes a task, paired with an input that provides further context. "
-            f"Write a response that appropriately completes the request.\n\n"
-            f"### Instruction:\n{sample['question']}\n\n"
-            f"### Response:\n"
-        ) + tokenizer.eos_token
+        if tokenizer.chat_template is not None:
+            messages = [{"role": "user", "content": sample['question']}];
+            text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True, return_tensors="pt") + tokenizer.eos_token
+            return text;
+        else:
+            ## Check if tokenizer has a chat template, if so, use it to format the sample
+            return (
+                f"Below is an instruction that describes a task, paired with an input that provides further context. "
+                f"Write a response that appropriately completes the request.\n\n"
+                f"### Instruction:\n{sample['question']}\n\n"
+                f"### Response:\n"
+            ) + tokenizer.eos_token
+
 
     dataset = load_dataset("openai/gsm8k", "main", split="train")
-    max_length = min(512, model.config.max_position_embeddings)
+    max_length = min(2056, model.config.max_position_embeddings)
     dataset = dataset.shuffle(seed=seed)
 
     n_tokens = max_length * calib_size
@@ -145,6 +152,11 @@ def load_GMS8K_texts(calib_size, model, tokenizer, batch_size: int, seed=1234):
     # batched_tokens = tokens.view(-1, batch_size, max_length).to(device="cuda")
 
     return batches
+
+
+
+
+
 
 
 ## TODO
@@ -247,7 +259,7 @@ def load_alpaca_texts(calib_size, model, tokenizer, batch_size, seed=1234):
     tokens = []
 
     for sample in dataset:
-        
+
         text = format_sample(sample)
 
         # ids of shape [num_tokens of text]
