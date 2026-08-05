@@ -161,50 +161,71 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     for layer in gate_logits
             ]
 
+    # Create output directory if it doesn't exist (fixed missing f-string)
+    if not os.path.exists(f"{config.output_dir}/gate_logits"):
+        os.makedirs(f"{config.output_dir}/gate_logits", exist_ok=True)
 
-        if not os.path.exists({config.output_dir}/gate_logits):
-            os.makedirs(f"{config.output_dir}/gate_logits", exist_ok=True);
-        
-        torch.save(gate_logits_merged[0], f"{config.output_dir}/gate_logits/layer_{0}_gate_logits_{config.dataset}.pt");
-        torch.save(gate_logits_merged[15], f"{config.output_dir}/gate_logits/layer_{15}_gate_logits_{config.dataset}.pt");
-        print(f"Saved gate logits for layer {0}, 15 to {config.output_dir}/gate_logits/layer_{0}_gate_logits.pt")
+    # Save layer logits
+    torch.save(
+        gate_logits_merged[0],
+        f"{config.output_dir}/gate_logits/layer_0_gate_logits_{config.dataset}.pt",
+    )
+    torch.save(
+        gate_logits_merged[15],
+        f"{config.output_dir}/gate_logits/layer_15_gate_logits_{config.dataset}.pt",
+    )
+    print(
+        f"Saved gate logits for layer 0, 15 to {config.output_dir}/gate_logits/layer_0_gate_logits_{config.dataset}.pt"
+    )
 
+    # Merge expert activations
+    experts_activations_merged = [
+        torch.cat(layer, dim=0)  # Concatenate along the token dimension
+        for layer in experts_activations
+    ]
 
-        experts_activations_merged = [
-    torch.cat(layer, dim=0)      # Concatenate along the token dimension
-    for layer in experts_activations
-            ]
+    # Print stats
+    print(len(gate_logits_merged), len(experts_activations_merged))
+    print(f"Gate logits merged shapes: {[g.shape for g in gate_logits_merged]}")
+    print(
+        f"Experts activations merged shapes: {[e.shape for e in experts_activations_merged]}"
+    )
 
-        
+    # Visualization setup
+    router_visualizer = RouterStatisticsVisualizer(
+        num_experts=adapter.n_experts, dataset=adapter.config.dataset
+    )
 
-        
-        print(len(gate_logits_merged), len(experts_activations_merged))
-        print(f"Gate logits merged shapes: {[g.shape for g in gate_logits_merged]}")
-        print(f"Experts activations merged shapes: {[e.shape for e in experts_activations_merged]}")
+    router_visualizer.historgram_visualize(gate_logits_merged[0], layer_idx=0)
+    router_visualizer.historgram_visualize(gate_logits_merged[15], layer_idx=15)
+    router_visualizer.historgram_visualize(gate_logits_merged[8], layer_idx=8)
 
-        router_visualizer = RouterStatisticsVisualizer(num_experts=adapter.n_experts, dataset=adapter.config.dataset)
+    router_visualizer.entropy_plot_per_layer(gate_logits_merged)
+    print(
+        "entropy for all layers:",
+        router_visualizer.calculate_entropy_distribution(gate_logits_merged),
+    )
 
-        router_visualizer.historgram_visualize(gate_logits_merged[0], layer_idx = 0);
-        
-        router_visualizer.historgram_visualize(gate_logits_merged[15], layer_idx = 15)
+    # Load saved calibration router statistics and compare with current statistics
+    layer0_path = (
+        f"{config.output_dir}/gate_logits/layer_0_gate_logits_{config.dataset}.pt"
+    )
+    layer15_path = (
+        f"{config.output_dir}/gate_logits/layer_15_gate_logits_{config.dataset}.pt"
+    )
 
-        router_visualizer.historgram_visualize(gate_logits_merged[8], layer_idx = 8)
+    if os.path.exists(layer0_path) and os.path.exists(layer15_path):
+        previous_saved_gate_probs_layer0 = torch.load(layer0_path)
+        previous_saved_gate_probs_layer15 = torch.load(layer15_path)
 
-        router_visualizer.entropy_plot_per_layer(gate_logits_merged);
-
-        print("entropy for all layers:",router_visualizer.calculate_entropy_distribution(gate_logits_merged));
-
-
-        ### Load saved calibration router statistics and compare with the current calibration statistics
-        if os.path.exists(f"{config.output_dir}/gate_logits/layer_{0}_gate_logits_{config.dataset}.pt") and  os.path.exists(f"{config.output_dir}/gate_logits/layer_{15}_gate_logits_{config.dataset}.pt"):
-            previous_saved_gate_probs_layer0 =  torch.load(f"{config.output_dir}/gate_logits/layer_{0}_gate_logits_{config.dataset}.pt");
-            previous_saved_gate_probs_layer15 = torch.load(f"{config.output_dir}/gate_logits/layer_{15}_gate_logits_{config.dataset}.pt");
-            router_visualizer.comparison_histogram([previous_saved_gate_probs_layer0, gate_logits_merged[0]], labels = ["original GSM8K","Modified GSM8K"]);
-            router_visualizer.comparison_histogram([previous_saved_gate_probs_layer15, gate_logits_merged[15]], labels = ["original GSM8K","Modified GSM8K"]);
-            
-            
-
-
+        router_visualizer.comparison_histogram(
+            [previous_saved_gate_probs_layer0, gate_logits_merged[0]],
+            labels=["original GSM8K", "Modified GSM8K"],
+        )
+        router_visualizer.comparison_histogram(
+            [previous_saved_gate_probs_layer15, gate_logits_merged[15]],
+            labels=["original GSM8K", "Modified GSM8K"],
+        )
 
 
         # print(f"MLP covariance len: {len(cov_mlp)}, Queries Covariance {len(cov_q)}, Keys Covariacne {len(cov_k)}, Input Covariance {len(cov_x)}")
