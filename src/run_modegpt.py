@@ -162,9 +162,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             ]
 
     # Create output directory if it doesn't exist (fixed missing f-string)
-    if not os.path.exists(f"{config.output_dir}/gate_logits"):
-
-        
+    if not os.path.exists(f"{config.output_dir}/gate_logits"):        
         os.makedirs(f"{config.output_dir}/gate_logits", exist_ok=True)
         # Save layer logits
         torch.save(
@@ -222,14 +220,16 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
         previous_saved_gate_probs_layer15 = torch.load(layer15_path)
 
-        router_visualizer.comparison_histogram(
-            [previous_saved_gate_probs_layer0, gate_logits_merged[0]],
-            labels=["original GSM8K", "Modified GSM8K"],
-        );
+        print([previous_saved_gate_probs_layer0, gate_logits_merged[0]])
         
         router_visualizer.comparison_histogram(
+            [previous_saved_gate_probs_layer0, gate_logits_merged[0]],
+            labels=["original GSM8K", "Modified GSM8K"], layer_idx = 0
+        );
+
+        router_visualizer.comparison_histogram(
             [previous_saved_gate_probs_layer15, gate_logits_merged[15]],
-            labels=["original GSM8K", "Modified GSM8K"],
+            labels=["original GSM8K", "Modified GSM8K"], layer_idx = 15
         )
 
 
