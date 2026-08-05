@@ -69,6 +69,11 @@ def load_calibration_texts(calib_size, model, tokenizer, batch_size: int, datase
             reformulation_rate=reformulation_rate,
         )
 
+    elif dataset == "gsm8k_prose":
+        return load_prose_gsm8k_texts(
+            calib_size=calib_size, model=model, tokenizer=tokenizer, batch_size=batch_size, include_answers=include_answers
+        )
+
     
 
     elif dataset == "wikitext":
@@ -188,7 +193,7 @@ def load_prose_gsm8k_texts(calib_size, model, tokenizer, batch_size: int, seed=1
     def format_sample(sample):
         if tokenizer.chat_template is not None:
             messages = [{"role": "user", "content": sample['question']},
-                        {"role": "assistant", "content": sample['answer'] if include_answers else ""}];
+                        {"role": "assistant", "content": sample['prose_answer'] if include_answers else ""}];
             if not include_answers:
                 print("Answers are not included in the calibration texts")
                 messages = [{"role": "user", "content": sample['question']}]
@@ -396,24 +401,6 @@ def load_alpaca_reformulated_texts(calib_size, model, tokenizer, batch_size, ref
 
 
     
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -675,6 +662,8 @@ def get_alpaca_eval_data(n_samples: int = 500):
         formatted_texts.append(text)
 
     return formatted_texts
+
+
 
 
 
