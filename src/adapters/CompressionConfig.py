@@ -12,7 +12,7 @@ class CompressionConfig:
     tokenizer_src: str = "mistralai/Mixtral-8x7B-v0.1"
     output_dir: str = "compressed_output"
 
-    
+
     include_answers: bool = False
 
     temp_storage_dir: str = "./compressed_output/layers/"
@@ -78,21 +78,31 @@ class CompressionConfig:
 
     @classmethod
     def from_args(cls, args=None):
+        print(f"Parsing args: {args}")
         parser = cls.make_parser()
         parsed = parser.parse_args(args)
         init_fields = {f.name for f in fields(cls) if f.init}
         return cls(**{k: v for k, v in vars(parsed).items() if k in init_fields})
+
+
 
     def get(self, key: str, default=None):
         """Allow config.get('ridge_Cx', 1e-4) like a dict."""
         val = getattr(self, key, default)
         return val if val is not None else default
 
+
+
+
     def __getitem__(self, key: str):
         return getattr(self, key)
 
+
+
     def __contains__(self, key: str):
         return hasattr(self, key)
+
+
 
     def to_dict(self) -> dict:
         """Serialise to a plain dict (useful for metrics)."""
