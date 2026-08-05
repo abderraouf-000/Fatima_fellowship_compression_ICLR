@@ -269,6 +269,25 @@ def load_prose_gsm8k_texts(calib_size, model, tokenizer, batch_size: int, seed=1
 
 
 def load_GMS8K_texts(calib_size, model, tokenizer, batch_size: int, seed=1234, include_answers=False):
+    def format_sample(sample):
+        if tokenizer.chat_template is not None:
+            messages = [{"role": "user", "content": sample['question']},
+                        {"role": "assistant", "content": sample['answer'] if include_answers else ""}];
+            if not include_answers:
+                print("Answers are not included in the calibration texts")
+                messages = [{"role": "user", "content": sample['question']}]
+
+            text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True, return_tensors="pt") + tokenizer.eos_token
+            return text;
+        else:
+            ## Check if tokenizer has a chat template, if so, use it to format the sample
+            return (
+                f"Below is an instruction that describes a task, paired with an input that provides further context. "
+                f"Write a response that appropriately completes the request.\n\n"
+                f"### Instruction:\n{sample['question']}\n\n"
+                f"### Response:\n"
+            ) + tokenizer.eos_token
+
 
     dataset = load_dataset("openai/gsm8k", "main", split="train")
     max_length = min(2056, model.config.max_position_embeddings)
