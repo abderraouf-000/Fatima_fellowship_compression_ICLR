@@ -75,23 +75,58 @@ class RouterStatisticsVisualizer:
         plt.close()
 
 
-    def comparison_histogram(self, layer_gate_logits_for_two_calibrations, layer_idx=None, labels=None):
-        """
-        Compares the histograms of gate logits for multiple layers.
-        """
+
+    def comparison_histogram(
+        self,
+        layer_gate_logits_for_two_calibrations,
+        layer_idx=None,
+        labels=None,
+        top_k=8,
+    ):
+        """Compares the histograms of top-k expert selections between two calibrations for a layer."""
         if layer_idx is not None:
             self.layer_idx = layer_idx
 
         plt.figure(figsize=(10, 6))
+
+        # Calculate discrete bin edges so each expert gets its own centered bar
+        # Bins run from -0.5 to num_experts - 0.5 (e.g. -0.5, 0.5, 1.5, ... 15.5)
+        bins = [i - 0.5 for i in range(self.num_experts + 1)]
+
         for i, gate_logits in enumerate(layer_gate_logits_for_two_calibrations):
-            k = 8
-            top_k_indices = torch.topk(gate_logits, k=k, dim=-1).indices
-            plt.hist(top_k_indices.cpu().numpy().flatten(), bins=self.num_experts, alpha=0.5, label=f'Calibration {i}' if labels is None else labels[i])
-        
-        plt.title(f'Comparison of Experts Chosen as Top-{k} for Layer {self.layer_idx} in two calibrations')
-        plt.xlabel(f'Expert Indices')
-        plt.ylabel('Frequency')
+            # Extract top-k selected expert indices across all tokens
+            top_k_indices = torch.topk(gate_logits, k=top_k, dim=-1).indices
+            flat_indices = top_k_indices.detach().cpu().numpy().flatten()
+
+            label = (
+                labels[i]
+                if (labels and i < len(labels))
+                else f"Calibration {i + 1}"
+            )
+
+            # Plot discrete histogram
+            plt.hist(
+                flat_indices,
+                bins=bins,
+                alpha=0.6,
+                label=label,
+                edgecolor="black",
+                linewidth=0.8,
+            )
+
+        plt.title(
+            f"Comparison of Experts Chosen (Top-{top_k}) for Layer {self.layer_idx} [{self.dataset}]"
+        )
+        plt.xlabel("Expert Index")
+        plt.ylabel("Selection Frequency (Token Count)")
+
+        # Ensure integer ticks for expert IDs on the x-axis
+        plt.xticks(range(self.num_experts))
+
         plt.legend()
-        plt.grid(True)
-        plt.savefig(f'gate_logits_comparison_histogram_layer_{self.layer_idx}_{self.dataset}.png', dpi=300)
+        plt.grid(True, axis="y", linestyle="--", alpha=0.7)
+        plt.tight_layout()
+
+        filename = f"gate_logits_comparison_histogram_layer_{self.layer_idx}_{self.dataset}.png"
+        plt.savefig(filename, dpi=300)
         plt.close()
