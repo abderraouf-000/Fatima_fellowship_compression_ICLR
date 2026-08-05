@@ -20,9 +20,11 @@ def load_calibs(
     n_samples: int,
     batch_size: int,
     dataset: str = "wikitext",
+    include_answers: bool = False,
     load_calibs_from="",
     calibs_save_path="",
     target_layers: list[int] = [],  # optional param for compressing target layers
+
 ):
 
 
@@ -31,6 +33,7 @@ def load_calibs(
         n_samples=n_samples,
         batch_size=batch_size,
         dataset=dataset,
+        include_answers=include_answers,
         target_layers=target_layers,
     );
 
@@ -49,6 +52,7 @@ def __calibrate_model(
     batch_size: int,
     target_layers: list[int] = [],
     dataset="wikitext",
+    include_answers: bool = False,
 ):
 
     model, tokenizer = adapter.model, adapter.tokenizer

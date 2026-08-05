@@ -5,6 +5,7 @@ import argparse
 
 @dataclass
 class CompressionConfig:
+    
     model: str = "facebook/opt-6.7b"
     device: int = 0
     factorize_src_model: str = ""
