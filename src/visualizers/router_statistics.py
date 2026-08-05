@@ -49,7 +49,7 @@ class RouterStatisticsVisualizer:
         plt.figure(figsize=(10, 6))
         plt.hist(top_k_indices.cpu().numpy().flatten(), bins=self.num_experts, alpha=0.7)
         plt.title(f'Experts Chosen as Top-{k} for layer {self.layer_idx}')
-        plt.xlabel(f'Top-{k} Expert Indices')
+        plt.xlabel(f'Expert Indices')
         plt.ylabel('Frequency')
         plt.grid(True)
         plt.savefig(f'gate_logits_histogram_layer_{self.layer_idx}_{self.dataset}.png', dpi=300)

@@ -170,8 +170,15 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         print(f"Gate logits merged shapes: {[g.shape for g in gate_logits_merged]}")
         print(f"Experts activations merged shapes: {[e.shape for e in experts_activations_merged]}")
 
-        RouterStatisticsVisualizer(num_experts=adapter.n_experts, layer_idx=0, dataset=adapter.config.dataset).historgram_visualize(gate_logits_merged[0])
-        RouterStatisticsVisualizer(num_experts=adapter.n_experts, layer_idx=15, dataset=adapter.config.dataset).historgram_visualize(gate_logits_merged[15])
+        layer_0_router_visualizer = RouterStatisticsVisualizer(num_experts=adapter.n_experts, layer_idx=0, dataset=adapter.config.dataset)
+
+        layer_0_router_visualizer.historgram_visualize(gate_logits_merged[0])
+
+        print("entropy for layer 0:",layer_0_router_visualizer.calculate_entropy_distribution(gate_logits_merged[0]));
+        
+        layer_15_router_visualizer = RouterStatisticsVisualizer(num_experts=adapter.n_experts, layer_idx=15, dataset=adapter.config.dataset)
+        layer_15_router_visualizer.historgram_visualize(gate_logits_merged[15])
+        print("entropy for layer 15:",layer_15_router_visualizer.calculate_entropy_distribution(gate_logits_merged[15]));
 
         # print(f"MLP covariance len: {len(cov_mlp)}, Queries Covariance {len(cov_q)}, Keys Covariacne {len(cov_k)}, Input Covariance {len(cov_x)}")
         # ## Inspect element shape
