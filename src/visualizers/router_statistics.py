@@ -122,9 +122,6 @@ class RouterStatisticsVisualizer:
         plt.xlabel("Expert Index")
         plt.ylabel("Selection Frequency (Token Count)")
 
-        # Ensure integer ticks for expert IDs on the x-axis
-        plt.xticks(range(self.num_experts))
-
         plt.legend()
         plt.grid(True, axis="y", linestyle="--", alpha=0.7)
         plt.tight_layout()

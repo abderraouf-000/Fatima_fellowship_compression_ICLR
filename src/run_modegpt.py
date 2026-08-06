@@ -183,6 +183,11 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         for layer in experts_activations
     ]
 
+    pca_visualizer = PCAVisualizer(experts_activations_merged, adapter.config.dataset);
+    pca_visualizer.matplotlib_visualize(0)
+    pca_visualizer.matplotlib_visualize(15)
+
+
     # Print stats
     print(len(gate_logits_merged), len(experts_activations_merged))
     print(f"Gate logits merged shapes: {[g.shape for g in gate_logits_merged]}")
