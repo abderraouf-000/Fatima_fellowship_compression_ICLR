@@ -7,6 +7,11 @@ import matplotlib.pyplot as plt
 from sklearn.decomposition import PCA
 import torch
 
+
+plt.rcParams['pdf.fonttype'] = 42
+plt.rcParams['ps.fonttype'] = 42
+
+
 class PCAVisualizer:
     def __init__(self, activations, dataset_name):
         """
@@ -90,7 +95,7 @@ class PCAVisualizer:
         plt.grid(True, linestyle="--", alpha=0.5)
         
         if save_path is None:
-            save_path = f"pca_layer_{layer_idx}_{self.dataset_name}.png"
+            save_path = f"pca_layer_{layer_idx}_{self.dataset_name}_MoE.png"
             
         plt.savefig(save_path, dpi=300, bbox_inches="tight")
         plt.close()
