@@ -176,7 +176,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     # =============================================================================
 
     save_dir = os.path.join(config.output_dir, "mlp_logits_activation");
-    
+
     layers_to_save = [0, 15]
 
     os.makedirs(save_dir, exist_ok=True)
@@ -244,15 +244,14 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
     print("Entropy per layer:", entropy)
 
+    comparison_datasets = ["gsm8k_prose", "GSM8K"]
+    comparison_layer = 15
+
 
     # =============================================================================
     # Comparative visualization between datasets
     # =============================================================================
-
-    comparison_datasets = ["gsm8k_prose", "GSM8K"]
-    comparison_layer = 15
-
-    paths = [
+    gate_paths = [
         os.path.join(
             save_dir,
             f"layer_{comparison_layer}_gate_logits_{dataset}.pt",
@@ -260,19 +259,43 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         for dataset in comparison_datasets
     ]
 
-    if all(os.path.exists(path) for path in paths):
+    activation_paths = [
+        os.path.join(
+            save_dir,
+            f"layer_{comparison_layer}_experts_activations_{dataset}.pt",
+        )
+        for dataset in comparison_datasets
+    ]
 
-        saved_gate_logits = [torch.load(path) for path in paths]
+# -------------------------------------------------------------------------
+# Load and compare
+# -------------------------------------------------------------------------
 
+    if all(os.path.exists(path) for path in gate_paths + activation_paths):
+
+        saved_gate_logits = [torch.load(path) for path in gate_paths]
+        saved_activations = [torch.load(path) for path in activation_paths]
+
+        # Compare gate logits
         router_visualizer.comparison_histogram(
             saved_gate_logits,
             labels=["Original GSM8K", "Modified GSM8K"],
             layer_idx=comparison_layer,
         )
 
+        # Compare activations
+        activation_distance = torch.linalg.norm(
+            saved_activations[0] - saved_activations[1],
+            ord="fro",
+        )
+
+        print(
+            f"Layer {comparison_layer} activation Frobenius distance: "
+            f"{activation_distance:.4f}"
+        )
+
     else:
         print("Comparison skipped because one or more saved tensors are missing.")
-
 
 # =============================================================================
 # Activation distance
