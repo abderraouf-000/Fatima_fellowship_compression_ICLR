@@ -138,7 +138,9 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     
     for start_idx in range(0, n_layers, layers_per_step):
 
+
         print(f"Processing layers {start_idx} to {min(n_layers, start_idx + layers_per_step)}")
+
         
         target_layers = [i for i in range(start_idx, min(n_layers, start_idx + layers_per_step))]
 
@@ -161,83 +163,167 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     for layer in gate_logits
             ]
 
-    # Create output directory if it doesn't exist (fixed missing f-string)
-    if not os.path.exists(f"{config.output_dir}/gate_logits"):        
-        os.makedirs(f"{config.output_dir}/gate_logits", exist_ok=True)
-        # Save layer logits
-        torch.save(
-            gate_logits_merged[0],
-            f"{config.output_dir}/gate_logits/layer_0_gate_logits_{config.dataset}.pt",
-        )
-        torch.save(
-            gate_logits_merged[15],
-            f"{config.output_dir}/gate_logits/layer_15_gate_logits_{config.dataset}.pt",
-        )
-        print(
-            f"Saved gate logits for layer 0, 15 to {config.output_dir}/gate_logits/layer_0_gate_logits_{config.dataset}.pt"
-        )
 
     # Merge expert activations
-    experts_activations_merged = [
-        torch.cat(layer, dim=0)  # Concatenate along the token dimension
-        for layer in experts_activations
-    ]
-
-    pca_visualizer = PCAVisualizer(experts_activations_merged, adapter.config.dataset);
-    pca_visualizer.matplotlib_visualize(0)
-    pca_visualizer.matplotlib_visualize(15)
+        experts_activations_merged = [
+            torch.cat(layer, dim=0)  # Concatenate along the token dimension
+            for layer in experts_activations
+        ]
 
 
-    # Print stats
-    print(len(gate_logits_merged), len(experts_activations_merged))
-    print(f"Gate logits merged shapes: {[g.shape for g in gate_logits_merged]}")
-    print(
-        f"Experts activations merged shapes: {[e.shape for e in experts_activations_merged]}"
-    )
+    # =============================================================================
+    # Save activations and gate logits
+    # =============================================================================
 
-    # Visualization setup
-    router_visualizer = RouterStatisticsVisualizer(
-        num_experts=adapter.n_experts, dataset=adapter.config.dataset
-    )
+    save_dir = os.path.join(config.output_dir, "mlp_logits_activation");
+    
+    layers_to_save = [0, 15]
 
-    router_visualizer.historgram_visualize(gate_logits_merged[0], layer_idx=0)
-    router_visualizer.historgram_visualize(gate_logits_merged[15], layer_idx=15)
-    router_visualizer.historgram_visualize(gate_logits_merged[8], layer_idx=8)
+    os.makedirs(save_dir, exist_ok=True)
 
-    router_visualizer.entropy_plot_per_layer(gate_logits_merged)
-    print(
-        "entropy for all layers:",
-        router_visualizer.calculate_entropy_distribution(gate_logits_merged),
-    )
-
-    # Load saved calibration router statistics and compare with current statistics
-    layer0_path = (
-        f"{config.output_dir}/gate_logits/layer_0_gate_logits_gsm8k_prose.pt"
-    )
-    layer15_path = (
-        f"{config.output_dir}/gate_logits/layer_15_gate_logits_gsm8k_prose.pt"
-    )
-
-
-    if os.path.exists(layer0_path) and os.path.exists(layer15_path):
-
-        previous_saved_gate_probs_layer0 = torch.load(layer0_path);
-
-        previous_saved_gate_probs_layer15 = torch.load(layer15_path)
-
-        print([previous_saved_gate_probs_layer0, gate_logits_merged[0]])
-        
-        router_visualizer.comparison_histogram(
-            [previous_saved_gate_probs_layer0, gate_logits_merged[0]],
-            labels=["original GSM8K", "Modified GSM8K"], layer_idx = 0
-        );
-
-        router_visualizer.comparison_histogram(
-            [previous_saved_gate_probs_layer15, gate_logits_merged[15]],
-            labels=["original GSM8K", "Modified GSM8K"], layer_idx = 15
+    for layer in layers_to_save:
+        torch.save(
+            experts_activations_merged[layer],
+            os.path.join(
+                save_dir,
+                f"layer_{layer}_experts_activations_{config.dataset}.pt",
+            ),
         )
 
+        torch.save(
+            gate_logits_merged[layer],
+            os.path.join(
+                save_dir,
+                f"layer_{layer}_gate_logits_{config.dataset}.pt",
+            ),
+        )
 
+    print(
+        f"Saved gate logits and expert activations for layers {layers_to_save} "
+        f"to {save_dir}"
+    )
+
+
+    # =============================================================================
+    # Dataset statistics
+    # =============================================================================
+
+    print(f"Number of layers: {len(gate_logits_merged)}")
+
+    print(
+        "Gate logits shapes:",
+        [x.shape for x in gate_logits_merged],
+    )
+
+    print(
+        "Expert activation shapes:",
+        [x.shape for x in experts_activations_merged],
+    )
+
+
+    # =============================================================================
+    # Visualization
+    # =============================================================================
+
+    router_visualizer = RouterStatisticsVisualizer(
+        num_experts=adapter.n_experts,
+        dataset=adapter.config.dataset,
+    )
+
+    for layer in layers_to_save:
+        router_visualizer.historgram_visualize(
+            gate_logits_merged[layer],
+            layer_idx=layer,
+        )
+
+    router_visualizer.entropy_plot_per_layer(gate_logits_merged)
+
+    entropy = router_visualizer.calculate_entropy_distribution(
+        gate_logits_merged
+    )
+
+    print("Entropy per layer:", entropy)
+
+
+    # =============================================================================
+    # Comparative visualization between datasets
+    # =============================================================================
+
+    comparison_datasets = ["gsm8k_prose", "GSM8K"]
+    comparison_layer = 15
+
+    paths = [
+        os.path.join(
+            save_dir,
+            f"layer_{comparison_layer}_gate_logits_{dataset}.pt",
+        )
+        for dataset in comparison_datasets
+    ]
+
+    if all(os.path.exists(path) for path in paths):
+
+        saved_gate_logits = [torch.load(path) for path in paths]
+
+        router_visualizer.comparison_histogram(
+            saved_gate_logits,
+            labels=["Original GSM8K", "Modified GSM8K"],
+            layer_idx=comparison_layer,
+        )
+
+    else:
+        print("Comparison skipped because one or more saved tensors are missing.")
+
+
+# =============================================================================
+# Activation distance
+# =============================================================================
+
+# Replace `reference_activations` with the activation tensor you want to compare.
+# Example:
+
+# reference_activations = torch.load(...)
+
+# distance = torch.linalg.norm(
+#     experts_activations_merged[comparison_layer] - reference_activations,
+#     ord="fro",
+# )
+
+# print(f"Layer {comparison_layer} Frobenius distance: {distance:.4f}")
+
+
+    # Load saved calibration router statistics and compare with current statistics
+    # layer0_path = (
+    #     f"{config.output_dir}/gate_logits/layer_0_gate_logits_gsm8k_prose.pt"
+    # )
+    # layer15_path = (
+    #     f"{config.output_dir}/gate_logits/layer_15_gate_logits_gsm8k_prose.pt"
+    # )
+
+
+    # if os.path.exists(layer0_path) and os.path.exists(layer15_path):
+
+    #     previous_saved_gate_probs_layer0 = torch.load(layer0_path);
+
+    #     previous_saved_gate_probs_layer15 = torch.load(layer15_path)
+
+    #     print([previous_saved_gate_probs_layer0, gate_logits_merged[0]])
+        
+    #     router_visualizer.comparison_histogram(
+    #         [previous_saved_gate_probs_layer0, gate_logits_merged[0]],
+    #         labels=["original GSM8K", "Modified GSM8K"], layer_idx = 0
+    #     );
+
+    #     router_visualizer.comparison_histogram(
+    #         [previous_saved_gate_probs_layer15, gate_logits_merged[15]],
+    #         labels=["original GSM8K", "Modified GSM8K"], layer_idx = 15
+    #     )
+
+    #     torch.norm(experts_activations_merged[15] - experts_activations_, p='fro')
+
+        ## Calculate frobenius norm of Activation matrices difference
+        ## e.g: For layer15
+
+        
         # print(f"MLP covariance len: {len(cov_mlp)}, Queries Covariance {len(cov_q)}, Keys Covariacne {len(cov_k)}, Input Covariance {len(cov_x)}")
         # ## Inspect element shape
         # print(f"MLP covariance shape: {cov_mlp[0].shape}, Queries Covariance {cov_q[0].shape}, Keys Covariacne {cov_k[0].shape}, Input Covariance {cov_x[0].shape}")
