@@ -244,7 +244,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
     print("Entropy per layer:", entropy)
 
-    comparison_datasets = ["gsm8k_prose", "GSM8K"]
+    comparison_datasets = ["alpaca", "GSM8K"]
     comparison_layer = 15
 
 
