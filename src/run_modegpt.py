@@ -155,20 +155,21 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         );
 
         ## save gate_logits
-        ## check if directory
+        ## check if directory            
 
-            
         gate_logits_merged = [
     torch.cat(layer, dim=0)      # Concatenate along the token dimension
     for layer in gate_logits
-            ]
+            ];
 
 
-    # Merge expert activations
         experts_activations_merged = [
             torch.cat(layer, dim=0)  # Concatenate along the token dimension
             for layer in experts_activations
-        ]
+        ];
+
+
+        
 
 
     # =============================================================================
@@ -178,7 +179,9 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     save_dir = os.path.join(
         config.output_dir,
         "mlp_logits_activation",
-    )
+    );
+
+
 
     layers_to_save = list(range(n_layers))
     layers_to_visualize = [0, 7, 15]
@@ -192,17 +195,18 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     # Save gate logits and expert activations
     # =============================================================================
 
+
     for layer in layers_to_save:
 
         activation_path = os.path.join(
             save_dir,
             f"layer_{layer}_experts_activations_{config.dataset}.pt",
-        )
+        );
 
         gate_path = os.path.join(
             save_dir,
             f"layer_{layer}_gate_logits_{config.dataset}.pt",
-        )
+        );
 
         torch.save(
             experts_activations_merged[layer],
@@ -225,6 +229,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     # Visualization
     # =============================================================================
 
+    
     router_visualizer = RouterStatisticsVisualizer(
         num_experts=adapter.n_experts,
         dataset=adapter.config.dataset,
@@ -267,33 +272,44 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         "This comparison code expects exactly two datasets."
     )
 
-    dataset_a, dataset_b = comparison_datasets
+
+
+    dataset_a, dataset_b = comparison_datasets;
 
 
     # =============================================================================
     # Compute activation distances per layer
     # =============================================================================
 
-    activation_distances = {}
+    activation_distances = {};
+    kl_router_divergence = {};
+
 
     for layer in layers_to_save:
+
+        router_path_a = os.path.join(
+            save_dir,
+            f"layer_{layer}_gate_logits_{dataset_a}.pt"
+        )
+        router_path_b = os.path.join(
+            save_dir,
+            f"layer_{layer}_gate_logits_{dataset_b}.pt"
+        )
 
         path_a = os.path.join(
             save_dir,
             f"layer_{layer}_experts_activations_{dataset_a}.pt",
-        )
-
+        );
         path_b = os.path.join(
             save_dir,
             f"layer_{layer}_experts_activations_{dataset_b}.pt",
         )
-
         # Check that both files exist
-        if not os.path.exists(path_a):
+        if not (os.path.exists(path_a) and os.path.exists(router_path_a)):
             print(f"Missing: {path_a}")
             continue
 
-        if not os.path.exists(path_b):
+        if not (os.path.exists(path_b) and os.path.exists(router_path_b)):
             print(f"Missing: {path_b}")
             continue
 
@@ -308,6 +324,18 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             map_location="cpu",
         )
 
+        router_probabilities_a = torch.load(
+            router_path_a,
+            map_location="cpu",
+        )
+
+        router_probabilities_b = torch.load(
+            router_path_b,
+            map_location="cpu",
+        )
+
+
+
         # Make sure shapes match
         if activations_a.shape != activations_b.shape:
             print(
@@ -317,12 +345,28 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             )
             continue
 
+        if router_probabilities_a.shape != router_probabilities_b.shape:
+            print(
+                f"Skipping layer {layer}: "
+                f"shape mismatch "
+                f"{router_probabilities_a.shape} vs {router_probabilities_b.shape}"
+            )
+            continue
+
+
+
         # Frobenius distance
         distance = torch.linalg.norm(
             activations_a - activations_b,
             ord="fro",
         )
 
+        kl_divergence_probabilities = torch.kl_div(
+            router_probabilities_a, router_probabilities_b
+        )
+
+
+        kl_router_divergence[layer] = kl_divergence_probabilities.item();
         activation_distances[layer] = distance.item()
 
 
@@ -331,12 +375,18 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     # =============================================================================
     router_visualizer.plot_norm_difference_per_layer(activation_distances,f"activation_difference_norms_per_layer_{str(comparison_datasets)}.png")
     print(
-        f"\nFrobenius distance between "
-        f"{dataset_a} and {dataset_b} expert activations:"
+        f"\nFrobenius distance  + KL_divergence between "
+        f"{dataset_a} and {dataset_b} expert activations and router probablities:"
     )
 
     for layer, distance in activation_distances.items():
-        print(f"Layer {layer:2d}: {distance:.6f}")
+        print(f"Activations Frob norm Layer {layer:2d}: {distance:.6f}")
+
+    for layer, kl in kl_router_divergence.items():
+        print(f"Layer kl_divergence {layer:2d}: {kl:.6f}")
+
+
+    
 
     # else:
         
