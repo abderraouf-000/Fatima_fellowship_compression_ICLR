@@ -48,8 +48,8 @@ def load_calibration_texts(calib_size, model, tokenizer, batch_size: int, datase
 
     ## MATHEMATICAL REASONING
     if dataset == "GSM8K":
-        return load_GMS8K_texts(
-            calib_size=calib_size, model=model, tokenizer=tokenizer, batch_size=batch_size, include_answers=include_answers
+        return load_prose_gsm8k_texts(
+            calib_size=calib_size, model=model, tokenizer=tokenizer, batch_size=batch_size, include_answers=include_answers, answer_field = "mathematical_answer"
         )
     
     elif dataset == "alpaca":
@@ -188,12 +188,13 @@ def load_GMS8K_prose_reformulated_texts(calib_size, model, tokenizer, batch_size
 
 
 
-def load_prose_gsm8k_texts(calib_size, model, tokenizer, batch_size: int, seed=1234, include_answers=False):
+def load_prose_gsm8k_texts(calib_size, model, tokenizer, batch_size: int, seed=1234, include_answers=False, answer_field = "prose_answer"):
     
     def format_sample(sample):
+
         if tokenizer.chat_template is not None:
             messages = [{"role": "user", "content": sample['question']},
-                        {"role": "assistant", "content": sample['prose_answer'] if include_answers else ""}];
+                        {"role": "assistant", "content": sample[answer_field] if include_answers else ""}];
             if not include_answers:
                 print("Answers are not included in the calibration texts")
                 messages = [{"role": "user", "content": sample['question']}]

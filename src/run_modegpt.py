@@ -235,7 +235,6 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         dataset=adapter.config.dataset,
     )
 
-
     # -----------------------------------------------------------------------------
     # Visualize selected layers
     # -----------------------------------------------------------------------------
@@ -246,12 +245,9 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             gate_logits_merged[layer],
             layer_idx=layer,
         )
-
-
     # -----------------------------------------------------------------------------
     # Entropy across all layers
     # -----------------------------------------------------------------------------
-
     router_visualizer.entropy_plot_per_layer(
         gate_logits_merged
     )
@@ -262,21 +258,13 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
     print("Entropy per layer:")
     print(entropy)
-
-
     # =============================================================================
     # Compare datasets
     # =============================================================================
-
     assert len(comparison_datasets) == 2, (
         "This comparison code expects exactly two datasets."
     )
-
-
-
     dataset_a, dataset_b = comparison_datasets;
-
-
     # =============================================================================
     # Compute activation distances per layer
     # =============================================================================
@@ -375,19 +363,13 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
         print(kl_divergence.item())
 
-
-
-
         kl_router_divergence[layer] = kl_divergence.item();
         activation_distances[layer] = distance.item()
 
 
-    # =============================================================================
-    # Print results
-    # =============================================================================
+
     router_visualizer.plot_per_layer_calibrations_metric(activation_distances,f"activation_difference_norms_per_layer_{str(comparison_datasets)}.png")
     router_visualizer.plot_per_layer_calibrations_metric(kl_router_divergence,f"router_kl_divergence_per_layer_{str(comparison_datasets)}.png", type = "kl_divergence")
-
 
 
     print(
