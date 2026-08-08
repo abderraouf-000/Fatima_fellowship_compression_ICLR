@@ -52,58 +52,91 @@ class RouterStatisticsVisualizer:
 
 
 
-
-    
-    def plot_per_layer_calibrations_metric(
+    def plot_multiple_calibration_metrics(
         self,
-        layer_activation_norms,
-        save_path=None,
-        type = "activation_norm"
+        metrics,
+        filename,
+        ylabel,
+        title,
     ):
         """
-        Plot activation norm difference across layers.
+        Plot multiple pairwise calibration metrics on the same graph.
+
+        Parameters
+        ----------
+        metrics : dict
+            Example:
+            {
+                "GSM8K_vs_gsm8k_prose": {
+                    0: 0.12,
+                    1: 0.15,
+                    ...
+                },
+                "GSM8K_vs_alpaca": {
+                    0: 0.32,
+                    1: 0.28,
+                    ...
+                }
+            }
+
+        filename : str
+            Output filename.
+
+        ylabel : str
+            Y-axis label.
+
+        title : str
+            Plot title.
         """
 
-        layers = sorted(layer_activation_norms.keys())
+        import matplotlib.pyplot as plt
 
-        norm_differences = [
-            layer_activation_norms[layer]
-            for layer in layers
-        ]
+        plt.figure(figsize=(12, 6))
 
-        fig, ax = plt.subplots(figsize=(10, 5))
+        for pair_name, layer_values in metrics.items():
 
-        ax.plot(
-            layers,
-            norm_differences,
-            marker="o",
-            linewidth=2,
-        )
+            layers = sorted(layer_values.keys())
 
-        ax.set_xlabel("Layer")
-        if type == "activation_norm":
-            ax.set_ylabel("Activation Norm Difference")
-            ax.set_title("Activation Norm Difference Across Layers")
-        else:
-            ax.set_ylabel("Router probabilities KL divergence")
-            ax.set_title("Router KL divergence Across Layers")
+            values = [
+                layer_values[layer]
+                for layer in layers
+            ]
 
-
-        ax.set_xticks(layers)
-        ax.grid(True, alpha=0.3)
-
-        fig.tight_layout()
-
-        if save_path is not None:
-            fig.savefig(
-                save_path,
-                dpi=300,
-                bbox_inches="tight",
+            plt.plot(
+                layers,
+                values,
+                marker="o",
+                linewidth=2,
+                markersize=4,
+                label=pair_name,
             )
+
+        plt.xlabel("Layer")
+        plt.ylabel(ylabel)
+        plt.title(title)
+
+        plt.xticks(sorted(
+            set(
+                layer
+                for layer_values in metrics.values()
+                for layer in layer_values.keys()
+            )
+        ))
+
+        plt.grid(True, alpha=0.3)
+        plt.legend()
+
+        plt.tight_layout()
+
+        plt.savefig(
+            filename,
+            dpi=300,
+            bbox_inches="tight",
+        )
 
         plt.show()
 
-        return fig, ax        
+        plt.close()
 
         
     

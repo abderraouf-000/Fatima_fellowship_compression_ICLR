@@ -5,6 +5,7 @@ import torch
 
 from src.model_utils import start_memory_usage_worker
 from src.calibration import load_calibs
+import itertools
 
 from src.compression.compress_mlp import compress_nystrom
 
@@ -186,7 +187,18 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     layers_to_save = list(range(n_layers))
     layers_to_visualize = [0, 7, 15]
 
-    comparison_datasets = ["GSM8K", "gsm8k_prose"]
+
+
+    # =============================================================================
+    # Configuration
+    # =============================================================================
+
+    comparison_datasets = [
+        "GSM8K",
+        "gsm8k_prose",
+        "alpaca",
+        # "another_dataset",
+    ]
 
     os.makedirs(save_dir, exist_ok=True)
 
@@ -195,18 +207,17 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     # Save gate logits and expert activations
     # =============================================================================
 
-
     for layer in layers_to_save:
 
         activation_path = os.path.join(
             save_dir,
             f"layer_{layer}_experts_activations_{config.dataset}.pt",
-        );
+        )
 
         gate_path = os.path.join(
             save_dir,
             f"layer_{layer}_gate_logits_{config.dataset}.pt",
-        );
+        )
 
         torch.save(
             experts_activations_merged[layer],
@@ -229,11 +240,11 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     # Visualization
     # =============================================================================
 
-    
     router_visualizer = RouterStatisticsVisualizer(
         num_experts=adapter.n_experts,
         dataset=adapter.config.dataset,
     )
+
 
     # -----------------------------------------------------------------------------
     # Visualize selected layers
@@ -245,9 +256,12 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             gate_logits_merged[layer],
             layer_idx=layer,
         )
+
+
     # -----------------------------------------------------------------------------
     # Entropy across all layers
     # -----------------------------------------------------------------------------
+
     router_visualizer.entropy_plot_per_layer(
         gate_logits_merged
     )
@@ -258,133 +272,247 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
     print("Entropy per layer:")
     print(entropy)
+
+
     # =============================================================================
-    # Compare datasets
-    # =============================================================================
-    assert len(comparison_datasets) == 2, (
-        "This comparison code expects exactly two datasets."
-    )
-    dataset_a, dataset_b = comparison_datasets;
-    # =============================================================================
-    # Compute activation distances per layer
+    # Generate all pairwise dataset combinations
     # =============================================================================
 
-    activation_distances = {};
-    kl_router_divergence = {};
-
-
-    for layer in layers_to_save:
-
-        router_path_a = os.path.join(
-            save_dir,
-            f"layer_{layer}_gate_logits_{dataset_a}.pt"
-        )
-        router_path_b = os.path.join(
-            save_dir,
-            f"layer_{layer}_gate_logits_{dataset_b}.pt"
-        )
-
-        path_a = os.path.join(
-            save_dir,
-            f"layer_{layer}_experts_activations_{dataset_a}.pt",
-        );
-        path_b = os.path.join(
-            save_dir,
-            f"layer_{layer}_experts_activations_{dataset_b}.pt",
-        )
-        # Check that both files exist
-        if not (os.path.exists(path_a) and os.path.exists(router_path_a)):
-            print(f"Missing: {path_a}")
-            continue
-
-        if not (os.path.exists(path_b) and os.path.exists(router_path_b)):
-            print(f"Missing: {path_b}")
-            continue
-
-        # Load tensors
-        activations_a = torch.load(
-            path_a,
-            map_location="cpu",
-        )
-
-        activations_b = torch.load(
-            path_b,
-            map_location="cpu",
-        )
-
-        router_probabilities_a = torch.load(
-            router_path_a,
-            map_location="cpu",
-        )
-
-        router_probabilities_b = torch.load(
-            router_path_b,
-            map_location="cpu",
-        )
-
-
-
-        # Make sure shapes match
-        if activations_a.shape != activations_b.shape:
-            print(
-                f"Skipping layer {layer}: "
-                f"shape mismatch "
-                f"{activations_a.shape} vs {activations_b.shape}"
-            )
-            continue
-
-
-        print(f"router_probabilities_a.shape {router_probabilities_a.shape} + router_probabilities_b.shape {router_probabilities_b.shape}");
-
-        if router_probabilities_a.shape != router_probabilities_b.shape:
-            print(
-                f"Skipping layer {layer}: "
-                f"shape mismatch "
-                f"{router_probabilities_a.shape} vs {router_probabilities_b.shape}"
-            )
-            continue
-
-
-
-        # Frobenius distance
-        distance = torch.linalg.norm(
-            activations_a - activations_b,
-            ord="fro",
-        )
-
-        eps = 1e-8
-
-        p = router_probabilities_a.clamp(min=eps)
-        q = router_probabilities_b.clamp(min=eps)
-
-        kl_divergence = (
-            p * (p.log() - q.log())
-        ).sum(dim=-1).mean()
-
-        print(kl_divergence.item())
-
-        kl_router_divergence[layer] = kl_divergence.item();
-        activation_distances[layer] = distance.item()
-
-
-
-    router_visualizer.plot_per_layer_calibrations_metric(activation_distances,f"activation_difference_norms_per_layer_{str(comparison_datasets)}.png")
-    router_visualizer.plot_per_layer_calibrations_metric(kl_router_divergence,f"router_kl_divergence_per_layer_{str(comparison_datasets)}.png", type = "kl_divergence")
-
-
-    print(
-        f"\nFrobenius distance  + KL_divergence between "
-        f"{dataset_a} and {dataset_b} expert activations and router probablities:"
+    dataset_pairs = list(
+        itertools.combinations(comparison_datasets, 2)
     )
 
-    for layer, distance in activation_distances.items():
-        print(f"Activations Frob norm Layer {layer:2d}: {distance:.6f}")
+    print("\nDataset comparisons:")
 
-    for layer, kl in kl_router_divergence.items():
-        print(f"Layer kl_divergence {layer:2d}: {kl:.6f}")
+    for dataset_a, dataset_b in dataset_pairs:
+        print(f"  {dataset_a} vs {dataset_b}")
 
 
-    
+    # =============================================================================
+    # Load all datasets ONCE
+    # =============================================================================
+
+    loaded_activations = {}
+    loaded_router_probabilities = {}
+
+    for dataset in comparison_datasets:
+
+        loaded_activations[dataset] = {}
+        loaded_router_probabilities[dataset] = {}
+
+        for layer in layers_to_save:
+
+            activation_path = os.path.join(
+                save_dir,
+                f"layer_{layer}_experts_activations_{dataset}.pt",
+            )
+
+            router_path = os.path.join(
+                save_dir,
+                f"layer_{layer}_gate_logits_{dataset}.pt",
+            )
+
+            # ---------------------------------------------------------------------
+            # Check files
+            # ---------------------------------------------------------------------
+
+            if not os.path.exists(activation_path):
+                print(f"Missing activation file: {activation_path}")
+                continue
+
+            if not os.path.exists(router_path):
+                print(f"Missing router file: {router_path}")
+                continue
+
+            # ---------------------------------------------------------------------
+            # Load tensors
+            # ---------------------------------------------------------------------
+
+            loaded_activations[dataset][layer] = torch.load(
+                activation_path,
+                map_location="cpu",
+            )
+
+            loaded_router_probabilities[dataset][layer] = torch.load(
+                router_path,
+                map_location="cpu",
+            )
+
+
+    # =============================================================================
+    # Pairwise comparison
+    # =============================================================================
+
+    all_activation_distances = {}
+    all_kl_router_divergences = {}
+
+
+    for dataset_a, dataset_b in dataset_pairs:
+
+        pair_name = f"{dataset_a}_vs_{dataset_b}"
+
+        activation_distances = {}
+        kl_router_divergence = {}
+
+        print("\n" + "=" * 80)
+        print(f"Comparing: {dataset_a} vs {dataset_b}")
+        print("=" * 80)
+
+        # -------------------------------------------------------------------------
+        # Compare every layer
+        # -------------------------------------------------------------------------
+
+        for layer in layers_to_save:
+
+            # Check that both datasets contain this layer
+            if (
+                layer not in loaded_activations[dataset_a]
+                or layer not in loaded_activations[dataset_b]
+            ):
+                print(
+                    f"Skipping layer {layer}: "
+                    f"missing activation data."
+                )
+                continue
+
+            if (
+                layer not in loaded_router_probabilities[dataset_a]
+                or layer not in loaded_router_probabilities[dataset_b]
+            ):
+                print(
+                    f"Skipping layer {layer}: "
+                    f"missing router data."
+                )
+                continue
+
+            # ---------------------------------------------------------------------
+            # Retrieve tensors
+            # ---------------------------------------------------------------------
+
+            activations_a = loaded_activations[dataset_a][layer]
+            activations_b = loaded_activations[dataset_b][layer]
+
+            router_probabilities_a = loaded_router_probabilities[
+                dataset_a
+            ][layer]
+
+            router_probabilities_b = loaded_router_probabilities[
+                dataset_b
+            ][layer]
+
+            # ---------------------------------------------------------------------
+            # Check activation shapes
+            # ---------------------------------------------------------------------
+
+            if activations_a.shape != activations_b.shape:
+
+                print(
+                    f"Skipping layer {layer}: activation shape mismatch "
+                    f"{activations_a.shape} vs {activations_b.shape}"
+                )
+
+                continue
+
+            # ---------------------------------------------------------------------
+            # Check router shapes
+            # ---------------------------------------------------------------------
+
+            if router_probabilities_a.shape != router_probabilities_b.shape:
+
+                print(
+                    f"Skipping layer {layer}: router shape mismatch "
+                    f"{router_probabilities_a.shape} vs "
+                    f"{router_probabilities_b.shape}"
+                )
+
+                continue
+
+            # ---------------------------------------------------------------------
+            # Activation Frobenius distance
+            # ---------------------------------------------------------------------
+
+            activation_difference = (
+                activations_a - activations_b
+            )
+
+            distance = torch.linalg.norm(
+                activation_difference,
+                ord="fro",
+            )
+
+            activation_distances[layer] = distance.item()
+
+            # ---------------------------------------------------------------------
+            # Router KL divergence
+            #
+            # KL(P || Q)
+            # ---------------------------------------------------------------------
+
+            eps = 1e-8
+
+            p = router_probabilities_a.clamp(min=eps)
+            q = router_probabilities_b.clamp(min=eps)
+
+            kl_per_token = (
+                p * (p.log() - q.log())
+            ).sum(dim=-1)
+
+            kl_divergence = kl_per_token.mean()
+
+            kl_router_divergence[layer] = kl_divergence.item()
+
+            # ---------------------------------------------------------------------
+            # Print
+            # ---------------------------------------------------------------------
+
+            print(
+                f"Layer {layer:2d} | "
+                f"Activation Frob = {distance.item():.6f} | "
+                f"KL = {kl_divergence.item():.6f}"
+            )
+
+        # -------------------------------------------------------------------------
+        # Store results for this pair
+        # -------------------------------------------------------------------------
+
+        all_activation_distances[pair_name] = activation_distances
+        all_kl_router_divergences[pair_name] = kl_router_divergence
+
+        # -------------------------------------------------------------------------
+        # Plot this pair
+        # -------------------------------------------------------------------------
+
+        router_visualizer.plot_per_layer_calibrations_metric(
+            activation_distances,
+            f"activation_difference_norms_per_layer_{pair_name}.png",
+        )
+
+        router_visualizer.plot_per_layer_calibrations_metric(
+            kl_router_divergence,
+            f"router_kl_divergence_per_layer_{pair_name}.png",
+            type="kl_divergence",
+        )
+
+
+    # =============================================================================
+    # Plot ALL comparisons together
+    # =============================================================================
+
+    router_visualizer.plot_multiple_calibration_metrics(
+        all_activation_distances,
+        filename="all_activation_difference_norms_per_layer.png",
+        ylabel="Activation Frobenius Distance",
+        title="Pairwise Activation Difference Across Layers",
+    )
+
+    router_visualizer.plot_multiple_calibration_metrics(
+        all_kl_router_divergences,
+        filename="all_router_kl_divergences_per_layer.png",
+        ylabel="KL Divergence",
+        title="Pairwise Router KL Divergence Across Layers",
+    )
+
+        
 
     # else:
         

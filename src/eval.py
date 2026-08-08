@@ -243,7 +243,8 @@ def load_prose_gsm8k_texts(calib_size, model, tokenizer, batch_size: int, seed=1
 
     tokens = tokens[:n_tokens]
 
-    tokens = torch.tensor(tokens, dtype=torch.long)
+    tokens = torch.tensor(tokens, dtype=torch.long);
+    
     tokens = tokens.view(calib_size, max_length)
 
     batches = []
