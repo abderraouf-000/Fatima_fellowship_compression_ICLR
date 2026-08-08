@@ -190,17 +190,20 @@ def load_GMS8K_prose_reformulated_texts(calib_size, model, tokenizer, batch_size
 
 def load_prose_gsm8k_texts(calib_size, model, tokenizer, batch_size: int, seed=1234, include_answers=False, answer_field = "prose_answer"):
     
-    def format_sample(sample):
+    def format_sample(sample, answer_field ="prose_answer"):
 
         if tokenizer.chat_template is not None:
             messages = [{"role": "user", "content": sample['question']},
                         {"role": "assistant", "content": sample[answer_field] if include_answers else ""}];
+
+
             if not include_answers:
                 print("Answers are not included in the calibration texts")
                 messages = [{"role": "user", "content": sample['question']}]
-
             text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True, return_tensors="pt") + tokenizer.eos_token
             return text;
+
+    
         else:
             ## Check if tokenizer has a chat template, if so, use it to format the sample
             return (
@@ -228,7 +231,7 @@ def load_prose_gsm8k_texts(calib_size, model, tokenizer, batch_size: int, seed=1
 
 
     for sample in dataset:
-        text = format_sample(sample)
+        text = format_sample(sample, answer_field = answer_field)
         # ids of shape [num_tokens of text]
         ids = tokenizer(text, return_tensors=None, add_special_tokens=False)["input_ids"];
 
