@@ -54,10 +54,11 @@ class RouterStatisticsVisualizer:
 
 
     
-    def plot_norm_difference_per_layer(
+    def plot_per_layer_calibrations_metric(
         self,
         layer_activation_norms,
         save_path=None,
+        type = "activation_norm"
     ):
         """
         Plot activation norm difference across layers.
@@ -80,8 +81,13 @@ class RouterStatisticsVisualizer:
         )
 
         ax.set_xlabel("Layer")
-        ax.set_ylabel("Activation Norm Difference")
-        ax.set_title("Activation Norm Difference Across Layers")
+        if type == "activation_norm":
+            ax.set_ylabel("Activation Norm Difference")
+            ax.set_title("Activation Norm Difference Across Layers")
+        else:
+            ax.set_ylabel("Router probabilities KL divergence")
+            ax.set_title("Router KL divergence Across Layers")
+
 
         ax.set_xticks(layers)
         ax.grid(True, alpha=0.3)

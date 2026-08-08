@@ -386,7 +386,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     # Print results
     # =============================================================================
     router_visualizer.plot_norm_difference_per_layer(activation_distances,f"activation_difference_norms_per_layer_{str(comparison_datasets)}.png")
-    router_visualizer.plot_norm_difference_per_layer(kl_router_divergence,f"activation_kl_divergence_per_layer_{str(comparison_datasets)}.png")
+    router_visualizer.plot_norm_difference_per_layer(kl_router_divergence,f"activation_kl_divergence_per_layer_{str(comparison_datasets)}.png", type = "kl_divergence")
 
 
 
