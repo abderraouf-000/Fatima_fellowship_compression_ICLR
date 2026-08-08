@@ -186,7 +186,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     layers_to_save = list(range(n_layers))
     layers_to_visualize = [0, 7, 15]
 
-    comparison_datasets = ["alpaca", "gsm8k_prose"]
+    comparison_datasets = ["alpaca", "GSM8K"]
 
     os.makedirs(save_dir, exist_ok=True)
 
