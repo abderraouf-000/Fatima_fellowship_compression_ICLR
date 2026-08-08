@@ -186,7 +186,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     layers_to_save = list(range(n_layers))
     layers_to_visualize = [0, 7, 15]
 
-    comparison_datasets = ["alpaca", "GSM8K"]
+    comparison_datasets = ["alpaca", "gsm8k_prose"]
 
     os.makedirs(save_dir, exist_ok=True)
 
@@ -386,7 +386,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     # Print results
     # =============================================================================
     router_visualizer.plot_per_layer_calibrations_metric(activation_distances,f"activation_difference_norms_per_layer_{str(comparison_datasets)}.png")
-    router_visualizer.plot_per_layer_calibrations_metric(kl_router_divergence,f"activation_kl_divergence_per_layer_{str(comparison_datasets)}.png", type = "kl_divergence")
+    router_visualizer.plot_per_layer_calibrations_metric(kl_router_divergence,f"router_kl_divergence_per_layer_{str(comparison_datasets)}.png", type = "kl_divergence")
 
 
 
