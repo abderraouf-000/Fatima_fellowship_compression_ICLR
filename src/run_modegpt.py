@@ -175,49 +175,49 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     # Save activations and gate logits
     # =============================================================================
 
-    save_dir = os.path.join(config.output_dir, "mlp_logits_activation");
+    save_dir = os.path.join(
+        config.output_dir,
+        "mlp_logits_activation",
+    )
 
-    layers_to_save = [0, 15]
+    layers_to_save = list(range(config.n_layers))
+    layers_to_visualize = [0, 7, 15]
+
+    comparison_datasets = ["alpaca", "GSM8K"]
 
     os.makedirs(save_dir, exist_ok=True)
 
+
+    # =============================================================================
+    # Save gate logits and expert activations
+    # =============================================================================
+
     for layer in layers_to_save:
+
+        activation_path = os.path.join(
+            save_dir,
+            f"layer_{layer}_experts_activations_{config.dataset}.pt",
+        )
+
+        gate_path = os.path.join(
+            save_dir,
+            f"layer_{layer}_gate_logits_{config.dataset}.pt",
+        )
+
         torch.save(
             experts_activations_merged[layer],
-            os.path.join(
-                save_dir,
-                f"layer_{layer}_experts_activations_{config.dataset}.pt",
-            ),
+            activation_path,
         )
 
         torch.save(
             gate_logits_merged[layer],
-            os.path.join(
-                save_dir,
-                f"layer_{layer}_gate_logits_{config.dataset}.pt",
-            ),
+            gate_path,
         )
 
-    print(
-        f"Saved gate logits and expert activations for layers {layers_to_save} "
-        f"to {save_dir}"
-    )
-
-
-    # =============================================================================
-    # Dataset statistics
-    # =============================================================================
-
-    print(f"Number of layers: {len(gate_logits_merged)}")
 
     print(
-        "Gate logits shapes:",
-        [x.shape for x in gate_logits_merged],
-    )
-
-    print(
-        "Expert activation shapes:",
-        [x.shape for x in experts_activations_merged],
+        f"Saved gate logits and expert activations for "
+        f"{len(layers_to_save)} layers to:\n{save_dir}"
     )
 
 
@@ -230,72 +230,134 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         dataset=adapter.config.dataset,
     )
 
-    for layer in layers_to_save:
+
+    # -----------------------------------------------------------------------------
+    # Visualize selected layers
+    # -----------------------------------------------------------------------------
+
+    for layer in layers_to_visualize:
+
         router_visualizer.historgram_visualize(
             gate_logits_merged[layer],
             layer_idx=layer,
         )
 
-    router_visualizer.entropy_plot_per_layer(gate_logits_merged)
+
+    # -----------------------------------------------------------------------------
+    # Entropy across all layers
+    # -----------------------------------------------------------------------------
+
+    router_visualizer.entropy_plot_per_layer(
+        gate_logits_merged
+    )
 
     entropy = router_visualizer.calculate_entropy_distribution(
         gate_logits_merged
     )
 
-    print("Entropy per layer:", entropy)
-
-    comparison_datasets = ["alpaca", "GSM8K"]
-    comparison_layer = 15
+    print("Entropy per layer:")
+    print(entropy)
 
 
     # =============================================================================
-    # Comparative visualization between datasets
+    # Compare datasets
     # =============================================================================
-    gate_paths = [
-        os.path.join(
+
+    assert len(comparison_datasets) == 2, (
+        "This comparison code expects exactly two datasets."
+    )
+
+    dataset_a, dataset_b = comparison_datasets
+
+
+    # =============================================================================
+    # Compute activation distances per layer
+    # =============================================================================
+
+    activation_distances = {}
+
+    for layer in layers_to_save:
+
+        path_a = os.path.join(
             save_dir,
-            f"layer_{comparison_layer}_gate_logits_{dataset}.pt",
+            f"layer_{layer}_experts_activations_{dataset_a}.pt",
         )
-        for dataset in comparison_datasets
-    ]
 
-    activation_paths = [
-        os.path.join(
+        path_b = os.path.join(
             save_dir,
-            f"layer_{comparison_layer}_experts_activations_{dataset}.pt",
-        )
-        for dataset in comparison_datasets
-    ]
-
-# -------------------------------------------------------------------------
-# Load and compare
-# -------------------------------------------------------------------------
-
-    if all(os.path.exists(path) for path in gate_paths + activation_paths):
-
-        saved_gate_logits = [torch.load(path) for path in gate_paths]
-        saved_activations = [torch.load(path) for path in activation_paths]
-
-        # Compare gate logits
-        router_visualizer.comparison_histogram(
-            saved_gate_logits,
-            labels=["Original GSM8K", "Modified GSM8K"],
-            layer_idx=comparison_layer,
+            f"layer_{layer}_experts_activations_{dataset_b}.pt",
         )
 
-        # Compare activations
-        activation_distance = torch.linalg.norm(
-            saved_activations[0] - saved_activations[1],
+        # Check that both files exist
+        if not os.path.exists(path_a):
+            print(f"Missing: {path_a}")
+            continue
+
+        if not os.path.exists(path_b):
+            print(f"Missing: {path_b}")
+            continue
+
+        # Load tensors
+        activations_a = torch.load(
+            path_a,
+            map_location="cpu",
+        )
+
+        activations_b = torch.load(
+            path_b,
+            map_location="cpu",
+        )
+
+        # Make sure shapes match
+        if activations_a.shape != activations_b.shape:
+            print(
+                f"Skipping layer {layer}: "
+                f"shape mismatch "
+                f"{activations_a.shape} vs {activations_b.shape}"
+            )
+            continue
+
+        # Frobenius distance
+        distance = torch.linalg.norm(
+            activations_a - activations_b,
             ord="fro",
         )
 
-        print(
-            f"Layer {comparison_layer} activation Frobenius distance: "
-            f"{activation_distance:.4f}"
-        )
+        activation_distances[layer] = distance.item()
 
-    else:
-        print("Comparison skipped because one or more saved tensors are missing.")
+
+    # =============================================================================
+    # Print results
+    # =============================================================================
+    router_visualizer.plot_norm_difference_per_layer(activation_distances,f"activation_difference_norms_per_layer_{str(comparison_datasets)}.png")
+    print(
+        f"\nFrobenius distance between "
+        f"{dataset_a} and {dataset_b} expert activations:"
+    )
+
+    for layer, distance in activation_distances.items():
+        print(f"Layer {layer:2d}: {distance:.6f}")
+
+    # else:
+        
+
+    # for comparison_layer in layers_to_visualize:
+    #     if all(os.path.exists(path) for path in gate_paths + activation_paths):
+    #         saved_gate_logits = [torch.load(path) for path in gate_paths]
+    #         saved_activations = [torch.load(path) for path in activation_paths]
+
+    #         # Compare gate logits
+    #         router_visualizer.comparison_histogram(
+    #             saved_gate_logits,
+    #             labels = comparison_datasets,
+    #             layer_idx=comparison_layer,
+    #         )
+
+    #     else:
+    #         print("Comparison skipped because one or more saved tensors are missing.")
+
+
+
 
 # =============================================================================
 # Activation distance

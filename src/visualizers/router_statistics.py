@@ -31,6 +31,8 @@ class RouterStatisticsVisualizer:
             
         return layer_entropies
 
+
+
     def entropy_plot_per_layer(self, all_layers_gate_probabilities):
         """
         Plots the entropy distribution of gate logits for all layers.
@@ -49,7 +51,54 @@ class RouterStatisticsVisualizer:
         plt.close()
 
     
-    
+    def plot_norm_difference_per_layer(
+        self,
+        layer_activation_norms,
+        save_path=None,
+    ):
+        """
+        Plot activation norm difference across layers.
+        """
+
+        import matplotlib.pyplot as plt
+
+        layers = sorted(layer_activation_norms.keys())
+
+        norm_differences = [
+            layer_activation_norms[layer]
+            for layer in layers
+        ]
+
+        fig, ax = plt.subplots(figsize=(10, 5))
+
+        ax.plot(
+            layers,
+            norm_differences,
+            marker="o",
+            linewidth=2,
+        )
+
+        ax.set_xlabel("Layer")
+        ax.set_ylabel("Activation Norm Difference")
+        ax.set_title("Activation Norm Difference Across Layers")
+
+        ax.set_xticks(layers)
+        ax.grid(True, alpha=0.3)
+
+        fig.tight_layout()
+
+        if save_path is not None:
+            fig.savefig(
+                save_path,
+                dpi=300,
+                bbox_inches="tight",
+            )
+
+        plt.show()
+
+        return fig, ax        
+
+        
     
     def historgram_visualize(self, layer_gate_logits, layer_idx=None):
         """
@@ -73,6 +122,10 @@ class RouterStatisticsVisualizer:
         plt.grid(True)
         plt.savefig(f'gate_logits_histogram_layer_{self.layer_idx}_{self.dataset}.png', dpi=300)
         plt.close()
+
+
+
+
 
 
 
@@ -126,6 +179,6 @@ class RouterStatisticsVisualizer:
         plt.grid(True, axis="y", linestyle="--", alpha=0.7)
         plt.tight_layout()
 
-        filename = f"gate_logits_comparison_histogram_layer_{self.layer_idx}_{self.dataset}.png"
+        filename = f"gate_logits_comparison_histogram_layer_{self.layer_idx}_{labels[0] - labels[1]}.png"
         plt.savefig(filename, dpi=300)
         plt.close()
