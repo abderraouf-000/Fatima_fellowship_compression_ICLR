@@ -110,6 +110,8 @@ class ModelAdapter(ABC):
         for key, value in self.model_config.to_dict().items():
             print(f"{key}: {value}")
 
+
+
         self.config: CompressionConfig = CompressionConfig()
 
         self.tokenizer = tokenizer
@@ -584,8 +586,6 @@ class ModelAdapter(ABC):
             act = torch.nn.functional.relu(out.to(dtype=dtype_p, device=calib_device))
             H = act.detach().to(dtype=dtype_p).view(-1, act.size(-1))
             ##activations_list type display
-            print(f"activations_list type _make_fc_hook_activations: {type(activations_list)}")
-            print(f"activations_list[layer_idx] type _make_fc_hook_activations: {type(activations_list[layer_idx])}")
             activations_list[layer_idx].append(H.to(dtype=torch.float32).cpu())
         return hook
     
@@ -607,9 +607,7 @@ class ModelAdapter(ABC):
     def _make_experts_hook(layer_idx, experts_activations_list):
         @torch.no_grad()
         def hook(module, inp, out):
-            print(f"experts_activations_list type _make_experts_hook: {type(experts_activations_list)}, layer_idx: {layer_idx}, shape: {out.shape}")
             experts_activations = out.detach().to(dtype=dtype_p, device=calib_device)
-            print(f"experts_activations len: {len(experts_activations)}, shape: {experts_activations[0].shape}")
             experts_activations_list[layer_idx].append(experts_activations.to(dtype=torch.float32).cpu())
         return hook
 
@@ -619,7 +617,6 @@ class ModelAdapter(ABC):
     def _make_down_proj_hook(layer_idx, down_activations_list):
         @torch.no_grad()
         def hook(module, inp, out):
-            print(f"down_activations_list type _make_down_proj_hook: {type(down_activations_list)}, layer_idx: {layer_idx}, shape: {out.shape}")
             down_activations = out.detach().to(dtype=dtype_p, device=calib_device)
             down_activations_list[layer_idx].append(down_activations.to(dtype=torch.float32).cpu())
         return hook
