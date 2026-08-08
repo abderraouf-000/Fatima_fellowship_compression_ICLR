@@ -15,7 +15,7 @@ class CompressionConfig:
 
 
     include_answers: bool = False
-    include_question:bool = True
+    include_question:bool = False
     
     temp_storage_dir: str = "./compressed_output/layers/"
 
