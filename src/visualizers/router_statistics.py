@@ -52,6 +52,11 @@ class RouterStatisticsVisualizer:
 
 
 
+
+
+
+
+
     def plot_multiple_calibration_metrics(
         self,
         metrics,
@@ -137,6 +142,66 @@ class RouterStatisticsVisualizer:
         plt.show()
 
         plt.close()
+
+        
+
+
+
+
+
+
+
+    
+    def plot_per_layer_calibrations_metric(
+        self,
+        layer_activation_norms,
+        save_path=None,
+        type = "activation_norm"
+    ):
+        """
+        Plot activation norm difference across layers.
+        """
+
+        layers = sorted(layer_activation_norms.keys())
+
+        norm_differences = [
+            layer_activation_norms[layer]
+            for layer in layers
+        ]
+
+        fig, ax = plt.subplots(figsize=(10, 5))
+
+        ax.plot(
+            layers,
+            norm_differences,
+            marker="o",
+            linewidth=2,
+        )
+
+        ax.set_xlabel("Layer")
+        if type == "activation_norm":
+            ax.set_ylabel("Activation Norm Difference")
+            ax.set_title("Activation Norm Difference Across Layers")
+        else:
+            ax.set_ylabel("Router probabilities KL divergence")
+            ax.set_title("Router KL divergence Across Layers")
+
+
+        ax.set_xticks(layers)
+        ax.grid(True, alpha=0.3)
+
+        fig.tight_layout()
+
+        if save_path is not None:
+            fig.savefig(
+                save_path,
+                dpi=300,
+                bbox_inches="tight",
+            )
+
+        plt.show()
+
+        return fig, ax        
 
         
     
