@@ -5,7 +5,7 @@ import argparse
 
 @dataclass
 class CompressionConfig:
-    
+
     model: str = "facebook/opt-6.7b"
     device: int = 0
     factorize_src_model: str = ""
@@ -15,7 +15,8 @@ class CompressionConfig:
 
 
     include_answers: bool = False
-
+    include_question:bool = True
+    
     temp_storage_dir: str = "./compressed_output/layers/"
 
     dataset: str = "wikitext"

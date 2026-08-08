@@ -44,12 +44,12 @@ def load_c4(tokenizer, texts, n_samples):
 
 
 
-def load_calibration_texts(calib_size, model, tokenizer, batch_size: int, dataset="wikitext", include_answers=False):
+def load_calibration_texts(calib_size, model, tokenizer, batch_size: int, dataset="wikitext", include_answers=False, include_question = True):
 
     ## MATHEMATICAL REASONING
     if dataset == "GSM8K":
         return load_prose_gsm8k_texts(
-            calib_size=calib_size, model=model, tokenizer=tokenizer, batch_size=batch_size, include_answers=include_answers, answer_field = "mathematical_answer"
+            calib_size=calib_size, model=model, tokenizer=tokenizer, batch_size=batch_size, include_answers=include_answers, answer_field = "mathematical_answer", include_question = include_question
         )
     
     elif dataset == "alpaca":
@@ -71,7 +71,7 @@ def load_calibration_texts(calib_size, model, tokenizer, batch_size: int, datase
 
     elif dataset == "gsm8k_prose":
         return load_prose_gsm8k_texts(
-            calib_size=calib_size, model=model, tokenizer=tokenizer, batch_size=batch_size, include_answers=include_answers
+            calib_size=calib_size, model=model, tokenizer=tokenizer, batch_size=batch_size, include_answers=include_answers, include_question = include_question
         )
 
     
@@ -188,7 +188,7 @@ def load_GMS8K_prose_reformulated_texts(calib_size, model, tokenizer, batch_size
 
 
 
-def load_prose_gsm8k_texts(calib_size, model, tokenizer, batch_size: int, seed=1234, include_answers=False, answer_field = "prose_answer"):
+def load_prose_gsm8k_texts(calib_size, model, tokenizer, batch_size: int, seed=1234, include_answers=False, answer_field = "prose_answer", include_question = True):
     
     def format_sample(sample, answer_field ="prose_answer"):
 
@@ -196,11 +196,15 @@ def load_prose_gsm8k_texts(calib_size, model, tokenizer, batch_size: int, seed=1
             messages = [{"role": "user", "content": sample['question']},
                         {"role": "assistant", "content": sample[answer_field] if include_answers else ""}];
 
+            if not include_question:
+                messages = [{"role": "assistant", "content": sample[answer_field] if include_answers else ""}];
 
-            if not include_answers:
+            elif not include_answers:
                 print("Answers are not included in the calibration texts")
                 messages = [{"role": "user", "content": sample['question']}]
+
             text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True, return_tensors="pt") + tokenizer.eos_token
+
             return text;
 
     
@@ -244,7 +248,7 @@ def load_prose_gsm8k_texts(calib_size, model, tokenizer, batch_size: int, seed=1
     tokens = tokens[:n_tokens]
 
     tokens = torch.tensor(tokens, dtype=torch.long);
-    
+
     tokens = tokens.view(calib_size, max_length)
 
     batches = []
