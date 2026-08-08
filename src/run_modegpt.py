@@ -345,6 +345,9 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             )
             continue
 
+
+        print(f"router_probabilities_a.shape {router_probabilities_a.shape} + router_probabilities_b.shape {router_probabilities_b.shape}");
+        
         if router_probabilities_a.shape != router_probabilities_b.shape:
             print(
                 f"Skipping layer {layer}: "
