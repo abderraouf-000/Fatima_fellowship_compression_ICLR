@@ -347,7 +347,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
 
         print(f"router_probabilities_a.shape {router_probabilities_a.shape} + router_probabilities_b.shape {router_probabilities_b.shape}");
-        
+
         if router_probabilities_a.shape != router_probabilities_b.shape:
             print(
                 f"Skipping layer {layer}: "
@@ -364,12 +364,21 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             ord="fro",
         )
 
-        kl_divergence_probabilities = torch.kl_div(
-            router_probabilities_a, router_probabilities_b
-        )
+        eps = 1e-8
+
+        p = router_probabilities_a.clamp(min=eps)
+        q = router_probabilities_b.clamp(min=eps)
+
+        kl_divergence = (
+            p * (p.log() - q.log())
+        ).sum(dim=-1).mean()
+
+        print(kl_divergence.item())
 
 
-        kl_router_divergence[layer] = kl_divergence_probabilities.item();
+
+
+        kl_router_divergence[layer] = kl_divergence.item();
         activation_distances[layer] = distance.item()
 
 
@@ -377,6 +386,10 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     # Print results
     # =============================================================================
     router_visualizer.plot_norm_difference_per_layer(activation_distances,f"activation_difference_norms_per_layer_{str(comparison_datasets)}.png")
+    router_visualizer.plot_norm_difference_per_layer(kl_router_divergence,f"activation_kl_divergence_per_layer_{str(comparison_datasets)}.png")
+
+
+
     print(
         f"\nFrobenius distance  + KL_divergence between "
         f"{dataset_a} and {dataset_b} expert activations and router probablities:"

@@ -50,6 +50,9 @@ class RouterStatisticsVisualizer:
         plt.savefig(f'gate_entropy_{self.dataset}.png', dpi=300)
         plt.close()
 
+
+
+
     
     def plot_norm_difference_per_layer(
         self,
@@ -59,8 +62,6 @@ class RouterStatisticsVisualizer:
         """
         Plot activation norm difference across layers.
         """
-
-        import matplotlib.pyplot as plt
 
         layers = sorted(layer_activation_norms.keys())
 
