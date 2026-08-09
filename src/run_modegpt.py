@@ -265,11 +265,11 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     )
 
 
-    router_visualizer.covariance_plot(covariance_router_probabilities.cpu().numpy(), 0);
-    router_visualizer.covariance_plot(covariance_router_probabilities.cpu().numpy(), 15);
+    router_visualizer.covariance_plot(covariance_router_probabilities[0].cpu().numpy(), 0);
+    router_visualizer.covariance_plot(covariance_router_probabilities[15].cpu().numpy(), 15);
 
-    router_visualizer.correlation_plot(correlation_router_probabilities.cpu().numpy(), 0);
-    router_visualizer.correlation_plot(correlation_router_probabilities.cpu().numpy(), 15);
+    router_visualizer.correlation_plot(correlation_router_probabilities[0].cpu().numpy(), 0);
+    router_visualizer.correlation_plot(correlation_router_probabilities[15].cpu().numpy(), 15);
 
 
 

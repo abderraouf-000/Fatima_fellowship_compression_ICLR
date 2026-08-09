@@ -41,7 +41,7 @@ class RouterStatisticsVisualizer:
 
     def covariance_plot(self, cov, layer_idx):
         plt.figure(figsize=(8, 7))
-        plt.imshow(cov[layer_idx], aspect="auto")
+        plt.imshow(cov, aspect="auto")
         plt.colorbar(label="Covariance")
         plt.xlabel("Expert")
         plt.ylabel("Expert")
@@ -55,7 +55,7 @@ class RouterStatisticsVisualizer:
 
     def correlation_plot(self, correlation, layer_idx):
         plt.figure(figsize=(8, 7))
-        plt.imshow(correlation[layer_idx], aspect="auto")
+        plt.imshow(correlation, aspect="auto")
         plt.colorbar(label="correlation")
         plt.xlabel("Expert")
         plt.ylabel("Expert")
