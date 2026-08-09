@@ -482,10 +482,10 @@ def load_alpaca_texts(calib_size, model, tokenizer, batch_size, seed=1234, inclu
     skip_words = ["what", "please", "provide"];
 
     for sample in dataset:
-        output = sample['prose_output'].lower()
+        # output = sample['prose_output'].lower()
 
-        if any(word in output for word in skip_words):
-            continue
+        # if any(word in output for word in skip_words):
+        #     continue
 
         text = format_sample(sample, output_field=output_field)
 
