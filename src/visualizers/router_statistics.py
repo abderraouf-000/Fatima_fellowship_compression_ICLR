@@ -14,6 +14,10 @@ class RouterStatisticsVisualizer:
         self.dataset = dataset
 
 
+
+
+
+
     def calculate_entropy_distribution(self, all_layers_gate_probabilities):
         """
         Calculates the entropy distribution of gate logits for a specific layer.
@@ -30,6 +34,28 @@ class RouterStatisticsVisualizer:
             layer_entropies.append(average_entropy.item())
             
         return layer_entropies
+
+
+
+
+
+    def covariance_plot(self, cov, layer_idx):
+        plt.figure(figsize=(8, 7))
+        plt.imshow(cov[layer_idx], aspect="auto")
+        plt.colorbar(label="Covariance")
+        plt.xlabel("Expert")
+        plt.ylabel("Expert")
+        plt.title(f"Router Logit Covariance — Layer {layer_idx}")
+        plt.tight_layout()
+        plt.savefig(f'router_covariance_{self.dataset}_layer{layer_idx}.png', dpi=300)
+        plt.close()
+
+
+
+
+
+
+
 
 
 
@@ -57,6 +83,19 @@ class RouterStatisticsVisualizer:
 
 
 
+    
+
+
+
+
+
+
+
+
+
+
+
+
     def plot_multiple_calibration_metrics(
         self,
         metrics,
@@ -64,49 +103,13 @@ class RouterStatisticsVisualizer:
         ylabel,
         title,
     ):
-        """
-        Plot multiple pairwise calibration metrics on the same graph.
-
-        Parameters
-        ----------
-        metrics : dict
-            Example:
-            {
-                "GSM8K_vs_gsm8k_prose": {
-                    0: 0.12,
-                    1: 0.15,
-                    ...
-                },
-                "GSM8K_vs_alpaca": {
-                    0: 0.32,
-                    1: 0.28,
-                    ...
-                }
-            }
-
-        filename : str
-            Output filename.
-
-        ylabel : str
-            Y-axis label.
-
-        title : str
-            Plot title.
-        """
-
-        import matplotlib.pyplot as plt
-
         plt.figure(figsize=(12, 6))
-
         for pair_name, layer_values in metrics.items():
-
             layers = sorted(layer_values.keys())
-
             values = [
                 layer_values[layer]
                 for layer in layers
             ]
-
             plt.plot(
                 layers,
                 values,
@@ -115,11 +118,9 @@ class RouterStatisticsVisualizer:
                 markersize=4,
                 label=pair_name,
             )
-
         plt.xlabel("Layer")
         plt.ylabel(ylabel)
         plt.title(title)
-
         plt.xticks(sorted(
             set(
                 layer
@@ -127,23 +128,23 @@ class RouterStatisticsVisualizer:
                 for layer in layer_values.keys()
             )
         ))
-
         plt.grid(True, alpha=0.3)
         plt.legend()
-
         plt.tight_layout()
-
         plt.savefig(
             filename,
             dpi=300,
             bbox_inches="tight",
         )
-
         plt.show()
-
         plt.close()
 
         
+
+
+
+
+
 
 
 

@@ -159,17 +159,29 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         ## check if directory            
 
         gate_logits_merged = [
-    torch.cat(layer, dim=0)      # Concatenate along the token dimension
-    for layer in gate_logits
-            ];
+            torch.cat(layer, dim=0)
+            for layer in gate_logits
+        ]
+
+        covariance_router_probabilities = [
+            torch.cov(layer_gate_logit.T)
+            for layer_gate_logit in gate_logits_merged
+        ]
 
 
+
+        
+
+
+        
         experts_activations_merged = [
             torch.cat(layer, dim=0)  # Concatenate along the token dimension
             for layer in experts_activations
         ];
 
 
+
+        
         
 
 
@@ -246,6 +258,9 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         num_experts=adapter.n_experts,
         dataset=adapter.config.dataset,
     )
+
+    router_visualizer.covariance_plot(covariance_router_probabilities, 0);
+    router_visualizer.covariance_plot(covariance_router_probabilities, 15);
 
 
     # -----------------------------------------------------------------------------
