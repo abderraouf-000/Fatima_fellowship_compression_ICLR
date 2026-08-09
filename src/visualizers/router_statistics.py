@@ -53,6 +53,20 @@ class RouterStatisticsVisualizer:
 
 
 
+    def correlation_plot(self, correlation, layer_idx):
+        plt.figure(figsize=(8, 7))
+        plt.imshow(correlation[layer_idx], aspect="auto")
+        plt.colorbar(label="correlation")
+        plt.xlabel("Expert")
+        plt.ylabel("Expert")
+        plt.title(f"Router Logit correlation — Layer {layer_idx}")
+        plt.tight_layout()
+        plt.savefig(f'router_correlation_{self.dataset}_layer{layer_idx}.png', dpi=300)
+        plt.close()
+
+
+
+
 
 
 

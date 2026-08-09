@@ -254,13 +254,23 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     # Visualization
     # =============================================================================
 
+    correlation_router_probabilities = [
+    torch.corrcoef(layer_gate_logit.T)
+    for layer_gate_logit in gate_logits_merged
+    ]
+    
     router_visualizer = RouterStatisticsVisualizer(
         num_experts=adapter.n_experts,
         dataset=adapter.config.dataset,
     )
 
-    router_visualizer.covariance_plot(covariance_router_probabilities, 0);
-    router_visualizer.covariance_plot(covariance_router_probabilities, 15);
+
+    router_visualizer.covariance_plot(covariance_router_probabilities.cpu().numpy(), 0);
+    router_visualizer.covariance_plot(covariance_router_probabilities.cpu().numpy(), 15);
+
+    router_visualizer.correlation_plot(correlation_router_probabilities.cpu().numpy(), 0);
+    router_visualizer.correlation_plot(correlation_router_probabilities.cpu().numpy(), 15);
+
 
 
     # -----------------------------------------------------------------------------
@@ -268,7 +278,6 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     # -----------------------------------------------------------------------------
 
     for layer in layers_to_visualize:
-
         router_visualizer.historgram_visualize(
             gate_logits_merged[layer],
             layer_idx=layer,
