@@ -19,16 +19,25 @@ bnb_config = BitsAndBytesConfig(
 
 
 
-PROSE_REFORMULATION_PROMPT = """Transform the provided math problem and its numerical answer into purely textual reasoning. Remove all numbers, mathematical symbols, and explicit equations, while keeping the underlying logic intact to arrive at the same conclusion.
+PROSE_REFORMULATION_PROMPT = """Transform the provided programming problem and code solution into concise, purely textual reasoning. Remove all code syntax, variable names, function names, programming keywords, literals, and explicit code expressions, while preserving the underlying algorithm and logic.
+
+Do not write code or pseudocode. Explain only what needs to be done, the operations and conditions involved, and how they lead to the final result.
 
 Example:
-Question: "Natalia sold clips to 48 of her friends in April, and then she sold half as many clips in May. How many clips did Natalia sell altogether in April and May?"
-Mathematical Answer: "Natalia sold 48/2 = <<48/2=24>>24 clips in May. Natalia sold 48+24 = <<48+24=72>>72 clips altogether in April and May. #### 72"
-Prose Answer: To find out how many clips Natalia sold in total across both months, we first need to determine her sales for the second month based on her initial sales. Since she sold half as many clips in May as she did in April, we divide her April total into two equal parts to find her May sales. Finally, to find the combined total, we take her initial amount from April and add the newly calculated amount from May together, giving us the complete sum of clips sold over the two-month period.
+Question: "Given a list of integers, return the sum of all even numbers."
+Code Answer:
+```python
+total = 0
+for x in numbers:
+    if x % 2 == 0:
+        total += x
+return total
+
+Prose Answer: Iterate through the integers while maintaining a running total. For each integer, determine whether it is even. If it is, add it to the running total; otherwise, leave the total unchanged. After processing all integers, return the accumulated sum.
 
 Question: {instruction}
 {input}
-Mathematical Answer: {output}
+Code Answer: {output}
 Prose Answer:"""
 
 
