@@ -23,18 +23,6 @@ PROSE_REFORMULATION_PROMPT = """Transform the provided programming code into con
 
 Do not write code or pseudocode. Explain only what needs to be done, the operations and conditions involved, and how they lead to the final result.
 
-Example:
-Question: "Given a list of integers, return the sum of all even numbers."
-Code Answer:
-```python
-total = 0
-for x in numbers:
-    if x % 2 == 0:
-        total += x
-return total
-
-Prose Answer: Iterate through the integers while maintaining a running total. For each integer, determine whether it is even. If it is, add it to the running total; otherwise, leave the total unchanged. After processing all integers, return the accumulated sum.
-
 Question: {instruction}
 {input}
 Code Answer: {output}
