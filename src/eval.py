@@ -437,12 +437,15 @@ def load_alpaca_reformulated_texts(calib_size, model, tokenizer, batch_size, ref
 def load_alpaca_texts(calib_size, model, tokenizer, batch_size, seed=1234, include_answers=False, dataset_type = "alpaca"):
 
     def format_sample(sample, output_field = "output"):
+
         if tokenizer.chat_template is not None:
             messages = [{"role": "user", "content": sample['instruction'] + (f"\n\n{sample['input']}" if sample.get("input") else "")}];
             if include_answers:
                 messages.append({"role": "assistant", "content": sample[output_field]})
             text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True, return_tensors="pt") + tokenizer.eos_token
             return text;
+
+    
         else:
             ## Check if tokenizer has a chat template, if so, use it to format the sample
             return (
@@ -455,11 +458,13 @@ def load_alpaca_texts(calib_size, model, tokenizer, batch_size, seed=1234, inclu
 
             
     output_field = "output"
+
     if dataset_type == "alpaca":
         dataset = load_dataset("tatsu-lab/alpaca", split="train");
 
     elif dataset_type == "codealpaca":
         dataset = load_dataset("json", data_files={"train": f"src/calibration_datasets/custom_calibrations/alpacaCoding_prose_answers.json"}, split="train");
+
 
     elif dataset_type == "codealpaca_prose":
         dataset = load_dataset("json", data_files={"train": f"src/calibration_datasets/custom_calibrations/alpacaCoding_prose_answers.json"}, split="train");
@@ -471,13 +476,22 @@ def load_alpaca_texts(calib_size, model, tokenizer, batch_size, seed=1234, inclu
     dataset = dataset.shuffle(seed=seed);
 
     n_tokens = max_length * calib_size;
+    
     tokens = [];
 
+    skip_words = ["what", "please", "provide"];
+
     for sample in dataset:
-        text = format_sample(sample, output_field = output_field)
-        # ids of shape [num_tokens of text]
-        ids = tokenizer(text, return_tensors=None, add_special_tokens=False)["input_ids"]
+        output = sample[output_field].lower()
+
+        if any(word in output for word in skip_words):
+            continue
+
+        text = format_sample(sample, output_field=output_field)
+
+        ids = tokenizer(text, add_special_tokens=False)["input_ids"]
         tokens.extend(ids)
+
         if len(tokens) >= n_tokens:
             break
     tokens = tokens[:n_tokens]
