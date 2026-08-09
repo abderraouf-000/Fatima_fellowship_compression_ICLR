@@ -57,7 +57,10 @@ def load_calibration_texts(calib_size, model, tokenizer, batch_size: int, datase
             calib_size=calib_size, model=model, tokenizer=tokenizer, batch_size=batch_size, include_answers=include_answers
         );
 
-
+    elif dataset == "CodeAlpaca":
+        load_alpaca_texts(
+            calib_size=calib_size, model=model, tokenizer=tokenizer, batch_size=batch_size, include_answers=include_answers, dataset_type="codealpaca"
+        );
 
     elif dataset.startswith("alpaca_reformulated"):
         reformulation_rate = float(dataset.split("_")[-1]) / 100.0
@@ -426,7 +429,7 @@ def load_alpaca_reformulated_texts(calib_size, model, tokenizer, batch_size, ref
 
 
 
-def load_alpaca_texts(calib_size, model, tokenizer, batch_size, seed=1234, include_answers=False):
+def load_alpaca_texts(calib_size, model, tokenizer, batch_size, seed=1234, include_answers=False, dataset_type = "alpaca"):
     def format_sample(sample):
         if tokenizer.chat_template is not None:
             messages = [{"role": "user", "content": sample['instruction'] + (f"\n\n{sample['input']}" if sample.get("input") else "")}];
@@ -446,8 +449,13 @@ def load_alpaca_texts(calib_size, model, tokenizer, batch_size, seed=1234, inclu
 
             
 
+    if dataset == "alpaca":
+        dataset = load_dataset("tatsu-lab/alpaca", split="train");
 
-    dataset = load_dataset("tatsu-lab/alpaca", split="train")
+    
+    elif dataset == "codealpaca":
+        dataset = load_dataset("sahil2801/CodeAlpaca-20k");
+
 
 
     max_length = min(2056, model.config.max_position_embeddings)
