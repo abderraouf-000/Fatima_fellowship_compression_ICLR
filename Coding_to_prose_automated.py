@@ -19,7 +19,7 @@ bnb_config = BitsAndBytesConfig(
 
 
 
-PROSE_REFORMULATION_PROMPT = """Transform the provided programming problem and code solution into concise, purely textual reasoning. Remove all code syntax, variable names, function names, programming keywords, literals, and explicit code expressions, while preserving the underlying algorithm and logic.
+PROSE_REFORMULATION_PROMPT = """Transform the provided programming code into concise, purely textual solution. Remove code syntax, function names, and explicit code expressions, while preserving the underlying algorithm and logic.
 
 Do not write code or pseudocode. Explain only what needs to be done, the operations and conditions involved, and how they lead to the final result.
 
