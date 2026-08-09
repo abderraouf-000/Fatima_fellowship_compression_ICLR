@@ -62,6 +62,11 @@ def load_calibration_texts(calib_size, model, tokenizer, batch_size: int, datase
             calib_size=calib_size, model=model, tokenizer=tokenizer, batch_size=batch_size, include_answers=include_answers, dataset_type="codealpaca"
         );
 
+    elif dataset == "codealpaca_prose":
+        return load_alpaca_texts(
+            calib_size=calib_size, model=model, tokenizer=tokenizer, batch_size=batch_size, include_answers=include_answers, dataset_type="codealpaca_prose"
+        );
+
     elif dataset.startswith("alpaca_reformulated"):
         reformulation_rate = float(dataset.split("_")[-1]) / 100.0
         return load_alpaca_reformulated_texts(
@@ -431,11 +436,11 @@ def load_alpaca_reformulated_texts(calib_size, model, tokenizer, batch_size, ref
 
 def load_alpaca_texts(calib_size, model, tokenizer, batch_size, seed=1234, include_answers=False, dataset_type = "alpaca"):
 
-    def format_sample(sample):
+    def format_sample(sample, output_field = "output"):
         if tokenizer.chat_template is not None:
             messages = [{"role": "user", "content": sample['instruction'] + (f"\n\n{sample['input']}" if sample.get("input") else "")}];
             if include_answers:
-                messages.append({"role": "assistant", "content": sample['output']})
+                messages.append({"role": "assistant", "content": sample[output_field]})
             text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True, return_tensors="pt") + tokenizer.eos_token
             return text;
         else:
@@ -449,22 +454,27 @@ def load_alpaca_texts(calib_size, model, tokenizer, batch_size, seed=1234, inclu
             ) + tokenizer.eos_token
 
             
-
+    output_field = "output"
     if dataset_type == "alpaca":
         dataset = load_dataset("tatsu-lab/alpaca", split="train");
 
-    
     elif dataset_type == "codealpaca":
-        dataset = load_dataset("sahil2801/CodeAlpaca-20k", split = "train");
+        dataset = load_dataset("json", data_files={"train": f"src/calibration_datasets/custom_calibrations/alpacaCoding_prose_answers.json"}, split="train");
+
+    elif dataset_type == "codealpaca_prose":
+        dataset = load_dataset("json", data_files={"train": f"src/calibration_datasets/custom_calibrations/alpacaCoding_prose_answers.json"}, split="train");
+        output_field = "prose_output"
 
 
+    max_length = min(2056, model.config.max_position_embeddings);
 
-    max_length = min(2056, model.config.max_position_embeddings)
-    dataset = dataset.shuffle(seed=seed)
+    dataset = dataset.shuffle(seed=seed);
+
     n_tokens = max_length * calib_size;
-    tokens = []
+    tokens = [];
+
     for sample in dataset:
-        text = format_sample(sample)
+        text = format_sample(sample, output_field = output_field)
         # ids of shape [num_tokens of text]
         ids = tokenizer(text, return_tensors=None, add_special_tokens=False)["input_ids"]
         tokens.extend(ids)
