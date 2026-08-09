@@ -196,7 +196,8 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     comparison_datasets = [
         "GSM8K",
         "gsm8k_prose",
-        "alpaca",
+        # "alpaca",
+        "codealpaca_prose"
         "CodeAlpaca",
         # "another_dataset",
     ]
