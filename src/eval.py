@@ -430,6 +430,7 @@ def load_alpaca_reformulated_texts(calib_size, model, tokenizer, batch_size, ref
 
 
 def load_alpaca_texts(calib_size, model, tokenizer, batch_size, seed=1234, include_answers=False, dataset_type = "alpaca"):
+
     def format_sample(sample):
         if tokenizer.chat_template is not None:
             messages = [{"role": "user", "content": sample['instruction'] + (f"\n\n{sample['input']}" if sample.get("input") else "")}];
@@ -454,7 +455,7 @@ def load_alpaca_texts(calib_size, model, tokenizer, batch_size, seed=1234, inclu
 
     
     elif dataset_type == "codealpaca":
-        dataset = load_dataset("sahil2801/CodeAlpaca-20k");
+        dataset = load_dataset("sahil2801/CodeAlpaca-20k", split = "train");
 
 
 
