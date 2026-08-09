@@ -476,13 +476,13 @@ def load_alpaca_texts(calib_size, model, tokenizer, batch_size, seed=1234, inclu
     dataset = dataset.shuffle(seed=seed);
 
     n_tokens = max_length * calib_size;
-    
+
     tokens = [];
 
     skip_words = ["what", "please", "provide"];
 
     for sample in dataset:
-        output = sample[output_field].lower()
+        output = sample['prose_output'].lower()
 
         if any(word in output for word in skip_words):
             continue
