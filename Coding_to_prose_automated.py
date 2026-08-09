@@ -88,6 +88,7 @@ def generate_batch_prose(model, tokenizer, batch_items):
         generated_text = tokenizer.decode(out[input_lens[i]:], skip_special_tokens=True).strip()
         
         item = batch_items[i]
+        
         results.append({
             "instruction": item.get("instruction", ""),
             "output": item.get("output",""),
@@ -96,6 +97,8 @@ def generate_batch_prose(model, tokenizer, batch_items):
         })
         
     return results
+
+
 
 
 def save_batch_individually(results, output_dir, start_idx):
