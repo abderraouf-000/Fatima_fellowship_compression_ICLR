@@ -58,7 +58,7 @@ def load_calibration_texts(calib_size, model, tokenizer, batch_size: int, datase
         );
 
     elif dataset == "CodeAlpaca":
-        load_alpaca_texts(
+        return load_alpaca_texts(
             calib_size=calib_size, model=model, tokenizer=tokenizer, batch_size=batch_size, include_answers=include_answers, dataset_type="codealpaca"
         );
 
