@@ -449,11 +449,11 @@ def load_alpaca_texts(calib_size, model, tokenizer, batch_size, seed=1234, inclu
 
             
 
-    if dataset == "alpaca":
+    if dataset_type == "alpaca":
         dataset = load_dataset("tatsu-lab/alpaca", split="train");
 
     
-    elif dataset == "codealpaca":
+    elif dataset_type == "codealpaca":
         dataset = load_dataset("sahil2801/CodeAlpaca-20k");
 
 
