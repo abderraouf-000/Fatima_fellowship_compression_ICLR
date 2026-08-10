@@ -513,15 +513,23 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     # Plot ALL comparisons together (only for enabled statistics)
     # =============================================================================
 
+
+
     if stats_config["save_activations"]:
+
         router_visualizer.plot_multiple_calibration_metrics(
             all_activation_distances,
             filename="all_activation_difference_norms_per_layer.png",
             ylabel="Activation Frobenius Distance",
             title="Pairwise Activation Difference Across Layers",
-        )
+        );
+
+
+
+
 
     if stats_config["save_gate_logits"]:
+
         router_visualizer.plot_multiple_calibration_metrics(
             all_kl_router_divergences,
             filename="all_router_kl_divergences_per_layer.png",
@@ -529,21 +537,37 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             title="Pairwise Router KL Divergence Across Layers",
         )
 
+
+
+
+
+
+
     if stats_config["save_correlation"]:
+
         router_visualizer.plot_multiple_calibration_metrics(
             all_correlations_pearson,
             filename="all_router_correlation_pearson_per_layer.png",
             ylabel="Pearson Correlation",
             title="Similarity of Expert Correlation Structures Across Layers",
-        )
+        );
+
+
+
+    
 
     if stats_config["save_attention"]:
+        print("all_attention_distances", all_attention_distances)
         router_visualizer.plot_multiple_calibration_metrics(
             all_attention_distances,
             filename="all_attention_difference_norms_per_layer.png",
             ylabel="Activation Frobenius Distance",
             title="Pairwise Attention Activation Difference Across Layers",
         )
+
+
+
+
     # else:
         
 

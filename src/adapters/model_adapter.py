@@ -610,6 +610,21 @@ class ModelAdapter(ABC):
         return hook
     
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     @staticmethod
     def _make_attention_hook(layer_idx, attention_activations_list):
         @torch.no_grad()
@@ -618,6 +633,18 @@ class ModelAdapter(ABC):
             attention_activations = out[0].detach().to(dtype=dtype_p, device=calib_device).squeeze(0)
             attention_activations_list[layer_idx].append(attention_activations.to(dtype=torch.float32).cpu())
         return hook
+
+
+
+
+
+
+
+
+
+
+
+
 
 
     
