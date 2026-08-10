@@ -42,7 +42,7 @@ class OLMoEAdapter(ModelAdapter):
 
 
     def register_hooks(
-        self, layer_idx, block,gate_logits,experts_activations, handles, logger
+        self, layer_idx, block,gate_logits,experts_activations,attention_activations, handles, logger
     ):
 
         ## Here we get a specific layer, so we should extract the expert MLP,...
@@ -50,6 +50,7 @@ class OLMoEAdapter(ModelAdapter):
 
         handles.append(block.mlp.gate.register_forward_hook(self._make_gate_hook(layer_idx, gate_logits))); ## 64
         handles.append(block.mlp.experts.register_forward_hook(self._make_experts_hook(layer_idx, experts_activations))); ## 2048
+        handles.append(block.self_attn.register_forward_hook(self._make_attention_hook(layer_idx, attention_activations)));
         
      
         ## TODO (Abderraouf): Add manual hooks for internal layers.
@@ -162,8 +163,6 @@ class OLMoEAdapter(ModelAdapter):
         block = self.get_transformer_blocks()[layer_idx]
         block.fc1 = new_up
         block.fc2 = new_down
-
-
 
 
 

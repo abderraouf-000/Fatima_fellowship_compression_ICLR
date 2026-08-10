@@ -108,44 +108,35 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
     adapter.config = config;
 
-    # adapter.metrics["args"] = vars(config)
-
-    # baseline_ppl = compute_perplexity(
-    #     model,
-    #     tokenizer,
-    #     dataset=adapter.config.dataset,
-    #     adapter=adapter,
-    # )
-
-    # logger.info(f"Baseline ppl: {baseline_ppl}");
-
-    # adapter.metrics["baseline-ppl"] = baseline_ppl
-
-    # torch.cuda.empty_cache()
 
     order = config.order;
 
+
     n_layers = adapter.n_layers;
+
 
     save_dir = os.path.join(config.output_dir, "model")
 
+
     layers_per_step = 48
+
 
     rotary_masks = [];
 
+
     if not os.path.exists(f"{config.output_dir}"):
         os.makedirs(f"{config.output_dir}", exist_ok=True);
-    
+
+
+
+
     for start_idx in range(0, n_layers, layers_per_step):
 
-
         print(f"Processing layers {start_idx} to {min(n_layers, start_idx + layers_per_step)}")
-
-        
+    
         target_layers = [i for i in range(start_idx, min(n_layers, start_idx + layers_per_step))]
 
-
-        gate_logits, experts_activations = load_calibs(
+        gate_logits, experts_activations, attention_activations = load_calibs(
             adapter=adapter,
             n_samples=config.calib_size,
             batch_size=config.calibs_batch_size,
@@ -157,20 +148,30 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         ## save gate_logits
         ## check if directory            
 
+
         gate_logits_merged = [
             torch.cat(layer, dim=0)
             for layer in gate_logits
         ]
 
         
+
         correlation_router_probabilities = [
         torch.corrcoef(layer_gate_logit.T)
         for layer_gate_logit in gate_logits_merged
         ]
+
+
             
         experts_activations_merged = [
             torch.cat(layer, dim=0)  # Concatenate along the token dimension
             for layer in experts_activations
+        ];
+
+        
+        attention_activations_merged = [
+            torch.cat(layer, dim=0)  # Concatenate along the token dimension
+            for layer in attention_activations
         ];
 
 
@@ -202,9 +203,9 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     comparison_datasets = [
         "GSM8K",
         "gsm8k_prose",
-        "alpaca",
-        # "codealpaca_prose",
-        "CodeAlpaca",
+        # "alpaca",
+        # # "codealpaca_prose",
+        # "CodeAlpaca",
         # "another_dataset",
     ]
 
@@ -232,6 +233,15 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             f"layer_{layer}_correlation_{config.dataset}.pt",
         )
 
+
+        attention_path = os.path.join(
+            save_dir,
+            f"layer_{layer}_attention_{config.dataset}.pt",
+        )
+
+        
+
+
         torch.save(
             experts_activations_merged[layer],
             activation_path,
@@ -245,6 +255,11 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         torch.save(
             gate_logits_merged[layer],
             gate_path,
+        )
+
+        torch.save(
+            attention_activations_merged[layer],
+            attention_path,
         )
 
 
@@ -268,13 +283,18 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     )
 
 
+
+
+
+
+
     router_visualizer.correlation_plot(correlation_router_probabilities[0].cpu().numpy(), 0);
     router_visualizer.correlation_plot(correlation_router_probabilities[15].cpu().numpy(), 15);
 
 
-    # -----------------------------------------------------------------------------
-    # Visualize selected layers
-    # -----------------------------------------------------------------------------
+
+
+
 
     for layer in layers_to_visualize:
         router_visualizer.historgram_visualize(
@@ -283,9 +303,6 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         )
 
 
-    # -----------------------------------------------------------------------------
-    # Entropy across all layers
-    # -----------------------------------------------------------------------------
 
     router_visualizer.entropy_plot_per_layer(
         gate_logits_merged
@@ -295,13 +312,14 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         gate_logits_merged
     )
 
+
     print("Entropy per layer:")
     print(entropy)
 
 
-    # =============================================================================
-    # Generate all pairwise dataset combinations
-    # =============================================================================
+
+
+
 
     dataset_pairs = list(
         itertools.combinations(comparison_datasets, 2)
@@ -319,12 +337,15 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     loaded_activations = {}
     loaded_router_probabilities = {}
     loaded_router_correlations = {}
+    loaded_attention_activations = {}
 
     for dataset in comparison_datasets:
 
         loaded_activations[dataset] = {}
         loaded_router_probabilities[dataset] = {}
         loaded_router_correlations[dataset] = {}
+        loaded_attention_activations[dataset] = {}
+
 
         for layer in layers_to_save:
 
@@ -343,6 +364,11 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 f"layer_{layer}_gate_logits_{dataset}.pt",
             )
 
+            attention_path = os.path.join(
+                save_dir,
+                f"layer_{layer}_attention_activations_{dataset}.pt",
+            )
+
             # ---------------------------------------------------------------------
             # Check files
             # ---------------------------------------------------------------------
@@ -359,9 +385,13 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 print(f"Missing correlation file: {correlation_path}")
                 continue
 
-            # ---------------------------------------------------------------------
-            # Load tensors
-            # ---------------------------------------------------------------------
+            if not os.path.exists(attention_path):
+                print(f"Missing attention file: {correlation_path}")
+                continue
+
+
+
+
 
             loaded_activations[dataset][layer] = torch.load(
                 activation_path,
@@ -377,6 +407,11 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 correlation_path,
                 map_location="cpu",
             )
+            
+            loaded_attention_activations[dataset][layer] = torch.load(
+                attention_path,
+                map_location="cpu",
+            );
 
 
     # =============================================================================
@@ -384,6 +419,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     # =============================================================================
 
     all_activation_distances = {}
+    all_attention_distances = {}
     all_kl_router_divergences = {}
     all_correlations_pearson = {}
 
@@ -392,7 +428,8 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
         pair_name = f"{dataset_a}_vs_{dataset_b}"
 
-        activation_distances = {}
+        activation_distances = {};
+        attention_activation_distances = {}
         kl_router_divergence = {}
         correlations_pearson = {}
 
@@ -437,28 +474,51 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 )
                 continue
 
+
+            if (
+                layer not in loaded_attention_activations[dataset_a]
+                or layer not in loaded_attention_activations[dataset_b]
+            ):
+                print(
+                    f"Skipping layer {layer}: "
+                    f"missing attention activations data."
+                )
+                continue
+
             # ---------------------------------------------------------------------
             # Retrieve tensors
             # ---------------------------------------------------------------------
 
-            activations_a = loaded_activations[dataset_a][layer]
-            activations_b = loaded_activations[dataset_b][layer]
+            activations_a = loaded_activations[dataset_a][layer];
+
+
+            activations_b = loaded_activations[dataset_b][layer];
+
 
             router_probabilities_a = loaded_router_probabilities[
                 dataset_a
-            ][layer]
+            ][layer];
 
             router_probabilities_b = loaded_router_probabilities[
                 dataset_b
-            ][layer]
+            ][layer];
 
             router_correlation_a = loaded_router_correlations[
                 dataset_a
-            ][layer]
+            ][layer];
 
             router_correlation_b = loaded_router_correlations[
                 dataset_b
             ][layer]
+
+
+            attention_activations_a = loaded_attention_activations[
+                dataset_a
+            ][layer];
+
+            attention_activations_b = loaded_attention_activations[
+                dataset_b
+            ][layer];
 
             # ---------------------------------------------------------------------
             # Check activation shapes
@@ -497,6 +557,17 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
                 continue
 
+
+            if attention_activations_a.shape != attention_activations_b.shape:
+
+                print(
+                    f"Skipping layer {layer}: attention activations shape mismatch "
+                    f"{attention_activations_a.shape} vs "
+                    f"{attention_activations_b.shape}"
+                )
+
+                continue
+
             # ---------------------------------------------------------------------
             # Activation Frobenius distance
             # ---------------------------------------------------------------------
@@ -510,7 +581,17 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 ord="fro",
             )
 
+            attention_activation_difference = (
+                attention_activations_a - attention_activations_b
+            )
+
+            attention_distance = torch.linalg.norm(
+                attention_activation_difference,
+                ord="fro",
+            )
+
             activation_distances[layer] = distance.item()
+            attention_activation_distances[layer] = attention_distance.item()
 
             # ---------------------------------------------------------------------
             # Router KL divergence
@@ -531,20 +612,6 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
             kl_router_divergence[layer] = kl_divergence.item()
 
-            # ---------------------------------------------------------------------
-            # Pearson correlation between expert-correlation matrices
-            # ---------------------------------------------------------------------
-            #
-            # Each matrix has shape:
-            #
-            #     [num_experts, num_experts]
-            #
-            # We compare only unique off-diagonal expert pairs.
-            # This avoids:
-            #   1. The diagonal (always 1)
-            #   2. Counting symmetric pairs twice
-            #
-            # ---------------------------------------------------------------------
 
             num_experts = router_correlation_a.shape[0]
 
@@ -583,6 +650,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 f"Activation Frob = {distance.item():.6f} | "
                 f"KL = {kl_divergence.item():.6f} | "
                 f"Corr Pearson = {pearson.item():.6f}"
+                f"attention Distances = {attention_distance.item():.6f}"
             )
 
         # -------------------------------------------------------------------------
@@ -592,6 +660,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         all_activation_distances[pair_name] = activation_distances
         all_kl_router_divergences[pair_name] = kl_router_divergence
         all_correlations_pearson[pair_name] = correlations_pearson
+        all_attention_distances[pair_name] = attention_activation_distances
 
         # -------------------------------------------------------------------------
         # Plot this pair
@@ -613,7 +682,12 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             f"router_correlation_pearson_per_layer_{pair_name}.png",
             type="pearson",
         )
-
+        
+        router_visualizer.plot_per_layer_calibrations_metric(
+            attention_activation_distances,
+            f"attention_activations_difference_norms_per_layer_{pair_name}.png",
+            type = "attention_activation",
+        )
 
     # =============================================================================
     # Plot ALL comparisons together
@@ -639,7 +713,13 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         ylabel="Pearson Correlation",
         title="Similarity of Expert Correlation Structures Across Layers",
     )
-    print(f"all_correlations_pearson {all_correlations_pearson}")
+
+    router_visualizer.plot_multiple_calibration_metrics(
+        all_attention_distances,
+        filename="all_attention_difference_norms_per_layer.png",
+        ylabel="Activation Frobenius Distance",
+        title="Pairwise Attention Activation Difference Across Layers",
+    )
             
 
     # else:

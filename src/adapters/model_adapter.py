@@ -330,11 +330,9 @@ class ModelAdapter(ABC):
         self,
         layer_idx: int,
         block: nn.Module,
-        cov_mlp_list: List[torch.Tensor],
-        cov_q_list: List[List[torch.Tensor]],
-        cov_k_list: List[List[torch.Tensor]],
-        cov_x_list: List[torch.Tensor],
-        mlp_activations:List[List[torch.Tensor]],
+        gate_logits: List[List[torch.Tensor]],
+        experts_activations: List[List[torch.Tensor]],
+        attention_activations: List[List[torch.Tensor]],
         handles: List[Any],
         logger: logging.Logger,
     ):
@@ -610,6 +608,15 @@ class ModelAdapter(ABC):
             experts_activations = out.detach().to(dtype=dtype_p, device=calib_device)
             experts_activations_list[layer_idx].append(experts_activations.to(dtype=torch.float32).cpu())
         return hook
+
+    @staticmethod
+    def _make_attention_hook(layer_idx, attention_activations_list):
+        @torch.no_grad()
+        def hook(module, inp, out):
+            attention_activations = out.detach().to(dtype=dtype_p, device=calib_device)
+            attention_activations_list[layer_idx].append(attention_activations.to(dtype=torch.float32).cpu())
+        return hook
+
 
     
 

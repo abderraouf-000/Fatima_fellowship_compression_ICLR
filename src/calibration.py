@@ -28,7 +28,7 @@ def load_calibs(
 ):
 
 
-    gate_logits, experts_activations  = __calibrate_model(
+    gate_logits, experts_activations, attention_activations  = __calibrate_model(
         adapter,
         n_samples=n_samples,
         batch_size=batch_size,
@@ -38,7 +38,7 @@ def load_calibs(
     );
 
 
-    return gate_logits, experts_activations
+    return gate_logits, experts_activations, attention_activations
 
 
 
@@ -143,6 +143,8 @@ def __calibrate_model(
 
     experts_activations = [[] for _ in range(n_layers)]
 
+    attention_activations = [[] for _ in range(n_layers)]
+
 
     # for i in target_layers:
         
@@ -164,6 +166,7 @@ def __calibrate_model(
             transformer_blocks[layer_idx],
             gate_logits=gate_logits,
             experts_activations=experts_activations,
+            attention_activations = attention_activations,
             handles=handles,
             logger=logger,
         );
@@ -204,8 +207,8 @@ def __calibrate_model(
     total_tokens = n_texts * 2048;
 
     for layer_idx in target_layers:
-        print(f"Layer {layer_idx}: gate_logits shape: {len(gate_logits[layer_idx])}, experts_activations shape: {len(experts_activations[layer_idx])}");
-        print(f"Layer {layer_idx}: gate_logits[0] shape: {gate_logits[layer_idx][0].shape}, experts_activations[0] shape: {experts_activations[layer_idx][0].shape}");
+        print(f"Layer {layer_idx}: gate_logits shape: {len(gate_logits[layer_idx])}, experts_activations shape: {len(experts_activations[layer_idx])}, attention_activations length : {len(attention_activations[layer_idx])}");
+        print(f"Layer {layer_idx}: gate_logits[0] shape: {gate_logits[layer_idx][0].shape}, experts_activations[0] shape: {experts_activations[layer_idx][0].shape}, attention_activations[0] shape: {attention_activations[layer_idx][0].shape}");
         # cov_mlp_list[layer_idx] /= total_tokens
         # cov_x_list[layer_idx] /= total_tokens
         # cov_k_list[layer_idx] /= total_tokens
@@ -219,5 +222,5 @@ def __calibrate_model(
     if logger:
         logger.info("Finished calibration.")
 
-    return gate_logits, experts_activations 
+    return gate_logits, experts_activations, attention_activations
 

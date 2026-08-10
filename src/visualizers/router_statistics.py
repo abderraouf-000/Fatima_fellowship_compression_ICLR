@@ -198,9 +198,17 @@ class RouterStatisticsVisualizer:
         if type == "activation_norm":
             ax.set_ylabel("Activation Norm Difference")
             ax.set_title("Activation Norm Difference Across Layers")
-        else:
+        elif type == "pearson": 
+            ax.set_ylabel("Pearson correlation")
+            ax.set_title("Pearson correlation Between Correlations Across Layers")            
+        elif type == "kl_divergence":
             ax.set_ylabel("Router probabilities KL divergence")
             ax.set_title("Router KL divergence Across Layers")
+        elif type == "attention_activation":
+            ax.set_ylabel("")
+            ax.set_title("Router KL divergence Across Layers")
+            
+
 
 
         ax.set_xticks(layers)
