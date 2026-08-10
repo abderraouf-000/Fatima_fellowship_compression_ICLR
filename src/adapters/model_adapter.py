@@ -608,6 +608,7 @@ class ModelAdapter(ABC):
             experts_activations = out.detach().to(dtype=dtype_p, device=calib_device)
             experts_activations_list[layer_idx].append(experts_activations.to(dtype=torch.float32).cpu())
         return hook
+    
 
     @staticmethod
     def _make_attention_hook(layer_idx, attention_activations_list):

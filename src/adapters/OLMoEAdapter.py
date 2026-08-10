@@ -47,9 +47,14 @@ class OLMoEAdapter(ModelAdapter):
 
         ## Here we get a specific layer, so we should extract the expert MLP,...
 
+        print(f"attention_activations {len(attention_activations)}");
+        print(f"attention_activations {attention_activations}");
+        print(f"attention_activations {attention_activations[0].shape}");
 
         handles.append(block.mlp.gate.register_forward_hook(self._make_gate_hook(layer_idx, gate_logits))); ## 64
+
         handles.append(block.mlp.experts.register_forward_hook(self._make_experts_hook(layer_idx, experts_activations))); ## 2048
+
         handles.append(block.self_attn.register_forward_hook(self._make_attention_hook(layer_idx, attention_activations)));
         
      
