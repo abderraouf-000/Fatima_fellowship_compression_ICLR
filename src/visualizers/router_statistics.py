@@ -124,6 +124,7 @@ class RouterStatisticsVisualizer:
                 layer_values[layer]
                 for layer in layers
             ]
+            print(f"pariname : {pair_name}; values : {values}")
             plt.plot(
                 layers,
                 values,

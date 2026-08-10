@@ -639,7 +639,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         ylabel="Pearson Correlation",
         title="Similarity of Expert Correlation Structures Across Layers",
     )
-    print(f"all_correlations_pearson {all_correlations_pearson}, shape: {all_correlations_pearson.shape}")
+    print(f"all_correlations_pearson {all_correlations_pearson}")
             
 
     # else:
