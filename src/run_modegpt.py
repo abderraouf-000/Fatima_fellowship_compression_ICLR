@@ -245,8 +245,15 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     # =============================================================================
     # Save gate logits, expert activations, and other enabled stats
     # =============================================================================
+    router_visualizer = RouterStatisticsVisualizer(
+                num_experts=adapter.n_experts,
+                dataset=adapter.config.dataset,
+            )
+
     
     if gate_logits_merged:
+
+
         for layer in layers_to_save:
             if stats_config["save_activations"]:
                 activation_path = os.path.join(
@@ -298,12 +305,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
     # =============================================================================
     # Visualization
-    # =============================================================================
-
-        router_visualizer = RouterStatisticsVisualizer(
-            num_experts=adapter.n_experts,
-            dataset=adapter.config.dataset,
-        )
+    # ==========================================================================
 
 
 
