@@ -236,7 +236,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
         attention_path = os.path.join(
             save_dir,
-            f"layer_{layer}_attention_{config.dataset}.pt",
+            f"layer_{layer}_attention_activations_{dataset}.pt",
         )
 
         
@@ -386,7 +386,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 continue
 
             if not os.path.exists(attention_path):
-                print(f"Missing attention file: {correlation_path}")
+                print(f"Missing attention file: {attention_path}")
                 continue
 
 
