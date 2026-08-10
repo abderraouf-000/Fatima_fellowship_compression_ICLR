@@ -236,7 +236,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
         attention_path = os.path.join(
             save_dir,
-            f"layer_{layer}_attention_activations_{dataset}.pt",
+            f"layer_{layer}_attention_activations_{config.dataset}.pt",
         )
 
         
