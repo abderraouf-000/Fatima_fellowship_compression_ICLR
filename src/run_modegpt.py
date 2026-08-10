@@ -191,7 +191,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
 
 
-    layers_to_save = list(range(n_layers))
+    layers_to_save = list(range(3,12))
     layers_to_visualize = [0, 7, 15]
 
 
