@@ -262,6 +262,8 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 attention_path,
             )
 
+
+
     print(
         f"Saved enabled metrics for "
         f"{len(layers_to_save)} layers to:\n{save_dir}"
@@ -451,12 +453,14 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                     else:
                         print(f"Skipping layer {layer}: router correlation shape mismatch {corr_a.shape} vs {corr_b.shape}")
 
+
             # ---------------------------------------------------------------------
             # 4. Attention Activations Distance
             # ---------------------------------------------------------------------
             if stats_config["save_attention"]:
                 if (layer in loaded_attention_activations[dataset_a] and 
                     layer in loaded_attention_activations[dataset_b]):
+
                     att_a = loaded_attention_activations[dataset_a][layer]
                     att_b = loaded_attention_activations[dataset_b][layer]
 
@@ -467,6 +471,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                     else:
                         print(f"Skipping layer {layer}: attention shape mismatch {att_a.shape} vs {att_b.shape}")
 
+                    del att_a, att_b, att_distance
             print(log_str.strip(" | "))
 
         # Store results for this pair
