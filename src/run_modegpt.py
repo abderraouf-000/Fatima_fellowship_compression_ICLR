@@ -159,8 +159,8 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
 
         
-        if paths:      
-            
+        if not paths:      
+
             gate_logits, experts_activations, attention_activations = load_calibs(
                 adapter=adapter,
                 n_samples=config.calib_size,
