@@ -199,16 +199,16 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     comparison_datasets = [
         "GSM8K",
         "gsm8k_prose",
-        # "alpaca",
+        "alpaca",
         # "codealpaca_prose",
-        # "CodeAlpaca",
+        "CodeAlpaca",
         # "another_dataset",
     ]
 
     # Toggle which statistics to save, compute, and plot
     # Set flags to False to skip saving disk space and memory
     stats_config = {
-        "save_activations": True,      # Expert activations & Frobenius distance
+        "save_activations": False,      # Expert activations & Frobenius distance
         "save_gate_logits": False,      # Gate logits / router probabilities & KL divergence
         "save_correlation": False,      # Correlation matrices & Pearson correlation
         "save_attention": True,       # Attention activations & Frobenius distance
