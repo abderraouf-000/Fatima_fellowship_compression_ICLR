@@ -400,7 +400,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 else:
                     print(f"Missing attention file: {attention_path}")
 
-    del gate_logits, experts_activations, attention_activations
+    # del gate_logits, experts_activations, attention_activations
     # =============================================================================
     # Pairwise comparison
     # =============================================================================
