@@ -133,7 +133,6 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
     rotary_masks = [];
 
-
     if not os.path.exists(f"{config.output_dir}"):
         os.makedirs(f"{config.output_dir}", exist_ok=True);
     
@@ -163,17 +162,12 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             for layer in gate_logits
         ]
 
-        covariance_router_probabilities = [
-            torch.cov(layer_gate_logit.T)
-            for layer_gate_logit in gate_logits_merged
+        
+        correlation_router_probabilities = [
+        torch.corrcoef(layer_gate_logit.T)
+        for layer_gate_logit in gate_logits_merged
         ]
-
-
-
-        
-
-
-        
+            
         experts_activations_merged = [
             torch.cat(layer, dim=0)  # Concatenate along the token dimension
             for layer in experts_activations
@@ -233,9 +227,19 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             f"layer_{layer}_gate_logits_{config.dataset}.pt",
         )
 
+        correlation_path = os.path.join(
+            save_dir,
+            f"layer_{layer}_correlation_{config.dataset}.pt",
+        )
+
         torch.save(
             experts_activations_merged[layer],
             activation_path,
+        )
+
+        torch.save(
+            correlation_router_probabilities[layer],
+            correlation_path
         )
 
         torch.save(
@@ -254,10 +258,9 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     # Visualization
     # =============================================================================
 
-    correlation_router_probabilities = [
-    torch.corrcoef(layer_gate_logit.T)
-    for layer_gate_logit in gate_logits_merged
-    ]
+
+
+
     
     router_visualizer = RouterStatisticsVisualizer(
         num_experts=adapter.n_experts,
@@ -265,12 +268,8 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     )
 
 
-    router_visualizer.covariance_plot(covariance_router_probabilities[0].cpu().numpy(), 0);
-    router_visualizer.covariance_plot(covariance_router_probabilities[15].cpu().numpy(), 15);
-
     router_visualizer.correlation_plot(correlation_router_probabilities[0].cpu().numpy(), 0);
     router_visualizer.correlation_plot(correlation_router_probabilities[15].cpu().numpy(), 15);
-
 
 
     # -----------------------------------------------------------------------------
@@ -317,20 +316,26 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     # =============================================================================
     # Load all datasets ONCE
     # =============================================================================
-
     loaded_activations = {}
     loaded_router_probabilities = {}
+    loaded_router_correlations = {}
 
     for dataset in comparison_datasets:
 
         loaded_activations[dataset] = {}
         loaded_router_probabilities[dataset] = {}
+        loaded_router_correlations[dataset] = {}
 
         for layer in layers_to_save:
 
             activation_path = os.path.join(
                 save_dir,
                 f"layer_{layer}_experts_activations_{dataset}.pt",
+            )
+
+            correlation_path = os.path.join(
+                save_dir,
+                f"layer_{layer}_correlation_{dataset}.pt",
             )
 
             router_path = os.path.join(
@@ -350,6 +355,10 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 print(f"Missing router file: {router_path}")
                 continue
 
+            if not os.path.exists(correlation_path):
+                print(f"Missing correlation file: {correlation_path}")
+                continue
+
             # ---------------------------------------------------------------------
             # Load tensors
             # ---------------------------------------------------------------------
@@ -364,6 +373,11 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 map_location="cpu",
             )
 
+            loaded_router_correlations[dataset][layer] = torch.load(
+                correlation_path,
+                map_location="cpu",
+            )
+
 
     # =============================================================================
     # Pairwise comparison
@@ -371,6 +385,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
     all_activation_distances = {}
     all_kl_router_divergences = {}
+    all_correlations_pearson = {}
 
 
     for dataset_a, dataset_b in dataset_pairs:
@@ -379,6 +394,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
         activation_distances = {}
         kl_router_divergence = {}
+        correlations_pearson = {}
 
         print("\n" + "=" * 80)
         print(f"Comparing: {dataset_a} vs {dataset_b}")
@@ -411,6 +427,16 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 )
                 continue
 
+            if (
+                layer not in loaded_router_correlations[dataset_a]
+                or layer not in loaded_router_correlations[dataset_b]
+            ):
+                print(
+                    f"Skipping layer {layer}: "
+                    f"missing router correlation data."
+                )
+                continue
+
             # ---------------------------------------------------------------------
             # Retrieve tensors
             # ---------------------------------------------------------------------
@@ -423,6 +449,14 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             ][layer]
 
             router_probabilities_b = loaded_router_probabilities[
+                dataset_b
+            ][layer]
+
+            router_correlation_a = loaded_router_correlations[
+                dataset_a
+            ][layer]
+
+            router_correlation_b = loaded_router_correlations[
                 dataset_b
             ][layer]
 
@@ -449,6 +483,16 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                     f"Skipping layer {layer}: router shape mismatch "
                     f"{router_probabilities_a.shape} vs "
                     f"{router_probabilities_b.shape}"
+                )
+
+                continue
+
+            if router_correlation_a.shape != router_correlation_b.shape:
+
+                print(
+                    f"Skipping layer {layer}: router correlation shape mismatch "
+                    f"{router_correlation_a.shape} vs "
+                    f"{router_correlation_b.shape}"
                 )
 
                 continue
@@ -488,13 +532,57 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             kl_router_divergence[layer] = kl_divergence.item()
 
             # ---------------------------------------------------------------------
+            # Pearson correlation between expert-correlation matrices
+            # ---------------------------------------------------------------------
+            #
+            # Each matrix has shape:
+            #
+            #     [num_experts, num_experts]
+            #
+            # We compare only unique off-diagonal expert pairs.
+            # This avoids:
+            #   1. The diagonal (always 1)
+            #   2. Counting symmetric pairs twice
+            #
+            # ---------------------------------------------------------------------
+
+            num_experts = router_correlation_a.shape[0]
+
+            upper_triangle_mask = torch.triu(
+                torch.ones(
+                    num_experts,
+                    num_experts,
+                    dtype=torch.bool,
+                ),
+                diagonal=1,
+            )
+
+            corr_a_values = router_correlation_a[
+                upper_triangle_mask
+            ]
+
+            corr_b_values = router_correlation_b[
+                upper_triangle_mask
+            ]
+
+            pearson = torch.corrcoef(
+                torch.stack([
+                    corr_a_values,
+                    corr_b_values,
+                ])
+            )[0, 1]
+
+            correlations_pearson[layer] = pearson.item()
+
+            # ---------------------------------------------------------------------
             # Print
             # ---------------------------------------------------------------------
 
             print(
                 f"Layer {layer:2d} | "
                 f"Activation Frob = {distance.item():.6f} | "
-                f"KL = {kl_divergence.item():.6f}"
+                f"KL = {kl_divergence.item():.6f} | "
+                f"Corr Pearson = {pearson.item():.6f}"
             )
 
         # -------------------------------------------------------------------------
@@ -503,6 +591,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
         all_activation_distances[pair_name] = activation_distances
         all_kl_router_divergences[pair_name] = kl_router_divergence
+        all_correlations_pearson[pair_name] = correlations_pearson
 
         # -------------------------------------------------------------------------
         # Plot this pair
@@ -517,6 +606,12 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             kl_router_divergence,
             f"router_kl_divergence_per_layer_{pair_name}.png",
             type="kl_divergence",
+        )
+
+        router_visualizer.plot_per_layer_calibrations_metric(
+            correlations_pearson,
+            f"router_correlation_pearson_per_layer_{pair_name}.png",
+            type="pearson",
         )
 
 
@@ -538,7 +633,13 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         title="Pairwise Router KL Divergence Across Layers",
     )
 
-        
+    router_visualizer.plot_multiple_calibration_metrics(
+        all_correlations_pearson,
+        filename="all_router_correlation_pearson_per_layer.png",
+        ylabel="Pearson Correlation",
+        title="Similarity of Expert Correlation Structures Across Layers",
+    )
+            
 
     # else:
         
