@@ -196,75 +196,74 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
 
 
-    # =============================================================================
-    # Configuration
-    # =============================================================================
-
     comparison_datasets = [
         "GSM8K",
         "gsm8k_prose",
         # "alpaca",
-        # # "codealpaca_prose",
+        # "codealpaca_prose",
         # "CodeAlpaca",
         # "another_dataset",
     ]
+
+    # Toggle which statistics to save, compute, and plot
+    # Set flags to False to skip saving disk space and memory
+    stats_config = {
+        "save_activations": True,      # Expert activations & Frobenius distance
+        "save_gate_logits": False,      # Gate logits / router probabilities & KL divergence
+        "save_correlation": False,      # Correlation matrices & Pearson correlation
+        "save_attention": True,       # Attention activations & Frobenius distance
+    }
 
     os.makedirs(save_dir, exist_ok=True)
 
 
     # =============================================================================
-    # Save gate logits and expert activations
+    # Save gate logits, expert activations, and other enabled stats
     # =============================================================================
 
     for layer in layers_to_save:
+        if stats_config["save_activations"]:
+            activation_path = os.path.join(
+                save_dir,
+                f"layer_{layer}_experts_activations_{config.dataset}.pt",
+            )
+            torch.save(
+                experts_activations_merged[layer],
+                activation_path,
+            )
 
-        activation_path = os.path.join(
-            save_dir,
-            f"layer_{layer}_experts_activations_{config.dataset}.pt",
-        )
+        if stats_config["save_correlation"]:
+            correlation_path = os.path.join(
+                save_dir,
+                f"layer_{layer}_correlation_{config.dataset}.pt",
+            )
+            torch.save(
+                correlation_router_probabilities[layer],
+                correlation_path
+            )
 
-        gate_path = os.path.join(
-            save_dir,
-            f"layer_{layer}_gate_logits_{config.dataset}.pt",
-        )
+        if stats_config["save_gate_logits"]:
+            gate_path = os.path.join(
+                save_dir,
+                f"layer_{layer}_gate_logits_{config.dataset}.pt",
+            )
+            torch.save(
+                gate_logits_merged[layer],
+                gate_path,
+            )
 
-        correlation_path = os.path.join(
-            save_dir,
-            f"layer_{layer}_correlation_{config.dataset}.pt",
-        )
-
-
-        attention_path = os.path.join(
-            save_dir,
-            f"layer_{layer}_attention_activations_{config.dataset}.pt",
-        )
-
-        
-
-
-        torch.save(
-            experts_activations_merged[layer],
-            activation_path,
-        )
-
-        torch.save(
-            correlation_router_probabilities[layer],
-            correlation_path
-        )
-
-        torch.save(
-            gate_logits_merged[layer],
-            gate_path,
-        )
-
-        torch.save(
-            attention_activations_merged[layer],
-            attention_path,
-        )
-
+        if stats_config["save_attention"]:
+            attention_path = os.path.join(
+                save_dir,
+                f"layer_{layer}_attention_activations_{config.dataset}.pt",
+            )
+            torch.save(
+                attention_activations_merged[layer],
+                attention_path,
+            )
 
     print(
-        f"Saved gate logits and expert activations for "
+        f"Saved enabled metrics for "
         f"{len(layers_to_save)} layers to:\n{save_dir}"
     )
 
@@ -273,145 +272,101 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     # Visualization
     # =============================================================================
 
-
-
-
-    
     router_visualizer = RouterStatisticsVisualizer(
         num_experts=adapter.n_experts,
         dataset=adapter.config.dataset,
     )
 
+    if stats_config["save_correlation"]:
+        router_visualizer.correlation_plot(correlation_router_probabilities[0].cpu().numpy(), 0)
+        router_visualizer.correlation_plot(correlation_router_probabilities[15].cpu().numpy(), 15)
+
+    if stats_config["save_gate_logits"]:
+        for layer in layers_to_visualize:
+            router_visualizer.historgram_visualize(
+                gate_logits_merged[layer],
+                layer_idx=layer,
+            )
+
+        router_visualizer.entropy_plot_per_layer(gate_logits_merged)
+        entropy = router_visualizer.calculate_entropy_distribution(gate_logits_merged)
+        print("Entropy per layer:")
+        print(entropy)
 
 
-
-
-
-
-    router_visualizer.correlation_plot(correlation_router_probabilities[0].cpu().numpy(), 0);
-    router_visualizer.correlation_plot(correlation_router_probabilities[15].cpu().numpy(), 15);
-
-
-
-
-
-
-    for layer in layers_to_visualize:
-        router_visualizer.historgram_visualize(
-            gate_logits_merged[layer],
-            layer_idx=layer,
-        )
-
-
-
-    router_visualizer.entropy_plot_per_layer(
-        gate_logits_merged
-    )
-
-    entropy = router_visualizer.calculate_entropy_distribution(
-        gate_logits_merged
-    )
-
-
-    print("Entropy per layer:")
-    print(entropy)
-
-
-
-
-
-
-    dataset_pairs = list(
-        itertools.combinations(comparison_datasets, 2)
-    )
-
+    dataset_pairs = list(itertools.combinations(comparison_datasets, 2))
     print("\nDataset comparisons:")
-
     for dataset_a, dataset_b in dataset_pairs:
         print(f"  {dataset_a} vs {dataset_b}")
 
 
     # =============================================================================
-    # Load all datasets ONCE
+    # Load enabled datasets ONCE
     # =============================================================================
+
     loaded_activations = {}
     loaded_router_probabilities = {}
     loaded_router_correlations = {}
     loaded_attention_activations = {}
 
     for dataset in comparison_datasets:
-
         loaded_activations[dataset] = {}
         loaded_router_probabilities[dataset] = {}
         loaded_router_correlations[dataset] = {}
         loaded_attention_activations[dataset] = {}
 
-
         for layer in layers_to_save:
+            # 1. Load Expert Activations
+            if stats_config["save_activations"]:
+                activation_path = os.path.join(
+                    save_dir,
+                    f"layer_{layer}_experts_activations_{dataset}.pt",
+                )
+                if os.path.exists(activation_path):
+                    loaded_activations[dataset][layer] = torch.load(
+                        activation_path, map_location="cpu"
+                    )
+                else:
+                    print(f"Missing activation file: {activation_path}")
 
-            activation_path = os.path.join(
-                save_dir,
-                f"layer_{layer}_experts_activations_{dataset}.pt",
-            )
+            # 2. Load Gate Logits
+            if stats_config["save_gate_logits"]:
+                router_path = os.path.join(
+                    save_dir,
+                    f"layer_{layer}_gate_logits_{dataset}.pt",
+                )
+                if os.path.exists(router_path):
+                    loaded_router_probabilities[dataset][layer] = torch.load(
+                        router_path, map_location="cpu"
+                    )
+                else:
+                    print(f"Missing router file: {router_path}")
 
-            correlation_path = os.path.join(
-                save_dir,
-                f"layer_{layer}_correlation_{dataset}.pt",
-            )
+            # 3. Load Correlation
+            if stats_config["save_correlation"]:
+                correlation_path = os.path.join(
+                    save_dir,
+                    f"layer_{layer}_correlation_{dataset}.pt",
+                )
+                if os.path.exists(correlation_path):
+                    loaded_router_correlations[dataset][layer] = torch.load(
+                        correlation_path, map_location="cpu"
+                    )
+                else:
+                    print(f"Missing correlation file: {correlation_path}")
 
-            router_path = os.path.join(
-                save_dir,
-                f"layer_{layer}_gate_logits_{dataset}.pt",
-            )
-
-            attention_path = os.path.join(
-                save_dir,
-                f"layer_{layer}_attention_activations_{dataset}.pt",
-            )
-
-            # ---------------------------------------------------------------------
-            # Check files
-            # ---------------------------------------------------------------------
-
-            if not os.path.exists(activation_path):
-                print(f"Missing activation file: {activation_path}")
-                continue
-
-            if not os.path.exists(router_path):
-                print(f"Missing router file: {router_path}")
-                continue
-
-            if not os.path.exists(correlation_path):
-                print(f"Missing correlation file: {correlation_path}")
-                continue
-
-            if not os.path.exists(attention_path):
-                print(f"Missing attention file: {attention_path}")
-                continue
-
-
-
-
-
-            loaded_activations[dataset][layer] = torch.load(
-                activation_path,
-                map_location="cpu",
-            )
-
-            loaded_router_probabilities[dataset][layer] = torch.load(
-                router_path,
-                map_location="cpu",
-            )
-
-            loaded_router_correlations[dataset][layer] = torch.load(
-                correlation_path,
-                map_location="cpu",
-            )
-            
-            loaded_attention_activations[dataset][layer] = torch.load(
-                attention_path,
-                map_location="cpu",
-            );
+            # 4. Load Attention Activations
+            if stats_config["save_attention"]:
+                attention_path = os.path.join(
+                    save_dir,
+                    f"layer_{layer}_attention_activations_{dataset}.pt",
+                )
+                if os.path.exists(attention_path):
+                    loaded_attention_activations[dataset][layer] = torch.load(
+                        attention_path, map_location="cpu"
+                    )
+                else:
+                    print(f"Missing attention file: {attention_path}")
 
 
     # =============================================================================
@@ -423,12 +378,10 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     all_kl_router_divergences = {}
     all_correlations_pearson = {}
 
-
     for dataset_a, dataset_b in dataset_pairs:
-
         pair_name = f"{dataset_a}_vs_{dataset_b}"
 
-        activation_distances = {};
+        activation_distances = {}
         attention_activation_distances = {}
         kl_router_divergence = {}
         correlations_pearson = {}
@@ -437,291 +390,160 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         print(f"Comparing: {dataset_a} vs {dataset_b}")
         print("=" * 80)
 
-        # -------------------------------------------------------------------------
-        # Compare every layer
-        # -------------------------------------------------------------------------
-
         for layer in layers_to_save:
-
-            # Check that both datasets contain this layer
-            if (
-                layer not in loaded_activations[dataset_a]
-                or layer not in loaded_activations[dataset_b]
-            ):
-                print(
-                    f"Skipping layer {layer}: "
-                    f"missing activation data."
-                )
-                continue
-
-            if (
-                layer not in loaded_router_probabilities[dataset_a]
-                or layer not in loaded_router_probabilities[dataset_b]
-            ):
-                print(
-                    f"Skipping layer {layer}: "
-                    f"missing router data."
-                )
-                continue
-
-            if (
-                layer not in loaded_router_correlations[dataset_a]
-                or layer not in loaded_router_correlations[dataset_b]
-            ):
-                print(
-                    f"Skipping layer {layer}: "
-                    f"missing router correlation data."
-                )
-                continue
-
-
-            if (
-                layer not in loaded_attention_activations[dataset_a]
-                or layer not in loaded_attention_activations[dataset_b]
-            ):
-                print(
-                    f"Skipping layer {layer}: "
-                    f"missing attention activations data."
-                )
-                continue
+            log_str = f"Layer {layer:2d} | "
 
             # ---------------------------------------------------------------------
-            # Retrieve tensors
+            # 1. Activation Frobenius Distance
             # ---------------------------------------------------------------------
+            if stats_config["save_activations"]:
+                if (layer in loaded_activations[dataset_a] and 
+                    layer in loaded_activations[dataset_b]):
+                    act_a = loaded_activations[dataset_a][layer]
+                    act_b = loaded_activations[dataset_b][layer]
 
-            activations_a = loaded_activations[dataset_a][layer];
-
-
-            activations_b = loaded_activations[dataset_b][layer];
-
-
-            router_probabilities_a = loaded_router_probabilities[
-                dataset_a
-            ][layer];
-
-            router_probabilities_b = loaded_router_probabilities[
-                dataset_b
-            ][layer];
-
-            router_correlation_a = loaded_router_correlations[
-                dataset_a
-            ][layer];
-
-            router_correlation_b = loaded_router_correlations[
-                dataset_b
-            ][layer]
-
-
-            attention_activations_a = loaded_attention_activations[
-                dataset_a
-            ][layer];
-
-            attention_activations_b = loaded_attention_activations[
-                dataset_b
-            ][layer];
+                    if act_a.shape == act_b.shape:
+                        distance = torch.linalg.norm(act_a - act_b, ord="fro").item()
+                        activation_distances[layer] = distance
+                        log_str += f"Activation Frob = {distance:.6f} | "
+                    else:
+                        print(f"Skipping layer {layer}: activation shape mismatch {act_a.shape} vs {act_b.shape}")
 
             # ---------------------------------------------------------------------
-            # Check activation shapes
+            # 2. Router KL Divergence
             # ---------------------------------------------------------------------
+            if stats_config["save_gate_logits"]:
+                if (layer in loaded_router_probabilities[dataset_a] and 
+                    layer in loaded_router_probabilities[dataset_b]):
+                    prob_a = loaded_router_probabilities[dataset_a][layer]
+                    prob_b = loaded_router_probabilities[dataset_b][layer]
 
-            if activations_a.shape != activations_b.shape:
-
-                print(
-                    f"Skipping layer {layer}: activation shape mismatch "
-                    f"{activations_a.shape} vs {activations_b.shape}"
-                )
-
-                continue
-
-            # ---------------------------------------------------------------------
-            # Check router shapes
-            # ---------------------------------------------------------------------
-
-            if router_probabilities_a.shape != router_probabilities_b.shape:
-
-                print(
-                    f"Skipping layer {layer}: router shape mismatch "
-                    f"{router_probabilities_a.shape} vs "
-                    f"{router_probabilities_b.shape}"
-                )
-
-                continue
-
-            if router_correlation_a.shape != router_correlation_b.shape:
-
-                print(
-                    f"Skipping layer {layer}: router correlation shape mismatch "
-                    f"{router_correlation_a.shape} vs "
-                    f"{router_correlation_b.shape}"
-                )
-
-                continue
-
-
-            if attention_activations_a.shape != attention_activations_b.shape:
-
-                print(
-                    f"Skipping layer {layer}: attention activations shape mismatch "
-                    f"{attention_activations_a.shape} vs "
-                    f"{attention_activations_b.shape}"
-                )
-
-                continue
+                    if prob_a.shape == prob_b.shape:
+                        eps = 1e-8
+                        p = prob_a.clamp(min=eps)
+                        q = prob_b.clamp(min=eps)
+                        kl_val = (p * (p.log() - q.log())).sum(dim=-1).mean().item()
+                        kl_router_divergence[layer] = kl_val
+                        log_str += f"KL = {kl_val:.6f} | "
+                    else:
+                        print(f"Skipping layer {layer}: router shape mismatch {prob_a.shape} vs {prob_b.shape}")
 
             # ---------------------------------------------------------------------
-            # Activation Frobenius distance
+            # 3. Correlation Pearson Metric
             # ---------------------------------------------------------------------
+            if stats_config["save_correlation"]:
+                if (layer in loaded_router_correlations[dataset_a] and 
+                    layer in loaded_router_correlations[dataset_b]):
+                    corr_a = loaded_router_correlations[dataset_a][layer]
+                    corr_b = loaded_router_correlations[dataset_b][layer]
 
-            activation_difference = (
-                activations_a - activations_b
-            )
+                    if corr_a.shape == corr_b.shape:
+                        num_experts = corr_a.shape[0]
+                        upper_mask = torch.triu(
+                            torch.ones(num_experts, num_experts, dtype=torch.bool), diagonal=1
+                        )
+                        corr_a_vals = corr_a[upper_mask]
+                        corr_b_vals = corr_b[upper_mask]
 
-            distance = torch.linalg.norm(
-                activation_difference,
-                ord="fro",
-            )
-
-            attention_activation_difference = (
-                attention_activations_a - attention_activations_b
-            )
-
-            attention_distance = torch.linalg.norm(
-                attention_activation_difference,
-                ord="fro",
-            )
-
-            activation_distances[layer] = distance.item()
-            attention_activation_distances[layer] = attention_distance.item()
+                        pearson = torch.corrcoef(torch.stack([corr_a_vals, corr_b_vals]))[0, 1].item()
+                        correlations_pearson[layer] = pearson
+                        log_str += f"Corr Pearson = {pearson:.6f} | "
+                    else:
+                        print(f"Skipping layer {layer}: router correlation shape mismatch {corr_a.shape} vs {corr_b.shape}")
 
             # ---------------------------------------------------------------------
-            # Router KL divergence
-            #
-            # KL(P || Q)
+            # 4. Attention Activations Distance
             # ---------------------------------------------------------------------
+            if stats_config["save_attention"]:
+                if (layer in loaded_attention_activations[dataset_a] and 
+                    layer in loaded_attention_activations[dataset_b]):
+                    att_a = loaded_attention_activations[dataset_a][layer]
+                    att_b = loaded_attention_activations[dataset_b][layer]
 
-            eps = 1e-8
+                    if att_a.shape == att_b.shape:
+                        att_distance = torch.linalg.norm(att_a - att_b, ord="fro").item()
+                        attention_activation_distances[layer] = att_distance
+                        log_str += f"Attention Distance = {att_distance:.6f} | "
+                    else:
+                        print(f"Skipping layer {layer}: attention shape mismatch {att_a.shape} vs {att_b.shape}")
 
-            p = router_probabilities_a.clamp(min=eps)
-            q = router_probabilities_b.clamp(min=eps)
+            print(log_str.strip(" | "))
 
-            kl_per_token = (
-                p * (p.log() - q.log())
-            ).sum(dim=-1)
-
-            kl_divergence = kl_per_token.mean()
-
-            kl_router_divergence[layer] = kl_divergence.item()
-
-
-            num_experts = router_correlation_a.shape[0]
-
-            upper_triangle_mask = torch.triu(
-                torch.ones(
-                    num_experts,
-                    num_experts,
-                    dtype=torch.bool,
-                ),
-                diagonal=1,
-            )
-
-            corr_a_values = router_correlation_a[
-                upper_triangle_mask
-            ]
-
-            corr_b_values = router_correlation_b[
-                upper_triangle_mask
-            ]
-
-            pearson = torch.corrcoef(
-                torch.stack([
-                    corr_a_values,
-                    corr_b_values,
-                ])
-            )[0, 1]
-
-            correlations_pearson[layer] = pearson.item()
-
-            # ---------------------------------------------------------------------
-            # Print
-            # ---------------------------------------------------------------------
-
-            print(
-                f"Layer {layer:2d} | "
-                f"Activation Frob = {distance.item():.6f} | "
-                f"KL = {kl_divergence.item():.6f} | "
-                f"Corr Pearson = {pearson.item():.6f}"
-                f"attention Distances = {attention_distance.item():.6f}"
-            )
-
-        # -------------------------------------------------------------------------
         # Store results for this pair
+        if stats_config["save_activations"]:
+            all_activation_distances[pair_name] = activation_distances
+        if stats_config["save_gate_logits"]:
+            all_kl_router_divergences[pair_name] = kl_router_divergence
+        if stats_config["save_correlation"]:
+            all_correlations_pearson[pair_name] = correlations_pearson
+        if stats_config["save_attention"]:
+            all_attention_distances[pair_name] = attention_activation_distances
+
         # -------------------------------------------------------------------------
-
-        all_activation_distances[pair_name] = activation_distances
-        all_kl_router_divergences[pair_name] = kl_router_divergence
-        all_correlations_pearson[pair_name] = correlations_pearson
-        all_attention_distances[pair_name] = attention_activation_distances
-
+        # Plot per-pair metrics (only for enabled statistics)
         # -------------------------------------------------------------------------
-        # Plot this pair
-        # -------------------------------------------------------------------------
+        if stats_config["save_activations"]:
+            router_visualizer.plot_per_layer_calibrations_metric(
+                activation_distances,
+                f"activation_difference_norms_per_layer_{pair_name}.png",
+            )
 
-        router_visualizer.plot_per_layer_calibrations_metric(
-            activation_distances,
-            f"activation_difference_norms_per_layer_{pair_name}.png",
-        )
+        if stats_config["save_gate_logits"]:
+            router_visualizer.plot_per_layer_calibrations_metric(
+                kl_router_divergence,
+                f"router_kl_divergence_per_layer_{pair_name}.png",
+                type="kl_divergence",
+            )
 
-        router_visualizer.plot_per_layer_calibrations_metric(
-            kl_router_divergence,
-            f"router_kl_divergence_per_layer_{pair_name}.png",
-            type="kl_divergence",
-        )
+        if stats_config["save_correlation"]:
+            router_visualizer.plot_per_layer_calibrations_metric(
+                correlations_pearson,
+                f"router_correlation_pearson_per_layer_{pair_name}.png",
+                type="pearson",
+            )
 
-        router_visualizer.plot_per_layer_calibrations_metric(
-            correlations_pearson,
-            f"router_correlation_pearson_per_layer_{pair_name}.png",
-            type="pearson",
-        )
-        
-        router_visualizer.plot_per_layer_calibrations_metric(
-            attention_activation_distances,
-            f"attention_activations_difference_norms_per_layer_{pair_name}.png",
-            type = "attention_activation",
-        )
+        if stats_config["save_attention"]:
+            router_visualizer.plot_per_layer_calibrations_metric(
+                attention_activation_distances,
+                f"attention_activations_difference_norms_per_layer_{pair_name}.png",
+                type="attention_activation",
+            )
 
     # =============================================================================
-    # Plot ALL comparisons together
+    # Plot ALL comparisons together (only for enabled statistics)
     # =============================================================================
 
-    router_visualizer.plot_multiple_calibration_metrics(
-        all_activation_distances,
-        filename="all_activation_difference_norms_per_layer.png",
-        ylabel="Activation Frobenius Distance",
-        title="Pairwise Activation Difference Across Layers",
-    )
+    if stats_config["save_activations"]:
+        router_visualizer.plot_multiple_calibration_metrics(
+            all_activation_distances,
+            filename="all_activation_difference_norms_per_layer.png",
+            ylabel="Activation Frobenius Distance",
+            title="Pairwise Activation Difference Across Layers",
+        )
 
-    router_visualizer.plot_multiple_calibration_metrics(
-        all_kl_router_divergences,
-        filename="all_router_kl_divergences_per_layer.png",
-        ylabel="KL Divergence",
-        title="Pairwise Router KL Divergence Across Layers",
-    )
+    if stats_config["save_gate_logits"]:
+        router_visualizer.plot_multiple_calibration_metrics(
+            all_kl_router_divergences,
+            filename="all_router_kl_divergences_per_layer.png",
+            ylabel="KL Divergence",
+            title="Pairwise Router KL Divergence Across Layers",
+        )
 
-    router_visualizer.plot_multiple_calibration_metrics(
-        all_correlations_pearson,
-        filename="all_router_correlation_pearson_per_layer.png",
-        ylabel="Pearson Correlation",
-        title="Similarity of Expert Correlation Structures Across Layers",
-    )
+    if stats_config["save_correlation"]:
+        router_visualizer.plot_multiple_calibration_metrics(
+            all_correlations_pearson,
+            filename="all_router_correlation_pearson_per_layer.png",
+            ylabel="Pearson Correlation",
+            title="Similarity of Expert Correlation Structures Across Layers",
+        )
 
-    router_visualizer.plot_multiple_calibration_metrics(
-        all_attention_distances,
-        filename="all_attention_difference_norms_per_layer.png",
-        ylabel="Activation Frobenius Distance",
-        title="Pairwise Attention Activation Difference Across Layers",
-    )
-            
-
+    if stats_config["save_attention"]:
+        router_visualizer.plot_multiple_calibration_metrics(
+            all_attention_distances,
+            filename="all_attention_difference_norms_per_layer.png",
+            ylabel="Activation Frobenius Distance",
+            title="Pairwise Attention Activation Difference Across Layers",
+        )
     # else:
         
 
