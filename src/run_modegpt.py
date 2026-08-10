@@ -128,6 +128,11 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         os.makedirs(f"{config.output_dir}", exist_ok=True);
 
 
+    save_dir = os.path.join(
+        config.output_dir,
+        "mlp_logits_activation",
+    );
+
 
 
     for start_idx in range(0, n_layers, layers_per_step):
@@ -136,43 +141,63 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     
         target_layers = [i for i in range(start_idx, min(n_layers, start_idx + layers_per_step))]
 
-        gate_logits, experts_activations, attention_activations = load_calibs(
-            adapter=adapter,
-            n_samples=config.calib_size,
-            batch_size=config.calibs_batch_size,
-            dataset=adapter.config.dataset,
-            target_layers=target_layers,
-            include_answers=adapter.config.include_answers,
-        );
+        import glob
 
-        ## save gate_logits
-        ## check if directory            
+        pattern = os.path.join(
+            save_dir,
+            f"layer_*_attention_activations_{config.dataset}.pt"
+        )
+
+        paths = glob.glob(pattern)
 
 
-        gate_logits_merged = [
-            torch.cat(layer, dim=0)
-            for layer in gate_logits
-        ]
+
+        gate_logits_merged = None;
+        correlation_router_probabilities = None;
+        experts_activations_merged = None;
+        attention_activations_merged = None;
+
 
         
+        if paths:      
+            
+            gate_logits, experts_activations, attention_activations = load_calibs(
+                adapter=adapter,
+                n_samples=config.calib_size,
+                batch_size=config.calibs_batch_size,
+                dataset=adapter.config.dataset,
+                target_layers=target_layers,
+                include_answers=adapter.config.include_answers,
+            );
 
-        correlation_router_probabilities = [
-        torch.corrcoef(layer_gate_logit.T)
-        for layer_gate_logit in gate_logits_merged
-        ]
+            ## save gate_logits
+            ## check if directory            
 
+
+            gate_logits_merged = [
+                torch.cat(layer, dim=0)
+                for layer in gate_logits
+            ]
 
             
-        experts_activations_merged = [
-            torch.cat(layer, dim=0)  # Concatenate along the token dimension
-            for layer in experts_activations
-        ];
 
-        
-        attention_activations_merged = [
-            torch.cat(layer, dim=0)  # Concatenate along the token dimension
-            for layer in attention_activations
-        ];
+            correlation_router_probabilities = [
+            torch.corrcoef(layer_gate_logit.T)
+            for layer_gate_logit in gate_logits_merged
+            ]
+
+
+                
+            experts_activations_merged = [
+                torch.cat(layer, dim=0)  # Concatenate along the token dimension
+                for layer in experts_activations
+            ];
+
+            
+            attention_activations_merged = [
+                torch.cat(layer, dim=0)  # Concatenate along the token dimension
+                for layer in attention_activations
+            ];
 
 
 
@@ -220,80 +245,85 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     # =============================================================================
     # Save gate logits, expert activations, and other enabled stats
     # =============================================================================
+    
+    if gate_logits_merged:
+        for layer in layers_to_save:
+            if stats_config["save_activations"]:
+                activation_path = os.path.join(
+                    save_dir,
+                    f"layer_{layer}_experts_activations_{config.dataset}.pt",
+                )
+                torch.save(
+                    experts_activations_merged[layer],
+                    activation_path,
+                )
 
-    for layer in layers_to_save:
-        if stats_config["save_activations"]:
-            activation_path = os.path.join(
-                save_dir,
-                f"layer_{layer}_experts_activations_{config.dataset}.pt",
-            )
-            torch.save(
-                experts_activations_merged[layer],
-                activation_path,
-            )
+            if stats_config["save_correlation"]:
+                correlation_path = os.path.join(
+                    save_dir,
+                    f"layer_{layer}_correlation_{config.dataset}.pt",
+                )
+                torch.save(
+                    correlation_router_probabilities[layer],
+                    correlation_path
+                )
 
-        if stats_config["save_correlation"]:
-            correlation_path = os.path.join(
-                save_dir,
-                f"layer_{layer}_correlation_{config.dataset}.pt",
-            )
-            torch.save(
-                correlation_router_probabilities[layer],
-                correlation_path
-            )
+            if stats_config["save_gate_logits"]:
+                gate_path = os.path.join(
+                    save_dir,
+                    f"layer_{layer}_gate_logits_{config.dataset}.pt",
+                )
+                torch.save(
+                    gate_logits_merged[layer],
+                    gate_path,
+                )
 
-        if stats_config["save_gate_logits"]:
-            gate_path = os.path.join(
-                save_dir,
-                f"layer_{layer}_gate_logits_{config.dataset}.pt",
-            )
-            torch.save(
-                gate_logits_merged[layer],
-                gate_path,
-            )
-
-        if stats_config["save_attention"]:
-            attention_path = os.path.join(
-                save_dir,
-                f"layer_{layer}_attention_activations_{config.dataset}.pt",
-            )
-            torch.save(
-                attention_activations_merged[layer],
-                attention_path,
-            )
+            if stats_config["save_attention"]:
+                attention_path = os.path.join(
+                    save_dir,
+                    f"layer_{layer}_attention_activations_{config.dataset}.pt",
+                )
+                torch.save(
+                    attention_activations_merged[layer],
+                    attention_path,
+                )
 
 
 
-    print(
-        f"Saved enabled metrics for "
-        f"{len(layers_to_save)} layers to:\n{save_dir}"
-    )
+        print(
+            f"Saved enabled metrics for "
+            f"{len(layers_to_save)} layers to:\n{save_dir}"
+        )
 
 
     # =============================================================================
     # Visualization
     # =============================================================================
 
-    router_visualizer = RouterStatisticsVisualizer(
-        num_experts=adapter.n_experts,
-        dataset=adapter.config.dataset,
-    )
+        router_visualizer = RouterStatisticsVisualizer(
+            num_experts=adapter.n_experts,
+            dataset=adapter.config.dataset,
+        )
 
-    if stats_config["save_correlation"]:
-        router_visualizer.correlation_plot(correlation_router_probabilities[0].cpu().numpy(), 0)
-        router_visualizer.correlation_plot(correlation_router_probabilities[15].cpu().numpy(), 15)
 
-    if stats_config["save_gate_logits"]:
-        for layer in layers_to_visualize:
-            router_visualizer.historgram_visualize(
-                gate_logits_merged[layer],
-                layer_idx=layer,
-            )
 
-        router_visualizer.entropy_plot_per_layer(gate_logits_merged)
-        entropy = router_visualizer.calculate_entropy_distribution(gate_logits_merged)
-        print("Entropy per layer:")
-        print(entropy)
+        if stats_config["save_correlation"]:
+            router_visualizer.correlation_plot(correlation_router_probabilities[0].cpu().numpy(), 0)
+            router_visualizer.correlation_plot(correlation_router_probabilities[15].cpu().numpy(), 15)
+
+        if stats_config["save_gate_logits"]:
+            for layer in layers_to_visualize:
+                router_visualizer.historgram_visualize(
+                    gate_logits_merged[layer],
+                    layer_idx=layer,
+                )
+
+            router_visualizer.entropy_plot_per_layer(gate_logits_merged)
+            entropy = router_visualizer.calculate_entropy_distribution(gate_logits_merged)
+            print("Entropy per layer:")
+            print(entropy)
+
+
 
 
     dataset_pairs = list(itertools.combinations(comparison_datasets, 2))
