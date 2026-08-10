@@ -615,7 +615,7 @@ class ModelAdapter(ABC):
         @torch.no_grad()
         def hook(module, inp, out):
             ## We care only about output
-            attention_activations = out[0].detach().to(dtype=dtype_p, device=calib_device)
+            attention_activations = out[0].detach().to(dtype=dtype_p, device=calib_device).squeeze(0)
             attention_activations_list[layer_idx].append(attention_activations.to(dtype=torch.float32).cpu())
         return hook
 
