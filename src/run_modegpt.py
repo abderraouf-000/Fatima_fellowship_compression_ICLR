@@ -33,7 +33,7 @@ from src.adapters.CompressionConfig import CompressionConfig
 import gc
 
 
-# import optuna
+import optuna
 
 from src.visualizers.PCA_visualizer import PCAVisualizer
 from src.visualizers.router_statistics import RouterStatisticsVisualizer
