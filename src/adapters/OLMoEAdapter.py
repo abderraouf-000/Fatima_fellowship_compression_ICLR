@@ -25,12 +25,15 @@ class PrunableOlmoeTopKRouter(OlmoeTopKRouter):
         self.experts_to_drop = None
 
     def forward(self, hidden_states):
-        router_logits = super().forward(hidden_states);
+        router_output = super().forward(hidden_states);
         ## A tuple that has three tensors (probs, TOP8 probs , Selected IDs), we change 
+        print(type(router_logits))
+        print(len(router_logits))
+        print(router_logits)
 
         if self.experts_to_drop is not None:
-            router_logits = router_logits.clone()
 
+            router_logits = router_logits.clone();
             router_logits[:, list(self.experts_to_drop)] = -float("inf")
 
         return router_logits
