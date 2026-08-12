@@ -293,9 +293,10 @@ class OLMoEAdapter(ModelAdapter):
         # Create same architecture as original router
         prunable_router = PrunableOlmoeTopKRouter(
             self.model.config
+        ).to(
+            device=old_router.weight.device,
+            dtype=old_router.weight.dtype,
         )
-
-        print(f"Config of old router {old_router.config}")
         
         # Copy ORIGINAL pretrained weights
         prunable_router.load_state_dict(
