@@ -135,7 +135,10 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
 
     ## Pruning Testing (Just replacing with another custom router)
-    adapter.replace_router((0,1,2,3,4), 0);
+
+    for layer_idx in range(0, n_layers):
+        adapter.replace_router((0,1,2), layer_idx);
+    
 
 
 
