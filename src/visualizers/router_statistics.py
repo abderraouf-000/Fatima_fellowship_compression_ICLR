@@ -92,13 +92,7 @@ class RouterStatisticsVisualizer:
 
 
 
-
-
-
-
-
     
-
 
 
 
@@ -226,6 +220,9 @@ class RouterStatisticsVisualizer:
         plt.show()
 
         return fig, ax        
+
+
+
 
         
     

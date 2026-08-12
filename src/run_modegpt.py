@@ -7,14 +7,16 @@ from src.model_utils import start_memory_usage_worker
 from src.calibration import load_calibs
 import itertools
 
-from src.compression.compress_mlp import compress_nystrom
+# from src.compression.compress_mlp import compress_nystrom
 
-from src.compression.compress_qk import compress_qk
-from src.compression.compress_vo import compress_vo
+# from src.compression.compress_qk import compress_qk
+# from src.compression.compress_vo import compress_vo
 
-from src.compression_utils import (
-    allocate_global_sparsity,
-)
+# from src.compression_utils import (
+#     allocate_global_sparsity,
+# )
+
+import random
 # from src.eval import (
 #     compute_perplexity,
 # )
@@ -31,7 +33,7 @@ from src.adapters.CompressionConfig import CompressionConfig
 import gc
 
 
-import optuna
+# import optuna
 
 from src.visualizers.PCA_visualizer import PCAVisualizer
 from src.visualizers.router_statistics import RouterStatisticsVisualizer
@@ -137,7 +139,11 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     ## Pruning Testing (Just replacing with another custom router)
 
     for layer_idx in range(0, n_layers):
-        adapter.replace_router((0,1,2,3,4,5), layer_idx);
+
+        experts_to_drop = tuple(random.sample(range(64), 6))
+
+        ## Choose 5 experts from 0-63 and prune
+        adapter.replace_router(experts_to_drop, layer_idx);
     
 
 
