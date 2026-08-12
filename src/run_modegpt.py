@@ -134,6 +134,16 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     );
 
 
+    ## Pruning Testing (Just replacing with another custom router)
+    adapter.replace_router(None, 0);
+
+
+
+
+
+
+
+
 
     for start_idx in range(0, n_layers, layers_per_step):
 
@@ -233,10 +243,10 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     # Toggle which statistics to save, compute, and plot
     # Set flags to False to skip saving disk space and memory
     stats_config = {
-        "save_activations": True,      # Expert activations & Frobenius distance
+        "save_activations": False,      # Expert activations & Frobenius distance
         "save_gate_logits": False,      # Gate logits / router probabilities & KL divergence
         "save_correlation": False,      # Correlation matrices & Pearson correlation
-        "save_attention": False,       # Attention activations & Frobenius distance
+        "save_attention": True,       # Attention activations & Frobenius distance
     }
 
     os.makedirs(save_dir, exist_ok=True)
@@ -305,7 +315,9 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
     # =============================================================================
     # Visualization
-    # ==========================================================================
+    # =============================================================================
+
+
 
 
 
@@ -406,22 +418,6 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     # =============================================================================
     # Pairwise comparison
     # =============================================================================
-    def linear_cka(X, Y):
-        """Compute linear CKA between two activation matrices."""
-        X = X - X.mean(dim=0, keepdim=True)
-        Y = Y - Y.mean(dim=0, keepdim=True)
-
-        XtY = X.T @ Y
-        XtX = X.T @ X
-        YtY = Y.T @ Y
-
-        numerator = torch.linalg.norm(XtY, ord="fro") ** 2
-        denominator = (
-            torch.linalg.norm(XtX, ord="fro")
-            * torch.linalg.norm(YtY, ord="fro")
-        )
-
-        return (numerator / denominator).item()
 
     all_activation_distances = {}
     all_attention_distances = {}
@@ -453,9 +449,9 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                     act_b = loaded_activations[dataset_b][layer]
 
                     if act_a.shape == act_b.shape:
-                        cka = linear_cka(act_a, act_b)
-                        activation_distances[layer] = 1 - cka
-                        log_str += f"Activation CKA = {cka:.6f} |"
+                        distance = torch.linalg.norm(act_a - act_b, ord="fro").item()
+                        activation_distances[layer] = distance
+                        log_str += f"Activation Frob = {distance:.6f} | "
                     else:
                         print(f"Skipping layer {layer}: activation shape mismatch {act_a.shape} vs {act_b.shape}")
 

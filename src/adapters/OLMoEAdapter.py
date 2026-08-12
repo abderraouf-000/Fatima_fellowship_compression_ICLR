@@ -7,10 +7,41 @@ from typing import List, Tuple, Dict, Any, Union, Optional
 from dataclasses import dataclass
 import logging
 from torch import Tensor
-
+import inspect
 from transformers.configuration_utils import PretrainedConfig
 
 from src.model_utils import dtype_p, calib_device
+
+from transformers.models.olmoe.modeling_olmoe import OlmoeTopKRouter
+
+
+
+
+
+class PrunableOlmoeTopKRouter(OlmoeTopKRouter):
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.experts_to_drop = None
+
+    def forward(self, hidden_states):
+        router_logits = super().forward(hidden_states);
+        ## A tuple that has three tensors (probs, TOP8 probs , Selected IDs), we change 
+
+        if self.experts_to_drop is not None:
+            router_logits = router_logits.clone()
+
+            router_logits[:, list(self.experts_to_drop)] = -float("inf")
+
+        return router_logits
+
+
+## Do not forget to copy the weights to the new module.
+
+
+
+
+
 
 class OLMoEAdapter(ModelAdapter):
 
@@ -65,8 +96,19 @@ class OLMoEAdapter(ModelAdapter):
 
 
 
+
+
+
+
+
+
+
+
     def on_batch_end_step(self, layer_idx, x_in, cov_x_list):
         cov_x_list[layer_idx] += torch.sum(x_in.mT @ x_in, dim=0).to(device=calib_device)
+
+
+
 
     def get_mlp_components(self, layer_idx: int) -> MLPComponents:
         block = self.get_transformer_blocks()[layer_idx]
@@ -230,6 +272,44 @@ class OLMoEAdapter(ModelAdapter):
 
 
 
+    def replace_router(self, experts_set_to_replace, layer_idx):
+
+        block = self.get_transformer_blocks()[layer_idx]
+
+        old_router = block.mlp.gate
+
+        print(inspect.signature(type(block.mlp.gate).__init__))
+
+        # Create same architecture as original router
+        prunable_router = PrunableOlmoeTopKRouter(
+            old_router.config
+        )
+
+        print(f"Config of old router {old_router.config}")
+        
+        # Copy ORIGINAL pretrained weights
+        prunable_router.load_state_dict(
+            old_router.state_dict()
+        )
+
+        # Store the experts you want to temporarily disable
+        prunable_router.experts_to_drop = experts_set_to_replace
+
+        # Replace router
+        block.mlp.gate = prunable_router
+
+        # Verify weights are identical
+        for key in old_router.state_dict():
+            assert torch.equal(
+                old_router.state_dict()[key],
+                prunable_router.state_dict()[key]
+            )
+
+
+
+
+
+    
 
     def calibrate_model(
         self, n_samples: int, batch_size: int, target_layers: list[int], dataset="wikitext"
