@@ -137,21 +137,21 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     ## Pruning Testing (Just replacing with another custom router)
 
     for layer_idx in range(0, n_layers):
-        adapter.replace_router((0,1,2), layer_idx);
+        adapter.replace_router((0,1,2,3,4,5), layer_idx);
     
-
-
-
 
 
 
 
     stats_config = {
         "save_activations": True,      # Expert activations & Frobenius distance
-        "save_gate_logits": False,      # Gate logits / router probabilities & KL divergence
+        "save_gate_logits": True,      # Gate logits / router probabilities & KL divergence
         "save_correlation": False,      # Correlation matrices & Pearson correlation
         "save_attention": False,       # Attention activations & Frobenius distance
-    }
+    };
+
+
+
 
     for start_idx in range(0, n_layers, layers_per_step):
 
