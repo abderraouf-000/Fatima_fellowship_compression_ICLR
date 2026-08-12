@@ -278,11 +278,21 @@ class OLMoEAdapter(ModelAdapter):
 
         old_router = block.mlp.gate
 
-        print(inspect.signature(type(block.mlp.gate).__init__))
+        print("GATE Signature : ",inspect.signature(type(block.mlp.gate).__init__))
+
+        for name, value in vars(old_router).items():
+            print(name, type(value), value)
+
+
+        for name, method in inspect.getmembers(
+            type(old_router),
+            predicate=inspect.isfunction
+        ):
+            print(name, inspect.signature(method))
 
         # Create same architecture as original router
         prunable_router = PrunableOlmoeTopKRouter(
-            old_router.config
+            self.model.config
         )
 
         print(f"Config of old router {old_router.config}")
