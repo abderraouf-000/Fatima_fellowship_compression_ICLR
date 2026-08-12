@@ -135,7 +135,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
 
     ## Pruning Testing (Just replacing with another custom router)
-    adapter.replace_router(None, 0);
+    adapter.replace_router((0,1,2,3,4), 0);
 
 
 
