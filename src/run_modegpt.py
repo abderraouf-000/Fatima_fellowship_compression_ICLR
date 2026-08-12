@@ -143,7 +143,12 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
 
 
-
+    stats_config = {
+        "save_activations": True,      # Expert activations & Frobenius distance
+        "save_gate_logits": False,      # Gate logits / router probabilities & KL divergence
+        "save_correlation": False,      # Correlation matrices & Pearson correlation
+        "save_attention": False,       # Attention activations & Frobenius distance
+    }
 
     for start_idx in range(0, n_layers, layers_per_step):
 
@@ -155,7 +160,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
         pattern = os.path.join(
             save_dir,
-            f"layer_*_attention_activations_{config.dataset}.pt"
+            f"layer_*_experts_activations_{config.dataset}.pt"
         )
 
         paths = glob.glob(pattern)
@@ -242,12 +247,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
     # Toggle which statistics to save, compute, and plot
     # Set flags to False to skip saving disk space and memory
-    stats_config = {
-        "save_activations": True,      # Expert activations & Frobenius distance
-        "save_gate_logits": False,      # Gate logits / router probabilities & KL divergence
-        "save_correlation": False,      # Correlation matrices & Pearson correlation
-        "save_attention": False,       # Attention activations & Frobenius distance
-    }
+
 
     os.makedirs(save_dir, exist_ok=True)
 
