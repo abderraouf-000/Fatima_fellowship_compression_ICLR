@@ -79,6 +79,7 @@ def _debug_load_param(*args, **kwargs):
 
 
 
+from collections import Counter
 
 
 
@@ -129,9 +130,6 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     if not os.path.exists(f"{config.output_dir}"):
         os.makedirs(f"{config.output_dir}", exist_ok=True);
     
-    from collections import Counter
-    import os
-    import torch
 
     save_dir = os.path.join(
         config.output_dir,
