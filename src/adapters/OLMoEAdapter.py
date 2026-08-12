@@ -25,19 +25,29 @@ class PrunableOlmoeTopKRouter(OlmoeTopKRouter):
         self.experts_to_drop = None
 
     def forward(self, hidden_states):
-        router_output = super().forward(hidden_states);
-        ## A tuple that has three tensors (probs, TOP8 probs , Selected IDs), we change 
-        print(type(router_logits))
-        print(len(router_logits))
-        print(router_logits)
+
+        # Original router
+        probs, _, _ = super().forward(hidden_states)
 
         if self.experts_to_drop is not None:
 
-            router_logits = router_logits.clone();
-            router_logits[:, list(self.experts_to_drop)] = -float("inf")
+            # Don't modify the tensor returned by the original router
+            probs = probs.clone()
 
-        return router_logits
+            # 1. Remove the experts
+            probs[:, list(self.experts_to_drop)] = 0.0
 
+            # 2. Renormalize remaining probabilities
+            probs = probs / probs.sum(dim=-1, keepdim=True)
+
+        # 3. Recompute Top-8 from modified probabilities
+        top8_probs, top8_indices = torch.topk(
+            probs,
+            self.top_k,
+            dim=-1,
+        )
+
+        return probs, top8_probs, top8_indices
 
 ## Do not forget to copy the weights to the new module.
 
