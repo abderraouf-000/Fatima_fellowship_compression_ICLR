@@ -128,29 +128,114 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
     if not os.path.exists(f"{config.output_dir}"):
         os.makedirs(f"{config.output_dir}", exist_ok=True);
-
+    
+    from collections import Counter
+    import os
+    import torch
 
     save_dir = os.path.join(
         config.output_dir,
         "mlp_logits_activation",
-    );
+    )
 
+    comparison_datasets = [
+        "GSM8K",
+        "gsm8k_prose",
+        "alpaca",
+        # "codealpaca_prose",
+        "CodeAlpaca",
+        # "another_dataset",
+    ]
+
+    # Dictionary:
+    # Frequent_experts_per_calibration[dataset][layer] = expert indices
+    Frequent_experts_per_calibration = {}
+
+    for calibration_dataset in comparison_datasets:
+
+        Frequent_experts_per_calibration[calibration_dataset] = {}
+
+        for layer_idx in range(n_layers):
+
+            gate_path = os.path.join(
+                save_dir,
+                f"layer_{layer_idx}_gate_logits_{calibration_dataset}.pt",
+            )
+
+            # Check whether saved router outputs exist
+            if not os.path.exists(gate_path):
+                print(f"Missing: {gate_path}")
+                continue
+
+            # Shape: [num_tokens, num_experts]
+            layer_calibration_logits = torch.load(
+                gate_path,
+                map_location="cpu",
+            )
+
+            # Get top-6 experts selected for every token
+            top_8_indices = torch.topk(
+                layer_calibration_logits,
+                k=8,
+                dim=-1,
+            ).indices
+
+            # Flatten:
+            # [num_tokens, 6] -> [num_tokens * 6]
+            top_8_indices_flat = top_8_indices.reshape(-1);
+
+
+            # Count how frequently every expert occurs
+            expert_counts = torch.bincount(
+                top_8_indices_flat,
+                minlength=layer_calibration_logits.shape[-1],
+            );
+
+
+            # Get 6 most frequently occurring experts
+            most_frequent_experts = torch.topk(
+                expert_counts,
+                k=6,
+            ).indices;
+
+
+            # Store expert indices
+            Frequent_experts_per_calibration[
+                calibration_dataset
+            ][layer_idx] = most_frequent_experts.tolist()
+
+            print(
+                f"{calibration_dataset} | "
+                f"Layer {layer_idx} | "
+                f"Experts: {most_frequent_experts.tolist()}"
+            )
+
+
+
+        
 
     ## Pruning Testing (Just replacing with another custom router)
-
-    for layer_idx in range(0, n_layers):
-
-        experts_to_drop = tuple(random.sample(range(64), 6))
-
-        ## Choose 5 experts from 0-63 and prune
-        adapter.replace_router(experts_to_drop, layer_idx);
     
+    if not Frequent_experts_per_calibration.get(adapter.config.dataset):
+        print(
+            f"No frequent experts found for "
+            f"{adapter.config.dataset}, skipping."
+        )
+    else:
+        for layer_idx in range(0, n_layers):
+
+            # experts_to_drop = tuple(random.sample(range(64), 6))
+
+            ## Choose 5 experts from 0-63 and prune
+            adapter.replace_router(set(Frequent_experts_per_calibration[adapter.config.dataset][layer_idx]), layer_idx);
+            print(f"+  + + ++ + + Pruning Done For :  Calibration : {adapter.config.dataset}, experts: {set(Frequent_experts_per_calibration[adapter.config.dataset][layer_idx])} +++++++++++++++++")
+        
 
 
 
 
     stats_config = {
-        "save_activations": True,      # Expert activations & Frobenius distance
+        "save_activations": False,      # Expert activations & Frobenius distance
         "save_gate_logits": True,      # Gate logits / router probabilities & KL divergence
         "save_correlation": False,      # Correlation matrices & Pearson correlation
         "save_attention": False,       # Attention activations & Frobenius distance
@@ -169,7 +254,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
         pattern = os.path.join(
             save_dir,
-            f"layer_*_experts_activations_{config.dataset}.pt"
+            f"layer_*_gate_logits_{config.dataset}.pt"
         )
 
         paths = glob.glob(pattern)
@@ -196,7 +281,6 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
             ## save gate_logits
             ## check if directory            
-
 
             gate_logits_merged = [
                 torch.cat(layer, dim=0)
@@ -245,14 +329,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
 
 
-    comparison_datasets = [
-        "GSM8K",
-        "gsm8k_prose",
-        "alpaca",
-        # "codealpaca_prose",
-        "CodeAlpaca",
-        # "another_dataset",
-    ]
+
 
     # Toggle which statistics to save, compute, and plot
     # Set flags to False to skip saving disk space and memory
@@ -274,6 +351,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
 
         for layer in layers_to_save:
+
             if stats_config["save_activations"]:
                 activation_path = os.path.join(
                     save_dir,
