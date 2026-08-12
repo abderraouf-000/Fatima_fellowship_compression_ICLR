@@ -266,44 +266,44 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
 
         
-        if not paths:      
+        # if not paths:      
 
-            gate_logits, experts_activations, attention_activations = load_calibs(
-                adapter=adapter,
-                n_samples=config.calib_size,
-                batch_size=config.calibs_batch_size,
-                dataset=adapter.config.dataset,
-                target_layers=target_layers,
-                include_answers=adapter.config.include_answers,
-            );
+        gate_logits, experts_activations, attention_activations = load_calibs(
+            adapter=adapter,
+            n_samples=config.calib_size,
+            batch_size=config.calibs_batch_size,
+            dataset=adapter.config.dataset,
+            target_layers=target_layers,
+            include_answers=adapter.config.include_answers,
+        );
 
-            ## save gate_logits
-            ## check if directory            
+        ## save gate_logits
+        ## check if directory            
 
-            gate_logits_merged = [
-                torch.cat(layer, dim=0)
-                for layer in gate_logits
-            ]
+        gate_logits_merged = [
+            torch.cat(layer, dim=0)
+            for layer in gate_logits
+        ]
 
-            
+        
 
-            correlation_router_probabilities = [
-            torch.corrcoef(layer_gate_logit.T)
-            for layer_gate_logit in gate_logits_merged
-            ]
+        correlation_router_probabilities = [
+        torch.corrcoef(layer_gate_logit.T)
+        for layer_gate_logit in gate_logits_merged
+        ]
 
-
-                
-            experts_activations_merged = [
-                torch.cat(layer, dim=0)  # Concatenate along the token dimension
-                for layer in experts_activations
-            ];
 
             
-            attention_activations_merged = [
-                torch.cat(layer, dim=0)  # Concatenate along the token dimension
-                for layer in attention_activations
-            ];
+        experts_activations_merged = [
+            torch.cat(layer, dim=0)  # Concatenate along the token dimension
+            for layer in experts_activations
+        ];
+
+        
+        attention_activations_merged = [
+            torch.cat(layer, dim=0)  # Concatenate along the token dimension
+            for layer in attention_activations
+        ];
 
 
 
