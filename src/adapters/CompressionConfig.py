@@ -5,28 +5,48 @@ import argparse
 
 @dataclass
 class CompressionConfig:
-
     model: str = "facebook/opt-6.7b"
     device: int = 0
     factorize_src_model: str = ""
     nystrom_src_model: str = ""
-    tokenizer_src: str = "mistralai/Mixtral-8x7B-v0.1"
+    tokenizer_src: str = ""
     output_dir: str = "compressed_output"
 
+    calibration_datasets: list = field(
+        default_factory=lambda: [
+            "GSM8K",
+            "gsm8k_prose",
+            "alpaca",
+            "CodeAlpaca",
+        ]
+    )
 
     include_answers: bool = False
-    include_question:bool = False
-    
+
+    include_question: bool = False
+
+    prune_experts: bool = False  ## False or True (Decides to prune or not)
+
+    pruning_strategy: Optional[str] = (
+        None  ## "most_frequent" or "least_frequent" or "random" (Decides which experts to prune)
+    )
+
+    experts_pruning_set_path: str = (
+        "./src/experts_pruning_sets/experts_pruning_set_most_frequent.json"
+    )
+
     temp_storage_dir: str = "./compressed_output/layers/"
 
-    dataset: str = "wikitext"
+    experiment_name: str = "default_experiment"
+
+    dataset: str = ""
 
     nystrom_ridge: float = 1e-2
 
     order: Optional[str] = None
 
     calib_size: int = 32
-    
+
     calibs_batch_size: int = 4
 
     compression_ratio: float = 0.5
@@ -86,25 +106,16 @@ class CompressionConfig:
         init_fields = {f.name for f in fields(cls) if f.init}
         return cls(**{k: v for k, v in vars(parsed).items() if k in init_fields})
 
-
-
     def get(self, key: str, default=None):
         """Allow config.get('ridge_Cx', 1e-4) like a dict."""
         val = getattr(self, key, default)
         return val if val is not None else default
 
-
-
-
     def __getitem__(self, key: str):
         return getattr(self, key)
 
-
-
     def __contains__(self, key: str):
         return hasattr(self, key)
-
-
 
     def to_dict(self) -> dict:
         """Serialise to a plain dict (useful for metrics)."""
