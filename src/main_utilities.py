@@ -21,7 +21,7 @@ def create_experiment_directories(
         Paths to the main experiment directories.
     """
 
-    experiment_dir = Path(output_root) / "OLMoE_saving" / dataset / experiment_name
+    experiment_dir = Path(output_root) / dataset / experiment_name
 
     directories = {
         "root": experiment_dir,
@@ -53,6 +53,16 @@ PruningStrategy = Literal[
 ]
 
 
+
+
+
+
+
+
+
+
+
+
 def compute_expert_pruning_sets(
     save_dir: str,
     n_layers: int,
@@ -82,8 +92,12 @@ def compute_expert_pruning_sets(
 
     strategy:
         Expert-selection strategy:
-            - "most_frequent"
-            - "least_frequent"
+            - "most_frequent"  : prune the experts most often selected
+                                  among the router's top-k picks.
+            - "least_frequent" : prune the experts with the lowest
+                                  average routing probability across
+                                  the FULL expert set (not limited to
+                                  experts that appear in the top-k).
             - "random"
 
     router_top_k:
@@ -128,10 +142,12 @@ def compute_expert_pruning_sets(
     statistics: dict[int, dict] = {}
 
     for layer_idx in range(n_layers):
+
         gate_path = os.path.join(
             gate_logits_path,
             f"layer_{layer_idx}_gate_logits.pt",
         )
+
         if not os.path.exists(gate_path):
             print(f"[MISSING] {gate_path} does not exist. Skipping layer {layer_idx}.")
             continue
@@ -144,7 +160,8 @@ def compute_expert_pruning_sets(
             gate_path,
             map_location="cpu",
             weights_only=True,
-        )
+        );
+
 
         if layer_calibration_logits.ndim != 2:
             raise ValueError(
@@ -164,20 +181,38 @@ def compute_expert_pruning_sets(
             raise ValueError(f"n_prune={n_prune} is larger than n_experts={n_experts}")
 
         # =====================================================
-        # Top-k experts per token
+        # Convert router logits to probabilities
+        # =====================================================
+        # Softmax is monotonic, so it doesn't change which experts
+        # end up in the per-token top-k, but it gives us a properly
+        # normalized routing probability per expert, which is what
+        # we actually want to reason about (rather than raw,
+        # unnormalized logit magnitudes).
+
+        layer_calibration_probs = torch.softmax(
+            layer_calibration_logits,
+            dim=-1,
+        );
+
+
+        # =====================================================
+        # Top-k experts per token (selection frequency)
         # =====================================================
 
         top_k_indices = torch.topk(
-            layer_calibration_logits,
+            layer_calibration_probs,
             k=router_top_k,
             dim=-1,
         ).indices
+
+
+        
 
         # [tokens, top_k] -> [tokens * top_k]
         top_k_indices_flat = top_k_indices.reshape(-1)
 
         # =====================================================
-        # Expert frequency
+        # Expert selection frequency (within top-k routing only)
         # =====================================================
 
         expert_counts = torch.bincount(
@@ -193,10 +228,24 @@ def compute_expert_pruning_sets(
         expert_frequencies = expert_counts.float() / total_selections
 
         # =====================================================
+        # Expert average routing probability (FULL expert set)
+        # =====================================================
+        # Unlike expert_counts (which only reflects experts that
+        # were actually chosen among the top-k per token, and is
+        # therefore blind to how the remaining experts compare to
+        # each other), this is computed over every expert in the
+        # layer, using the full softmax distribution per token.
+
+        expert_avg_probs = layer_calibration_probs.mean(dim=0)
+
+        # =====================================================
         # Select experts to prune
         # =====================================================
 
         if strategy == "most_frequent":
+
+            # Prune the experts the router relies on most heavily,
+            # based on how often they land in the top-k per token.
             experts_to_prune = torch.topk(
                 expert_counts,
                 k=n_prune,
@@ -204,8 +253,14 @@ def compute_expert_pruning_sets(
             ).indices
 
         elif strategy == "least_frequent":
+
+            # Prune the experts with the lowest average routing
+            # probability across the WHOLE expert set, not just
+            # among experts that happened to appear in the top-k.
+            # This avoids arbitrary tie-breaking among the many
+            # experts that may have zero top-k selections.
             experts_to_prune = torch.topk(
-                expert_counts,
+                expert_avg_probs,
                 k=n_prune,
                 largest=False,
             ).indices
@@ -233,7 +288,8 @@ def compute_expert_pruning_sets(
 
         statistics[layer_idx] = {
             "expert_counts": expert_counts.tolist(),
-            "expert_frequencies": (expert_frequencies.tolist()),
+            "expert_frequencies": expert_frequencies.tolist(),
+            "expert_avg_probabilities": expert_avg_probs.tolist(),
             "n_tokens": n_tokens,
             "n_experts": n_experts,
             "router_top_k": router_top_k,

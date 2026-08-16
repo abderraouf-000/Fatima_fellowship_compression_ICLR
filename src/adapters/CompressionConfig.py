@@ -12,24 +12,15 @@ class CompressionConfig:
     tokenizer_src: str = ""
     output_dir: str = "compressed_output"
 
-    calibration_datasets: list = field(
-        default_factory=lambda: [
-            "GSM8K",
-            "gsm8k_prose",
-            "alpaca",
-            "CodeAlpaca",
-        ]
-    )
-
     include_answers: bool = False
 
     include_question: bool = False
 
     prune_experts: bool = False  ## False or True (Decides to prune or not)
+    router_top_k: int = 8  ## Top-k experts to consider for pruning
+    n_prune: int = 6  ## Number of experts to prune from the top-k experts
 
-    pruning_strategy: Optional[str] = (
-        None  ## "most_frequent" or "least_frequent" or "random" (Decides which experts to prune)
-    )
+    pruning_strategy: Optional[str] = "most_frequent"  ## "most_frequent", "least_frequent", "random"
 
     experts_pruning_set_path: str = (
         "./src/experts_pruning_sets/experts_pruning_set_most_frequent.json"
@@ -76,6 +67,8 @@ class CompressionConfig:
             inner = [a for a in get_args(tp) if a is not type(None)]
             return inner[0] if inner else str
         return tp
+
+
 
     @classmethod
     def make_parser(cls, parser=None):

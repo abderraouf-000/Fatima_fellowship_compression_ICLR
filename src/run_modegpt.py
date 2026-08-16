@@ -1,7 +1,12 @@
 import logging
 import os
+from pathlib import Path
 
-from main_utilities import compute_expert_pruning_sets, create_experiment_directories
+from src.main_utilities import (
+    compute_expert_pruning_sets,
+    create_experiment_directories,
+)
+
 import torch
 
 from src.model_utils import start_memory_usage_worker
@@ -27,6 +32,8 @@ from src.model_utils import (
     reload_compressed_model,
 )
 
+
+
 from src.adapters.model_adapter import ModelAdapter
 from src.adapters.CompressionConfig import CompressionConfig
 
@@ -36,6 +43,7 @@ import gc
 import optuna
 
 from src.visualizers.router_statistics import RouterStatisticsVisualizer
+
 
 logger = logging.getLogger("MoDeGPT")
 logger.setLevel(logging.INFO)
@@ -75,6 +83,10 @@ def _debug_load_param(*args, **kwargs):
 # Apply the patch
 tm._load_parameter_into_model = _debug_load_param
 
+calibration_datasets = ["GSM8K", "gsm8k_prose", "alpaca", "CodeAlpaca"]
+
+
+
 
 @torch.no_grad()
 def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
@@ -96,53 +108,92 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     adapter.config = config
     n_layers = adapter.n_layers
 
-    save_dir = os.path.join(config.output_dir, "model")
 
     layers_per_step = 48
 
-    dataset_experiments_directories = create_experiment_directories(
-        output_root=config.output_dir,
-        dataset=config.dataset,
-        experiment_name=config.experiment_name,
-    )
+    dataset_experiments_directories = {};
+
+
+
+    for dataset in calibration_datasets:
+
+
+        dataset_experiments_directories[dataset] = create_experiment_directories(
+            output_root=config.output_dir,
+            dataset=dataset,
+            experiment_name=config.experiment_name,
+        )
 
     ## Pruning Testing (Just replacing with another custom router)
 
     ## Load Frequent Experts per Calibration Dataset
-
     if config.prune_experts:
-        Frequent_experts_per_calibration = pickle.load(
-            open(config.experts_pruning_set_path, "rb")
+
+        no_pruning_dirs = create_experiment_directories(
+            output_root=config.output_dir,
+            dataset=config.dataset,
+            experiment_name="no_pruning",
         )
-        if (
-            Frequent_experts_per_calibration.get(adapter.config.dataset)
-            and config.prune_experts
-        ):
-            for layer_idx in range(0, n_layers):
+
+# pruning-experiments/OLMoE_saving/alpaca/no_pruning/pruning_statistics/experts_pruning_sets
+# /outputs/OLMoE_saving/GSM8K/no_pruning/pruning_statistics/experts_pruning_sets/frequent_top8_drop6.pkl
+
+
+
+
+        pruning_path = (
+            no_pruning_dirs["pruning_statistics"]
+            / "experts_pruning_sets"
+            / (
+                f"{config.pruning_strategy}_top"
+                f"{adapter.config.router_top_k}_drop"
+                f"{adapter.config.n_prune}.pkl"
+            )
+        )
+
+
+
+
+        if pruning_path.exists():
+
+            with open(pruning_path, "rb") as f:
+
+
+                frequent_experts_per_calibration = pickle.load(f)['pruning_sets']
+
+
+            print(frequent_experts_per_calibration);
+
+            for layer_idx in range(n_layers):
+                experts_to_prune = set(
+                    frequent_experts_per_calibration[layer_idx]
+                )
+
                 adapter.replace_router(
-                    set(
-                        Frequent_experts_per_calibration[adapter.config.dataset][
-                            layer_idx
-                        ]
-                    ),
+                    experts_to_prune,
                     layer_idx,
                 )
+
                 print(
-                    f"+  + + ++ + + Pruning Done For :  Calibration : {adapter.config.dataset}, experts: {set(Frequent_experts_per_calibration[adapter.config.dataset][layer_idx])} +++++++++++++++++"
+                    f"Pruning done for calibration: {adapter.config.dataset}, "
+                    f"layer: {layer_idx}, "
+                    f"experts: {experts_to_prune}"
                 )
         else:
-            print(f"No frequent experts found for {adapter.config.dataset}, skipping.")
+            print(
+                f"Experts pruning set file not found at {pruning_path}, "
+                "skipping."
+            )
     else:
-        print(
-            f"Experts pruning set file not found at "
-            f"{config.experts_pruning_set_path}, skipping."
-        )
+        print("Expert pruning disabled.")
+
+
 
     stats_config = {
         "save_activations": True,  # Expert activations & Frobenius distance
         "save_gate_logits": True,  # Gate logits / router probabilities & KL divergence
         "save_correlation": False,  # Correlation matrices & Pearson correlation
-        "save_attention": False,  # Attention activations & Frobenius distance
+        "save_attention": True,  # Attention activations & Frobenius distance
     }
 
     for start_idx in range(0, n_layers, layers_per_step):
@@ -170,6 +221,8 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             target_layers=target_layers,
             include_answers=adapter.config.include_answers,
         )
+
+
 
         if stats_config["save_gate_logits"]:
             gate_logits_merged = [torch.cat(layer, dim=0) for layer in gate_logits]
@@ -199,8 +252,6 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     layers_to_save = list(range(n_layers))
     layers_to_visualize = [0, 7, 15]
 
-    os.makedirs(save_dir, exist_ok=True)
-
     # =============================================================================
     # Save gate logits, expert activations, and other enabled stats
     # =============================================================================
@@ -209,46 +260,44 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         dataset=adapter.config.dataset,
     )
 
-    if gate_logits_merged:
-        for layer in layers_to_save:
-            if stats_config["save_activations"]:
-                activation_path = os.path.join(
-                    save_dir,
-                    f"{dataset_experiments_directories['activations']}/layer_{layer}_experts_activations.pt",
-                )
-                torch.save(
-                    experts_activations_merged[layer],
-                    activation_path,
-                )
+    for layer in layers_to_save:
+        if stats_config["save_activations"]:
+            activation_path = os.path.join(
+                f"{dataset_experiments_directories[config.dataset]['activations']}",
+                f"layer_{layer}_experts_activations.pt",
+            )
+            torch.save(
+                experts_activations_merged[layer],
+                activation_path,
+            )
 
-            if stats_config["save_correlation"]:
-                correlation_path = os.path.join(
-                    save_dir,
-                    f"{dataset_experiments_directories['correlations']}/layer_{layer}_correlation.pt",
-                )
-                torch.save(correlation_router_probabilities[layer], correlation_path)
+        if stats_config["save_correlation"]:
+            correlation_path = os.path.join(
+                f"{dataset_experiments_directories[config.dataset]['correlations']}",
+                f"layer_{layer}_correlation.pt",
+            )
+            torch.save(correlation_router_probabilities[layer], correlation_path)
 
-            if stats_config["save_gate_logits"]:
-                gate_path = os.path.join(
-                    save_dir,
-                    f"{dataset_experiments_directories['gate_logits']}/layer_{layer}_gate_logits.pt",
-                )
-                torch.save(
-                    gate_logits_merged[layer],
-                    gate_path,
-                )
+        if stats_config["save_gate_logits"]:
+            gate_path = os.path.join(
+                f"{dataset_experiments_directories[config.dataset]['gate_logits']}",
+                f"layer_{layer}_gate_logits.pt",
+            )
+            torch.save(
+                gate_logits_merged[layer],
+                gate_path,
+            )
 
-            if stats_config["save_attention"]:
-                attention_path = os.path.join(
-                    save_dir,
-                    f"{dataset_experiments_directories['attention']}/layer_{layer}_attention_activations.pt",
-                )
-                torch.save(
-                    attention_activations_merged[layer],
-                    attention_path,
-                )
+        if stats_config["save_attention"]:
+            attention_path = os.path.join(
+                f"{dataset_experiments_directories[config.dataset]['attention']}",
+                f"layer_{layer}_attention_activations.pt",
+            )
+            torch.save(
+                attention_activations_merged[layer],
+                attention_path,
+            )
 
-        print(f"Saved enabled metrics for {len(layers_to_save)} layers to:\n{save_dir}")
 
         # =============================================================================
         # Visualization
@@ -258,13 +307,13 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             router_visualizer.correlation_plot(
                 correlation_router_probabilities[0].cpu().numpy(),
                 0,
-                filename=f"{dataset_experiments_directories['plots']}/layer_0_correlation_plot.png",
+                filename=f"{dataset_experiments_directories[config.dataset]['plots']}/layer_0_correlation_plot.png",
             )
 
             router_visualizer.correlation_plot(
                 correlation_router_probabilities[15].cpu().numpy(),
                 15,
-                filename=f"{dataset_experiments_directories['plots']}/layer_15_correlation_plot.png",
+                filename=f"{dataset_experiments_directories[config.dataset]['plots']}/layer_15_correlation_plot.png",
             )
 
         if stats_config["save_gate_logits"]:
@@ -272,15 +321,15 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 router_visualizer.historgram_visualize(
                     gate_logits_merged[layer],
                     layer_idx=layer,
-                    filename=f"{dataset_experiments_directories['plots']}/layer_{layer}_gate_logits_histogram.png",
+                    filename=f"{dataset_experiments_directories[config.dataset]['plots']}/layer_{layer}_gate_logits_histogram.png",
                 )
 
             router_visualizer.entropy_plot_per_layer(
                 gate_logits_merged,
-                filename=f"{dataset_experiments_directories['plots']}/gate_entropy_plot.png",
+                filename=f"{dataset_experiments_directories[config.dataset]['plots']}/gate_entropy_{config.dataset}.png",
             )
 
-    dataset_pairs = list(itertools.combinations(config.calibration_datasets, 2))
+    dataset_pairs = list(itertools.combinations(calibration_datasets, 2))
 
     print("\nDataset comparisons:")
 
@@ -296,7 +345,10 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     loaded_router_correlations = {}
     loaded_attention_activations = {}
 
-    for dataset in config.calibration_datasets:
+
+
+    for dataset in calibration_datasets:
+
         loaded_activations[dataset] = {}
         loaded_router_probabilities[dataset] = {}
         loaded_router_correlations[dataset] = {}
@@ -305,26 +357,41 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         for layer in layers_to_save:
             # 1. Load Expert Activations
             if stats_config["save_activations"]:
+
                 activation_path = os.path.join(
-                    save_dir,
-                    f"{dataset_experiments_directories['activations']}/layer_{layer}_experts_activations.pt",
+                    f"{dataset_experiments_directories[dataset]['activations']}",
+                    f"layer_{layer}_experts_activations.pt",
                 )
+
                 if os.path.exists(activation_path):
                     loaded_activations[dataset][layer] = torch.load(
                         activation_path, map_location="cpu"
+                    )
+                    print(
+                        f"Loaded activations for dataset {dataset}, layer {layer}, "
+                        f"shape: {loaded_activations[dataset][layer].shape}"
+                        f"mean: {loaded_activations[dataset][layer].mean().item():.6f}, "
                     )
                 else:
                     print(f"Missing activation file: {activation_path}")
 
             # 2. Load Gate Logits
             if stats_config["save_gate_logits"]:
+                
                 router_path = os.path.join(
-                    save_dir,
-                    f"{dataset_experiments_directories['gate_logits']}/layer_{layer}_gate_logits.pt",
-                )
+                    f"{dataset_experiments_directories[dataset]['gate_logits']}",
+                    f"layer_{layer}_gate_logits.pt",
+                );
+
+
                 if os.path.exists(router_path):
                     loaded_router_probabilities[dataset][layer] = torch.load(
                         router_path, map_location="cpu"
+                    )
+                    print(
+                        f"Loaded router probabilities for dataset {dataset}, layer {layer}, "
+                        f"shape: {loaded_router_probabilities[dataset][layer].shape}"
+                        f"mean: {loaded_router_probabilities[dataset][layer].mean().item():.6f}, "
                     )
                 else:
                     print(f"Missing router file: {router_path}")
@@ -332,8 +399,8 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             # 3. Load Correlation
             if stats_config["save_correlation"]:
                 correlation_path = os.path.join(
-                    save_dir,
-                    f"{dataset_experiments_directories['correlations']}/layer_{layer}_correlation.pt",
+                    f"{dataset_experiments_directories[dataset]['correlations']}",
+                    f"layer_{layer}_correlation.pt",
                 )
                 if os.path.exists(correlation_path):
                     loaded_router_correlations[dataset][layer] = torch.load(
@@ -345,8 +412,8 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             # 4. Load Attention Activations
             if stats_config["save_attention"]:
                 attention_path = os.path.join(
-                    save_dir,
-                    f"{dataset_experiments_directories['attention_activations']}/layer_{layer}_attention_activations.pt",
+                    f"{dataset_experiments_directories[dataset]['attention']}",
+                    f"layer_{layer}_attention_activations.pt",
                 )
                 if os.path.exists(attention_path):
                     loaded_attention_activations[dataset][layer] = torch.load(
@@ -358,7 +425,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     # =============================================================================
     # Pairwise comparison
     # =============================================================================
-
+    print(f"Loaded activations {loaded_activations}")
     all_activation_distances = {}
     all_attention_distances = {}
     all_kl_router_divergences = {}
@@ -392,7 +459,8 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
                     if act_a.shape == act_b.shape:
                         distance = torch.linalg.norm(act_a - act_b, ord="fro").item()
-                        activation_distances[layer] = distance
+                        activation_distances[layer] = distance;
+                        print(f"Layer {layer}: Activation Frob = {distance:.6f}")
                         log_str += f"Activation Frob = {distance:.6f} | "
                     else:
                         print(
@@ -407,19 +475,28 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                     layer in loaded_router_probabilities[dataset_a]
                     and layer in loaded_router_probabilities[dataset_b]
                 ):
-                    prob_a = loaded_router_probabilities[dataset_a][layer]
-                    prob_b = loaded_router_probabilities[dataset_b][layer]
+                    logits_a = loaded_router_probabilities[dataset_a][layer]
+                    logits_b = loaded_router_probabilities[dataset_b][layer]
 
-                    if prob_a.shape == prob_b.shape:
-                        eps = 1e-8
-                        p = prob_a.clamp(min=eps)
-                        q = prob_b.clamp(min=eps)
-                        kl_val = (p * (p.log() - q.log())).sum(dim=-1).mean().item()
-                        kl_router_divergence[layer] = kl_val
-                        log_str += f"KL = {kl_val:.6f} | "
+                    if logits_a.shape == logits_b.shape:
+                        if torch.isnan(logits_a).any() or torch.isnan(logits_b).any():
+                            print(f"Skipping layer {layer}: NaNs in raw logits")
+                        else:
+                            # Convert logits -> probabilities
+                            p = torch.softmax(logits_a, dim=-1)
+                            q = torch.softmax(logits_b, dim=-1)
+
+                            eps = 1e-8
+                            p = p.clamp(min=eps)
+                            q = q.clamp(min=eps)
+
+                            kl_val = (p * (p.log() - q.log())).sum(dim=-1).mean().item()
+                            kl_router_divergence[layer] = kl_val
+                            print(f"Layer {layer}: KL = {kl_val:.6f}")
+                            log_str += f"KL = {kl_val:.6f} |"
                     else:
                         print(
-                            f"Skipping layer {layer}: router shape mismatch {prob_a.shape} vs {prob_b.shape}"
+                            f"Skipping layer {layer}: router shape mismatch {logits_a.shape} vs {logits_b.shape}"
                         )
 
             # ---------------------------------------------------------------------
@@ -447,6 +524,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                             torch.stack([corr_a_vals, corr_b_vals])
                         )[0, 1].item()
                         correlations_pearson[layer] = pearson
+                        print(f"Layer {layer}: Corr Pearson = {pearson:.6f}")
                         log_str += f"Corr Pearson = {pearson:.6f} | "
                     else:
                         print(
@@ -465,11 +543,17 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                     att_b = loaded_attention_activations[dataset_b][layer]
 
                     if att_a.shape == att_b.shape:
+
                         att_distance = torch.linalg.norm(
                             att_a - att_b, ord="fro"
-                        ).item()
+                        ).item();
+
                         attention_activation_distances[layer] = att_distance
+
+                        print(f"Layer {layer}: Attention Distance = {att_distance:.6f}")
                         log_str += f"Attention Distance = {att_distance:.6f} | "
+
+
                     else:
                         print(
                             f"Skipping layer {layer}: attention shape mismatch {att_a.shape} vs {att_b.shape}"
@@ -480,36 +564,65 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
         # Store results for this pair
         if stats_config["save_activations"]:
+            print(f"Storing activation distances for {pair_name} => {activation_distances}")
             all_activation_distances[pair_name] = activation_distances
         if stats_config["save_gate_logits"]:
+            print(f"Storing gate logits for {pair_name} => {kl_router_divergence}")
             all_kl_router_divergences[pair_name] = kl_router_divergence
         if stats_config["save_correlation"]:
             all_correlations_pearson[pair_name] = correlations_pearson
         if stats_config["save_attention"]:
             all_attention_distances[pair_name] = attention_activation_distances
 
+
+
+
+
+
+
+
+
+
+
+
     compute_expert_pruning_sets(
-        save_dir=f"{save_dir}/{dataset_experiments_directories['pruning_statistics']}/experts_pruning_sets",
+        save_dir=f"{dataset_experiments_directories[config.dataset]['pruning_statistics']}/experts_pruning_sets",
         n_layers=n_layers,
         config=config,
         strategy="least_frequent",
-        gate_logits_path=f"{save_dir}/{dataset_experiments_directories['gate_logits']}",
+        gate_logits_path=f"{dataset_experiments_directories[config.dataset]['gate_logits']}",
     )
 
     compute_expert_pruning_sets(
-        save_dir=f"{save_dir}/{dataset_experiments_directories['pruning_statistics']}/experts_pruning_sets",
+        save_dir=f"{dataset_experiments_directories[config.dataset]['pruning_statistics']}/experts_pruning_sets",
         n_layers=n_layers,
         config=config,
         strategy="most_frequent",
-        gate_logits_path=f"{save_dir}/{dataset_experiments_directories['gate_logits']}",
+        gate_logits_path=f"{dataset_experiments_directories[config.dataset]['gate_logits']}",
+        n_prune=adapter.config.n_prune,
+        router_top_k=adapter.config.router_top_k,
     )
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
     #### Visualization of all metrics across dataset pairs
 
     if stats_config["save_activations"]:
         router_visualizer.plot_multiple_calibration_metrics(
             all_activation_distances,
-            filename=f"{dataset_experiments_directories['plots']}/all_activation_difference_norms_per_layer.png",
+            filename=f"{dataset_experiments_directories[config.dataset]['plots']}/all_activation_difference_norms_per_layer.png",
             ylabel="Activation Frobenius Distance",
             title="Pairwise Activation Difference Across Layers",
         )
@@ -517,7 +630,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     if stats_config["save_gate_logits"]:
         router_visualizer.plot_multiple_calibration_metrics(
             all_kl_router_divergences,
-            filename=f"{dataset_experiments_directories['plots']}/all_router_kl_divergences_per_layer.png",
+            filename=f"{dataset_experiments_directories[config.dataset]['plots']}/all_router_kl_divergences_per_layer.png",
             ylabel="KL Divergence",
             title="Pairwise Router KL Divergence Across Layers",
         )
@@ -525,7 +638,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     if stats_config["save_correlation"]:
         router_visualizer.plot_multiple_calibration_metrics(
             all_correlations_pearson,
-            filename=f"{dataset_experiments_directories['plots']}/all_router_correlation_pearson_per_layer.png",
+            filename=f"{dataset_experiments_directories[config.dataset]['plots']}/all_router_correlation_pearson_per_layer.png",
             ylabel="Pearson Correlation",
             title="Similarity of Expert Correlation Structures Across Layers",
         )
@@ -535,7 +648,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
         router_visualizer.plot_multiple_calibration_metrics(
             all_attention_distances,
-            filename=f"{dataset_experiments_directories['plots']}/all_attention_difference_norms_per_layer.png",
+            filename=f"{dataset_experiments_directories[config.dataset]['plots']}/all_attention_difference_norms_per_layer.png",
             ylabel="Activation Frobenius Distance",
             title="Pairwise Attention Activation Difference Across Layers",
         )

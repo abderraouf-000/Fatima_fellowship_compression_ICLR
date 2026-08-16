@@ -1,141 +1,120 @@
-from .model_adapter import ModelAdapter, MLPComponents, MLPTensors, AttentionComponents, VOComponents, VOTensors, QKComponents, QKTensors
+from .model_adapter import (
+    ModelAdapter,
+    MLPComponents,
+    MLPTensors,
+    AttentionComponents,
+    VOComponents,
+    VOTensors,
+    QKComponents,
+    QKTensors,
+)
 
 import torch
 import torch.nn as nn
-from abc import ABC, abstractmethod
-from typing import List, Tuple, Dict, Any, Union, Optional
-from dataclasses import dataclass
-import logging
+from typing import Tuple, Optional
 from torch import Tensor
-import inspect
-from transformers.configuration_utils import PretrainedConfig
 
-from src.model_utils import dtype_p, calib_device
+from src.model_utils import calib_device
 
 from transformers.models.olmoe.modeling_olmoe import OlmoeTopKRouter
-
-
-
+import torch.nn.functional as F
 
 
 class PrunableOlmoeTopKRouter(OlmoeTopKRouter):
-
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.experts_to_drop = None
 
     def forward(self, hidden_states):
-
-        # Original router
-        probs, _, _ = super().forward(hidden_states)
+        hidden_states = hidden_states.reshape(-1, self.hidden_dim)
+        router_logits = F.linear(hidden_states, self.weight)  # (seq_len, num_experts)
 
         if self.experts_to_drop is not None:
+            router_logits = router_logits.clone()
+            router_logits[:, list(self.experts_to_drop)] = float("-inf")
 
-            # Don't modify the tensor returned by the original router
-            probs = probs.clone()
+        router_probs = torch.nn.functional.softmax(router_logits, dtype=torch.float, dim=-1)
+        router_top_value, router_indices = torch.topk(router_probs, self.top_k, dim=-1)
 
-            # 1. Remove the experts
-            probs[:, list(self.experts_to_drop)] = 0.0
+        if self.norm_topk_prob:
+            router_top_value = router_top_value / router_top_value.sum(dim=-1, keepdim=True)
 
-            # 2. Renormalize remaining probabilities
-            probs = probs / probs.sum(dim=-1, keepdim=True)
+        router_top_value = router_top_value.to(router_logits.dtype)
+        router_scores = router_top_value
 
-        # 3. Recompute Top-8 from modified probabilities
-        top8_probs, top8_indices = torch.topk(
-            probs,
-            self.top_k,
-            dim=-1,
-        )
-
-        return probs, top8_probs, top8_indices
+        return router_logits, router_scores, router_indices
 
 ## Do not forget to copy the weights to the new module.
 
 
-
-
-
-
 class OLMoEAdapter(ModelAdapter):
-
     @property
     def arch(self) -> str:
         return "olmoe"
 
-
-
-
-
     ## TOTEST
     def get_transformer_blocks(self) -> nn.ModuleList:
-        return self.model.model.layers;
-
-
-
-
-
-
+        return self.model.model.layers
 
     ## Check whether it is the hidden_dimesnion or the intermediate size
     ## TOTEST
     def get_n_inner(self) -> int:
-        return self.model_config.hidden_size;
-
-
-
-
+        return self.model_config.hidden_size
 
     def register_hooks(
-        self, layer_idx, block,gate_logits,experts_activations,attention_activations, handles, logger
+        self,
+        layer_idx,
+        block,
+        gate_logits,
+        experts_activations,
+        attention_activations,
+        handles,
+        logger,
     ):
-
         ## Here we get a specific layer, so we should extract the expert MLP,...
 
-        print(f"attention_activations {len(attention_activations)}");
+        print(f"attention_activations {len(attention_activations)}")
 
-        print(f"attention_activations {attention_activations}");
+        print(f"attention_activations {attention_activations}")
 
-        handles.append(block.mlp.gate.register_forward_hook(self._make_gate_hook(layer_idx, gate_logits))); ## 64
+        handles.append(
+            block.mlp.gate.register_forward_hook(
+                self._make_gate_hook(layer_idx, gate_logits)
+            )
+        )  ## 64
 
-        handles.append(block.mlp.experts.register_forward_hook(self._make_experts_hook(layer_idx, experts_activations))); ## 2048
+        handles.append(
+            block.mlp.experts.register_forward_hook(
+                self._make_experts_hook(layer_idx, experts_activations)
+            )
+        )  ## 2048
 
-        handles.append(block.self_attn.register_forward_hook(self._make_attention_hook(layer_idx, attention_activations)));
-        
-     
+        handles.append(
+            block.self_attn.register_forward_hook(
+                self._make_attention_hook(layer_idx, attention_activations)
+            )
+        )
+
         ## TODO (Abderraouf): Add manual hooks for internal layers.
 
-        
         # handles.append(block.mlp.experts.down_proj.register_forward_hook(self._make_down_proj_hook(layer_idx, down_activations))); ## 2048
 
-
-
-
-
-
-
-
-
-
-
     def on_batch_end_step(self, layer_idx, x_in, cov_x_list):
-        cov_x_list[layer_idx] += torch.sum(x_in.mT @ x_in, dim=0).to(device=calib_device)
-
-
-
+        cov_x_list[layer_idx] += torch.sum(x_in.mT @ x_in, dim=0).to(
+            device=calib_device
+        )
 
     def get_mlp_components(self, layer_idx: int) -> MLPComponents:
         block = self.get_transformer_blocks()[layer_idx]
         return MLPComponents(block=block, up_proj=block.fc1, down_proj=block.fc2)
 
-
-
-
     ## DONE
-    def get_mlp_tensors(self, layer_idx: int, expert_idx: int | None = None) -> MLPTensors:
-
-        mlp_block = self.get_transformer_blocks()[layer_idx].mlp;
+    def get_mlp_tensors(
+        self, layer_idx: int, expert_idx: int | None = None
+    ) -> MLPTensors:
+        mlp_block = self.get_transformer_blocks()[layer_idx].mlp
         ## We have here three projection layers: gate, gate_up_proj, down_proj
-        
+
         assert expert_idx is not None, "expert_idx must be provided for OLMoE models"
 
         return MLPTensors(
@@ -143,9 +122,6 @@ class OLMoEAdapter(ModelAdapter):
             down_proj=mlp_block.experts.down_proj[expert_idx],
             gate_proj=mlp_block.gate.weight,
         )
-
-
-    
 
     # def gate_weights(self, layer_idx: int) -> Optional[torch.Tensor]:
     #     block = self.get_transformer_blocks()[layer_idx];
@@ -155,11 +131,9 @@ class OLMoEAdapter(ModelAdapter):
     #     else:
     #         return None
 
-
-
-
-
-    def get_vo_components(self, layer_idx: int, expert_idx: int | None = None) -> VOComponents:
+    def get_vo_components(
+        self, layer_idx: int, expert_idx: int | None = None
+    ) -> VOComponents:
         block = self.get_transformer_blocks()[layer_idx]
         return VOComponents(
             block=block,
@@ -167,28 +141,18 @@ class OLMoEAdapter(ModelAdapter):
             o_proj=block.self_attn.out_proj,
         )
 
-
-
-
-
-
-
-    def get_vo_tensors(self, layer_idx: int, expert_idx: int | None = None) -> VOTensors:
+    def get_vo_tensors(
+        self, layer_idx: int, expert_idx: int | None = None
+    ) -> VOTensors:
         block = self.get_transformer_blocks()[layer_idx]
         return VOTensors(
             v_proj=block.self_attn.v_proj.weight,
             o_proj=block.self_attn.out_proj.weight,
         )
 
-
-
-
-
-
-
-
-
-    def get_qk_components(self, layer_idx: int, expert_idx: int | None = None) -> QKComponents:
+    def get_qk_components(
+        self, layer_idx: int, expert_idx: int | None = None
+    ) -> QKComponents:
         block = self.get_transformer_blocks()[layer_idx]
         return QKComponents(
             block=block,
@@ -196,21 +160,14 @@ class OLMoEAdapter(ModelAdapter):
             key_proj=block.self_attn.k_proj,
         )
 
-
-
-
-
-    def get_qk_tensors(self, layer_idx: int, expert_idx: int | None = None) -> QKTensors:
+    def get_qk_tensors(
+        self, layer_idx: int, expert_idx: int | None = None
+    ) -> QKTensors:
         block = self.get_transformer_blocks()[layer_idx]
         return QKTensors(
             query_proj=block.self_attn.q_proj.weight,
             key_proj=block.self_attn.k_proj.weight,
         )
-
-
-
-
-
 
     def replace_mlp_layers(
         self,
@@ -224,11 +181,6 @@ class OLMoEAdapter(ModelAdapter):
         block.fc1 = new_up
         block.fc2 = new_down
 
-
-
-
-
-
     def get_attn_components(self, layer_idx: int) -> AttentionComponents:
         block = self.get_transformer_blocks()[layer_idx]
         return AttentionComponents(
@@ -238,10 +190,6 @@ class OLMoEAdapter(ModelAdapter):
             v_proj=block.self_attn.v_proj,
             o_proj=block.self_attn.out_proj,
         )
-
-
-
-
 
     def replace_attn_layers(
         self,
@@ -261,20 +209,11 @@ class OLMoEAdapter(ModelAdapter):
         if new_o is not None:
             block.self_attn.out_proj = new_o
 
-
-
-
-
-
-
     def get_qk_weights(self, layer_idx: int) -> Tuple[torch.Tensor, torch.Tensor]:
         block = self.get_transformer_blocks()[layer_idx]
         W_q = block.self_attn.q_proj.weight
         W_k = block.self_attn.k_proj.weight
         return W_q, W_k
-
-
-
 
     def get_vo_weights(self, layer_idx: int) -> Tuple[torch.Tensor, torch.Tensor]:
         block = self.get_transformer_blocks()[layer_idx]
@@ -282,27 +221,19 @@ class OLMoEAdapter(ModelAdapter):
         W_o = block.self_attn.out_proj.weight
         return W_v, W_o
 
-
-
-
     def replace_router(self, experts_set_to_replace, layer_idx):
-
         block = self.get_transformer_blocks()[layer_idx]
 
         old_router = block.mlp.gate
 
         # Create same architecture as original router
-        prunable_router = PrunableOlmoeTopKRouter(
-            self.model.config
-        ).to(
+        prunable_router = PrunableOlmoeTopKRouter(self.model.config).to(
             device=old_router.weight.device,
             dtype=old_router.weight.dtype,
         )
-        
+
         # Copy ORIGINAL pretrained weights
-        prunable_router.load_state_dict(
-            old_router.state_dict()
-        )
+        prunable_router.load_state_dict(old_router.state_dict())
 
         # Store the experts you want to temporarily disable
         prunable_router.experts_to_drop = experts_set_to_replace
@@ -313,24 +244,20 @@ class OLMoEAdapter(ModelAdapter):
         # Verify weights are identical
         for key in old_router.state_dict():
             assert torch.equal(
-                old_router.state_dict()[key],
-                prunable_router.state_dict()[key]
+                old_router.state_dict()[key], prunable_router.state_dict()[key]
             )
-        print(block.mlp);
-
-
-
-
-    
+        print(block.mlp)
 
     def calibrate_model(
-        self, n_samples: int, batch_size: int, target_layers: list[int], dataset="wikitext"
+        self,
+        n_samples: int,
+        batch_size: int,
+        target_layers: list[int],
+        dataset="wikitext",
     ):
         raise NotImplementedError("custom calibrate model not impl for OPT")
 
-
-
-
-    def compute_layer_energy(self, layer_idx: int, Ca: Tensor | None = None) -> MLPTensors:
-        raise NotImplementedError("compute_layer_energy not imp for OPT");
-
+    def compute_layer_energy(
+        self, layer_idx: int, Ca: Tensor | None = None
+    ) -> MLPTensors:
+        raise NotImplementedError("compute_layer_energy not imp for OPT")
