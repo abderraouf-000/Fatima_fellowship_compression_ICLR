@@ -516,7 +516,7 @@ class OLMoEAdapter(ModelAdapter):
 
         block = self.get_transformer_blocks()[layer_idx]
 
-        old_OMoEExperts = block.mlp.OlmoeExperts
+        old_OMoEExperts = block.mlp.experts
 
 
 
