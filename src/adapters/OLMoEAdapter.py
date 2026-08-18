@@ -519,6 +519,7 @@ class OLMoEAdapter(ModelAdapter):
         device = block.mlp.experts.gate_up_proj.device
         dtype = block.mlp.experts.gate_up_proj.dtype
 
+        old_sd = block.mlp.experts.state_dict()  # do this BEFORE del, if you still want to check
         # Build on meta device -> zero memory cost for the random init
         with torch.device("meta"):
             OlmoeAllExpertsLayer = OlmoeAllExperts(self.model.config)
@@ -531,10 +532,17 @@ class OLMoEAdapter(ModelAdapter):
         OlmoeAllExpertsLayer.to(device=device, dtype=dtype)
 
         block.mlp.OlmoeExperts = OlmoeAllExpertsLayer
+        
+        for key, old_tensor in old_sd.items():
+            assert torch.equal(old_tensor, OlmoeAllExpertsLayer.state_dict()[key])
+            
+        del old_sd  # Free the old weights immediately
 
         # Free the old weights immediately
         # del block.mlp.experts
         torch.cuda.empty_cache()
+        
+        
 
         # print(block.mlp.OlmoeExperts)
 
