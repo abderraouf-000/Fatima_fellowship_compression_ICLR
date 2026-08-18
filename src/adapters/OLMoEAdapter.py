@@ -30,6 +30,14 @@ import matplotlib.pyplot as plt
 
 
 
+
+
+
+
+
+
+
+
 class OlmoeAllExperts(OlmoeExperts):
 
     def __init__(self, *args, **kwargs):
@@ -42,6 +50,15 @@ class OlmoeAllExperts(OlmoeExperts):
         # Will contain:
         # [num_tokens, num_experts]
         self.all_expert_activation_norms = None
+
+
+
+
+
+
+
+
+
 
     def forward(
         self,
@@ -519,29 +536,26 @@ class OLMoEAdapter(ModelAdapter):
         device = block.mlp.experts.gate_up_proj.device
         dtype = block.mlp.experts.gate_up_proj.dtype
 
-        old_sd = block.mlp.experts.state_dict()  # do this BEFORE del, if you still want to check
-        # Build on meta device -> zero memory cost for the random init
+        old_sd = block.mlp.experts.state_dict()
+
         with torch.device("meta"):
             OlmoeAllExpertsLayer = OlmoeAllExperts(self.model.config)
 
-        # assign=True: tensors from the state_dict are used directly
-        # (no separate allocate-then-copy step)
-        OlmoeAllExpertsLayer.load_state_dict(
-            block.mlp.experts.state_dict(), assign=True, strict=True
-        )
+        OlmoeAllExpertsLayer.load_state_dict(old_sd, assign=True, strict=True)
         OlmoeAllExpertsLayer.to(device=device, dtype=dtype)
 
-        block.mlp.OlmoeExperts = OlmoeAllExpertsLayer
-        
         for key, old_tensor in old_sd.items():
             assert torch.equal(old_tensor, OlmoeAllExpertsLayer.state_dict()[key])
-            
-        del old_sd  # Free the old weights immediately
+        del old_sd
 
-        # Free the old weights immediately
-        # del block.mlp.experts
+        # Replace the SAME attribute name the forward pass actually uses,
+        # so the old module is dropped, not kept alongside the new one.
+        del block.mlp.experts
+        block.mlp.experts = OlmoeAllExpertsLayer
+
         torch.cuda.empty_cache()
-        
+
+        print(block.mlp.experts)
         
 
         # print(block.mlp.OlmoeExperts)
