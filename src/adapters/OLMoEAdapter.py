@@ -142,11 +142,6 @@ class OlmoeAllExperts(OlmoeExperts):
         # Compute every expert for EVERY token.
         # =========================================================
 
-        self.routing_weight_to_contribution = {}
-
-
-
-
         self.routing_scores = (
             all_experts_routing_weights.detach()
         );
@@ -189,6 +184,8 @@ class OlmoeAllExperts(OlmoeExperts):
                 # -------------------------------------------------
                 routing_weights = all_experts_routing_weights[:, expert_idx]
 
+                print(f"routing_weights: {routing_weights.shape}")
+
                 # Per-token -> per-expert scalar: mean routing score
                 # this expert received across all tokens.
                 avg_routing_score[expert_idx] = routing_weights.mean()
@@ -203,13 +200,11 @@ class OlmoeAllExperts(OlmoeExperts):
                     rank=8,
                 )
 
-                expert_contribution_scores[expert_idx] = expert_contribution
-                self.routing_weight_to_contribution[expert_idx] = expert_contribution
+                expert_contribution_scores[expert_idx] = expert_contribution;
 
-            print(f"routing_weight_to_contribution: {self.routing_weight_to_contribution[0].shape}")
-            print(f"routing_weight_to_contribution: {self.routing_weight_to_contribution}")
-            print(f"avg_routing_score: {avg_routing_score[0].shape}")
-            print(f"avg_routing_score: {avg_routing_score}")
+            print(f"expert_contribution_scores: {expert_contribution_scores.shape}")
+            print(f"avg_routing_score: {avg_routing_score.shape}")
+            # print(f"avg_routing_score: {avg_routing_score}")
 
         # Save for plotting later, e.g.:
         plt.scatter(avg_routing_score.cpu(), expert_contribution_scores.cpu())
