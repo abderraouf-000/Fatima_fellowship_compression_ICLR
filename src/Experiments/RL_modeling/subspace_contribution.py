@@ -62,15 +62,12 @@ def activation_subspace_explained(
     #
     # Instead of explicitly constructing P_B, project directly:
     MLP_activations_projected = MLP_activations @ V_r @ V_r.T
-    print(f"MLP_activations_projected shape: {MLP_activations_projected}")
 
     # Squared Frobenius norms
     total_energy = torch.sum(MLP_activations ** 2)
 
     projected_energy = torch.sum(MLP_activations_projected ** 2)
-    print(f"total_energy: {total_energy}, projected_energy: {projected_energy}")
     # Fraction of MLP_activations energy captured by Expert_activations subspace
     R2 = projected_energy / (total_energy + 1e-12)
-    print(f"R2: {R2}")
 
     return R2, MLP_activations_projected, V_r

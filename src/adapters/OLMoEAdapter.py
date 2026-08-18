@@ -181,6 +181,8 @@ class OlmoeAllExperts(OlmoeExperts):
         #   x = avg routing score assigned to this expert (across tokens)
         #   y = contribution metric for this expert
         # -------------------------------------------------
+
+
         avg_routing_score = torch.zeros(self.num_experts, device=hidden_states.device);
 
         expert_contribution_scores = torch.zeros(self.num_experts, device=hidden_states.device)
@@ -206,8 +208,6 @@ class OlmoeAllExperts(OlmoeExperts):
 
                 routing_weights = all_experts_routing_weights[:, expert_idx]
 
-                print(f"routing_weights: {routing_weights.shape}")
-
                 # Per-token -> per-expert scalar: mean routing score
                 # this expert received across all tokens.
                 avg_routing_score[expert_idx] = routing_weights.mean()
@@ -225,25 +225,68 @@ class OlmoeAllExperts(OlmoeExperts):
                 expert_contribution_scores[expert_idx] = expert_contribution;
                 self.routing_weight_to_contribution[expert_idx] = expert_contribution
 
-            print(f"routing_weight_to_contribution: {expert_contribution_scores.shape}")
-            print(f"routing_weight_to_contribution: {self.routing_weight_to_contribution}")
-            print(f"avg_routing_score: {avg_routing_score.shape}")
             # print(f"avg_routing_score: {avg_routing_score}")
 
         # Save for plotting later, e.g.:
 
         ## Here, the eight selected experts should be red colored, and the rest should be blue colored. The x-axis is the average routing score, and the y-axis is the contribution metric.
         
-        plt.scatter(avg_routing_score.cpu(), expert_contribution_scores.cpu());
+            # ---------------------------------------------------------
+        # Expert selection frequency
+        # ---------------------------------------------------------
+        selection_frequency = torch.bincount(
+            top_k_index.reshape(-1),
+            minlength=self.num_experts,
+        )
 
+        # The 8 most frequently selected experts
+        num_selected_experts = 8
 
-        plt.xlabel("Avg routing score"); plt.ylabel("Expert contribution")
+        most_selected_experts = torch.topk(
+            selection_frequency,
+            k=num_selected_experts,
+        ).indices
 
-        self.avg_routing_score = avg_routing_score;
-        self.expert_contribution_scores = expert_contribution_scores;
-        plt.savefig(f"routing_contribution_scatter_{self.layer_idx}.png")
+        # Boolean mask: True for the 8 most frequently selected experts
+        selected_mask = torch.zeros(
+            self.num_experts,
+            dtype=torch.bool,
+            device=hidden_states.device,
+        )
 
+        selected_mask[most_selected_experts] = True
         
+        plt.figure(figsize=(8, 6))
+
+# Less frequently selected experts → blue
+        plt.scatter(
+            avg_routing_score[~selected_mask].cpu(),
+            expert_contribution_scores[~selected_mask].cpu(),
+            color="blue",
+            label="Other experts",
+        )
+
+        # Most frequently selected experts → red
+        plt.scatter(
+            avg_routing_score[selected_mask].cpu(),
+            expert_contribution_scores[selected_mask].cpu(),
+            color="red",
+            label="Top-8 most selected",
+        )
+
+        plt.xlabel("Average routing score")
+        plt.ylabel("Expert contribution")
+        plt.title(f"Layer {self.layer_idx}")
+
+        plt.legend()
+        plt.tight_layout()
+
+        plt.savefig(
+            f"routing_contribution_scatter_{self.layer_idx}.png",
+            dpi=200,
+        )
+
+        plt.close()
 
         return final_hidden_states
 
