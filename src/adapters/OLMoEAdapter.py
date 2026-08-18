@@ -193,7 +193,7 @@ class OlmoeAllExperts(OlmoeExperts):
                     self.down_proj[expert_idx],
                 )
 
-                print(f"activation is None: {activation is None}, activation.shape: {activation.shape}")
+                print(f"activation is None: {activation is None}, activation.shape: {activation.shape}");
 
 
                 routing_weights = all_experts_routing_weights[:, expert_idx]
@@ -322,6 +322,7 @@ class OlmoeAllExperts(OlmoeExperts):
 
         plt.close()
 
+        return final_hidden_states
 
 
 
