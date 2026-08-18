@@ -295,13 +295,15 @@ class CustomSparseMoEBlock(OlmoeSparseMoeBlock):
         all_probs = torch.nn.functional.softmax(all_logits, dtype=torch.float, dim=-1);
 
         ## here the first 8 experts weights in all_probs == top_k_weights, you should assert that, you should first sort all_probs and then compare the first 8 experts weights with top_k_weights
-        sorted_probs, sorted_indices = torch.sort(all_probs, dim=-1, descending=True)
-
+        _, sorted_indices = torch.sort(all_probs, dim=-1, descending=True)
+        print(f"sorted_indices shape: {sorted_indices.shape}, top_k_index shape: {top_k_index.shape}")
+        assert sorted_indices.shape == top_k_index.shape, "Routing indices shape mismatch"
         assert sorted_indices[:, :num_experts_per_tok].equal(top_k_index), "Routing indices do not match top-k indices"
 
         final_hidden_states = self.experts(hidden_states, top_k_index, all_probs).reshape(
             batch_size, sequence_length, hidden_dim
-        )
+        );
+
         return final_hidden_states
 
 
