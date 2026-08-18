@@ -14,7 +14,7 @@ from .model_adapter import (
 import torch
 import torch.nn as nn
 from typing import Tuple, Optional
-from torch import Tensor
+from torch import Tensor, dtype
 
 from src.model_utils import calib_device
 
@@ -516,26 +516,27 @@ class OLMoEAdapter(ModelAdapter):
 
         block = self.get_transformer_blocks()[layer_idx]
 
-        old_OMoEExperts = block.mlp.experts
+
+        device = block.mlp.experts.gate_up_proj.device
+        dtype = block.mlp.experts.gate_up_proj.dtype
 
 
-        # Create same architecture as original router
         OlmoeAllExpertsLayer = OlmoeAllExperts(self.model.config).to(
-            device=old_OMoEExperts.gate_up_proj.device,
-            dtype=old_OMoEExperts.gate_up_proj.dtype,
+            device=device,
+            dtype=dtype,
         );
 
 
         # Copy ORIGINAL pretrained weights
-        OlmoeAllExpertsLayer.load_state_dict(old_OMoEExperts.state_dict())
+        OlmoeAllExpertsLayer.load_state_dict(block.mlp.experts.state_dict())
 
 
         block.mlp.OlmoeExperts = OlmoeAllExpertsLayer
 
 
-        for key in old_OMoEExperts.state_dict():
+        for key in block.mlp.experts.state_dict():
             assert torch.equal(
-                old_OMoEExperts.state_dict()[key], OlmoeAllExpertsLayer.state_dict()[key]
+                block.mlp.experts.state_dict()[key], OlmoeAllExpertsLayer.state_dict()[key]
             )
         print(block.mlp.OlmoeExperts)
 
