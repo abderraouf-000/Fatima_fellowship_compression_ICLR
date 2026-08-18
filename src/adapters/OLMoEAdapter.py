@@ -24,7 +24,7 @@ import torch.nn.functional as F
 
 
 
-
+import matplotlib.pyplot as plt
 
 
 
@@ -58,7 +58,11 @@ class OlmoeAllExperts(OlmoeExperts):
         # ---------------------------------------------------------
         # 1. Normal MoE routing information
         # ---------------------------------------------------------
+
+
         with torch.no_grad():
+
+            
             expert_mask = torch.nn.functional.one_hot(
                 top_k_index,
                 num_classes=self.num_experts
@@ -67,6 +71,8 @@ class OlmoeAllExperts(OlmoeExperts):
             # [num_tokens, top_k, num_experts]
             #       ->
             # [num_experts, top_k, num_tokens]
+
+
             expert_mask = expert_mask.permute(2, 1, 0);
 
 
@@ -130,11 +136,6 @@ class OlmoeAllExperts(OlmoeExperts):
 
 
 
-
-
-
-
-
         # =========================================================
         # 2. Analysis
         #
@@ -143,54 +144,40 @@ class OlmoeAllExperts(OlmoeExperts):
 
         self.routing_weight_to_contribution = {}
 
+
+
+
         self.routing_scores = (
             all_experts_routing_weights.detach()
-        )
+        );
+
+
+
 
         num_tokens = hidden_states.shape[0]
 
 
 
-        self.expert_output_norms = torch.zeros(
-            num_tokens,
-            self.num_experts,
-            device=hidden_states.device,
-            dtype=torch.float32,
-        )
-
-
-
-
-
+        # -------------------------------------------------
+        # Storage for the plot: one point per expert
+        #   x = avg routing score assigned to this expert (across tokens)
+        #   y = contribution metric for this expert
+        # -------------------------------------------------
+        avg_routing_score = torch.zeros(self.num_experts, device=hidden_states.device)
+        expert_contribution_scores = torch.zeros(self.num_experts, device=hidden_states.device)
 
         with torch.no_grad():
 
             for expert_idx in range(self.num_experts):
 
-                # -------------------------------------------------
-                # Every token is evaluated by this expert.
-                # -------------------------------------------------
+                current_input = hidden_states
 
-                current_state = hidden_states;
-
-                # Gate + Up
                 gate, up = nn.functional.linear(
-                    current_state,
+                    current_input,
                     self.gate_up_proj[expert_idx],
                 ).chunk(2, dim=-1)
 
-                intermediate_activation = (
-                    self.act_fn(gate) * up
-                )
-
-                # -------------------------------------------------
-                # IMPORTANT:
-                #
-                # activation must be [T, hidden_dim]
-                # because final_hidden_states is [T, hidden_dim].
-                #
-                # Therefore we apply down_proj.
-                # -------------------------------------------------
+                intermediate_activation = self.act_fn(gate) * up
 
                 activation = nn.functional.linear(
                     intermediate_activation,
@@ -198,47 +185,41 @@ class OlmoeAllExperts(OlmoeExperts):
                 )
 
                 # -------------------------------------------------
-                # Routing score for this expert for every token
-                #
-                # [T]
+                # Routing score for this expert, for every token: [T]
                 # -------------------------------------------------
+                routing_weights = all_experts_routing_weights[:, expert_idx]
 
-                routing_weights = all_experts_routing_weights[
-                    :, expert_idx
-                ]
+                # Per-token -> per-expert scalar: mean routing score
+                # this expert received across all tokens.
+                avg_routing_score[expert_idx] = routing_weights.mean()
 
                 # -------------------------------------------------
-                # Actual contribution of this expert
-                #
-                # c[t,e] = routing_score[t,e] * expert_output[t,e]
-                #
-                # [T, hidden_dim]
+                # Contribution metric for this expert (subspace-explained
+                # variance of Expert_activations w.r.t. MLP_activations)
                 # -------------------------------------------------
-
-
-                self.expert_output_norms[
-                    :, expert_idx
-                ] = activation.norm(
-                    p=2,
-                    dim=-1,
-                )
-
-
-                expert_contribution = activation_subspace_explained(
+                expert_contribution, _, _ = activation_subspace_explained(
                     MLP_activations=final_hidden_states,
                     Expert_activations=activation,
                     rank=8,
                 )
 
-                self.routing_weight_to_contribution[
-                    expert_idx
-                ] = expert_contribution
+                expert_contribution_scores[expert_idx] = expert_contribution
+                self.routing_weight_to_contribution[expert_idx] = expert_contribution
 
+            print(f"routing_weight_to_contribution: {self.routing_weight_to_contribution.shape}")
+            print(f"avg_routing_score: {avg_routing_score.shape}")
 
+        # Save for plotting later, e.g.:
+        plt.scatter(avg_routing_score.cpu(), expert_contribution_scores.cpu())
+        plt.xlabel("Avg routing score"); plt.ylabel("Expert contribution")
 
+        self.avg_routing_score = avg_routing_score;
+        self.expert_contribution_scores = expert_contribution_scores;
+        plt.savefig("routing_contribution_scatter.png")
+
+        
 
         return final_hidden_states
-
 
 
 

@@ -110,7 +110,7 @@ def test_olmoe_all_experts():
     assert output.shape == (
         num_tokens,
         config.hidden_size,
-    )
+    );
 
     # ============================================================
     # Test 2: routing scores were stored correctly
@@ -166,6 +166,7 @@ def test_olmoe_all_experts():
         )
 
         assert contribution is not None
+
 
     # ============================================================
     # Test 5: manually verify expert activation norm
