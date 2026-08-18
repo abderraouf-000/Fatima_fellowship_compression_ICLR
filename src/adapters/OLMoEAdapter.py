@@ -309,12 +309,12 @@ class OlmoeAllExperts(OlmoeExperts):
 
         plt.xlabel("Average routing score")
         plt.ylabel("Expert contribution")
-        # plt.title(f"Layer {self.layer_idx}")
+        plt.title(f"Layer {self.layer_idx}")
 
         plt.tight_layout()
 
         plt.savefig(
-            f"routing_contribution_scatter.png",
+            f"routing_contribution_scatter_{self.layer_idx}.png",
             dpi=200,
         )
 
@@ -393,15 +393,25 @@ class PrunableOlmoeTopKRouter(OlmoeTopKRouter):
 
 
 
+
+
+
+
+
+
 class CustomSparseMoEBlock(OlmoeSparseMoeBlock):
 
     def forward(self, hidden_states: torch.Tensor) -> torch.Tensor:
 
-        batch_size, sequence_length, hidden_dim = hidden_states.shape
+        batch_size, sequence_length, hidden_dim = hidden_states.shape;
+
         hidden_states = hidden_states.view(-1, hidden_dim)
+
         all_logits, top_k_weights, top_k_index = self.gate(hidden_states)
+
         num_experts_per_tok = top_k_index.shape[-1];
         ## apply softmax to all_logits to get the routing probabilities for all experts
+        
         all_probs = torch.nn.functional.softmax(all_logits, dtype=torch.float, dim=-1);
 
         ## here the first 8 experts weights in all_probs == top_k_weights, you should assert that, you should first sort all_probs and then compare the first 8 experts weights with top_k_weights
@@ -416,9 +426,18 @@ class CustomSparseMoEBlock(OlmoeSparseMoeBlock):
             torch.sort(top_k_index, dim=-1).values,
         ), "Routing indices do not match top-k expert sets"
 
+        
+
+        print(hidden_states.shape, all_logits.shape, top_k_weights.shape, top_k_index.shape, all_probs.shape)
+        ## check if these are None:
+        print(f"top_k_weights None: {top_k_weights is None}");
+        print(f"top_k_index None: {top_k_index is None}");
+        print(f"all_probs None: {all_probs is None}");
+
         final_hidden_states = self.experts(hidden_states, top_k_index, all_probs).reshape(
             batch_size, sequence_length, hidden_dim
         );
+
         ## check if the final_hidden_states is None
         print(f"final_hidden_states None: {final_hidden_states is None}");
 
