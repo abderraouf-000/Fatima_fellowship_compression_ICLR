@@ -34,8 +34,8 @@ def activation_subspace_explained(
     assert MLP_activations.shape[1] == Expert_activations.shape[1]
 
 
-    print(f"MLP_activations shape: {MLP_activations.shape}")
-    print(f"Expert_activations shape: {Expert_activations.shape}")
+
+
     Expert_activations = Expert_activations.to(torch.float32);
     MLP_activations = MLP_activations.to(torch.float32);
     # Expert_activations = U @ S @ Vh
@@ -44,8 +44,6 @@ def activation_subspace_explained(
         full_matrices=False
     )
 
-    print(f"U shape: {U.shape}, S shape: {S.shape}, Vh shape: {Vh.shape}")
-    print(U,S,Vh)
 
 
 

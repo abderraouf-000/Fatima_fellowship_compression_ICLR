@@ -239,7 +239,9 @@ class OlmoeAllExperts(OlmoeExperts):
             minlength=self.num_experts,
         )
 
+        # ---------------------------------------------------------
         # The 8 most frequently selected experts
+        # ---------------------------------------------------------
         num_selected_experts = 8
 
         most_selected_experts = torch.topk(
@@ -247,7 +249,6 @@ class OlmoeAllExperts(OlmoeExperts):
             k=num_selected_experts,
         ).indices
 
-        # Boolean mask: True for the 8 most frequently selected experts
         selected_mask = torch.zeros(
             self.num_experts,
             dtype=torch.bool,
@@ -255,30 +256,74 @@ class OlmoeAllExperts(OlmoeExperts):
         )
 
         selected_mask[most_selected_experts] = True
-        
+
+
+        # ---------------------------------------------------------
+        # Normalize frequency -> [0, 1]
+        # ---------------------------------------------------------
+        frequency = selection_frequency.float()
+
+        if frequency.max() > 0:
+            frequency_normalized = frequency / frequency.max()
+        else:
+            frequency_normalized = frequency
+
+
+        # ---------------------------------------------------------
+        # Convert normalized frequency to alpha
+        #
+        # Minimum alpha = 0.25
+        # Maximum alpha = 1.0
+        # ---------------------------------------------------------
+        alpha_min = 0.25
+
+        alpha = alpha_min + (
+            1.0 - alpha_min
+        ) * frequency_normalized
+
+
+        # ---------------------------------------------------------
+        # Plot
+        # ---------------------------------------------------------
         plt.figure(figsize=(8, 6))
 
-# Less frequently selected experts → blue
-        plt.scatter(
-            avg_routing_score[~selected_mask].cpu(),
-            expert_contribution_scores[~selected_mask].cpu(),
-            color="blue",
-            label="Other experts",
-        )
+        # ---------------------------------------------------------
+        # Other experts -> BLUE
+        # ---------------------------------------------------------
+        for expert_idx in range(self.num_experts):
 
-        # Most frequently selected experts → red
-        plt.scatter(
-            avg_routing_score[selected_mask].cpu(),
-            expert_contribution_scores[selected_mask].cpu(),
-            color="red",
-            label="Top-8 most selected",
-        )
+            if selected_mask[expert_idx]:
+                continue
+
+            plt.scatter(
+                avg_routing_score[expert_idx].cpu(),
+                expert_contribution_scores[expert_idx].cpu(),
+                color="blue",
+                alpha=alpha[expert_idx].item(),
+                s=60,
+            )
+
+
+        # ---------------------------------------------------------
+        # Top-8 most frequently selected experts -> RED
+        # ---------------------------------------------------------
+        for expert_idx in most_selected_experts:
+
+            expert_idx = expert_idx.item()
+
+            plt.scatter(
+                avg_routing_score[expert_idx].cpu(),
+                expert_contribution_scores[expert_idx].cpu(),
+                color="red",
+                alpha=alpha[expert_idx].item(),
+                s=80,
+            )
+
 
         plt.xlabel("Average routing score")
         plt.ylabel("Expert contribution")
         plt.title(f"Layer {self.layer_idx}")
 
-        plt.legend()
         plt.tight_layout()
 
         plt.savefig(
@@ -287,10 +332,6 @@ class OlmoeAllExperts(OlmoeExperts):
         )
 
         plt.close()
-
-        return final_hidden_states
-
-
 
 
 
