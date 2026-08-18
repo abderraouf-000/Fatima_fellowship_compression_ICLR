@@ -406,7 +406,9 @@ class PrunableOlmoeTopKRouter(OlmoeTopKRouter):
 
 
 class CustomSparseMoEBlock(OlmoeSparseMoeBlock):
+
     def forward(self, hidden_states: torch.Tensor) -> torch.Tensor:
+
         batch_size, sequence_length, hidden_dim = hidden_states.shape
         hidden_states = hidden_states.view(-1, hidden_dim)
         all_logits, top_k_weights, top_k_index = self.gate(hidden_states)
@@ -429,6 +431,8 @@ class CustomSparseMoEBlock(OlmoeSparseMoeBlock):
         final_hidden_states = self.experts(hidden_states, top_k_index, all_probs).reshape(
             batch_size, sequence_length, hidden_dim
         );
+        ## check if the final_hidden_states is None
+        print(f"final_hidden_states None: {final_hidden_states is None}");
 
         return final_hidden_states
 
@@ -499,17 +503,21 @@ class OLMoEAdapter(ModelAdapter):
 
         print(f"attention_activations {attention_activations}")
 
+
         handles.append(
             block.mlp.gate.register_forward_hook(
                 self._make_gate_hook(layer_idx, gate_logits)
             )
         )  ## 64
 
+
         handles.append(
             block.mlp.experts.register_forward_hook(
                 self._make_experts_hook(layer_idx, experts_activations)
             )
         )  ## 2048
+
+
 
         handles.append(
             block.self_attn.register_forward_hook(
