@@ -231,9 +231,8 @@ class OlmoeAllExperts(OlmoeExperts):
 
         ## Here, the eight selected experts should be red colored, and the rest should be blue colored. The x-axis is the average routing score, and the y-axis is the contribution metric.
         
-            # ---------------------------------------------------------
-        # Expert selection frequency
         # ---------------------------------------------------------
+        # Expert selection frequency
         selection_frequency = torch.bincount(
             top_k_index.reshape(-1),
             minlength=self.num_experts,
@@ -332,6 +331,37 @@ class OlmoeAllExperts(OlmoeExperts):
         )
 
         plt.close()
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
