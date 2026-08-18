@@ -20,6 +20,7 @@ from src.model_utils import calib_device
 
 from transformers.models.olmoe.modeling_olmoe import OlmoeTopKRouter
 from transformers.models.olmoe.modeling_olmoe import OlmoeExperts
+from transformers.models.olmoe.modeling_olmoe import OlmoeSparseMoeBlock
 import torch.nn.functional as F
 
 
@@ -180,7 +181,8 @@ class OlmoeAllExperts(OlmoeExperts):
         #   x = avg routing score assigned to this expert (across tokens)
         #   y = contribution metric for this expert
         # -------------------------------------------------
-        avg_routing_score = torch.zeros(self.num_experts, device=hidden_states.device)
+        avg_routing_score = torch.zeros(self.num_experts, device=hidden_states.device);
+
         expert_contribution_scores = torch.zeros(self.num_experts, device=hidden_states.device)
 
         with torch.no_grad():
@@ -201,9 +203,7 @@ class OlmoeAllExperts(OlmoeExperts):
                     self.down_proj[expert_idx],
                 )
 
-                # -------------------------------------------------
-                # Routing score for this expert, for every token: [T]
-                # -------------------------------------------------
+
                 routing_weights = all_experts_routing_weights[:, expert_idx]
 
                 print(f"routing_weights: {routing_weights.shape}")
@@ -277,6 +277,37 @@ class PrunableOlmoeTopKRouter(OlmoeTopKRouter):
         return router_logits, router_scores, router_indices
 
 ## Do not forget to copy the weights to the new module.
+
+
+
+
+
+class CustomSparseMoEBlock(OlmoeSparseMoeBlock):
+    def __init__(self, config):
+        super().__init__(config)
+
+    def forward(self, hidden_states: torch.Tensor) -> torch.Tensor:
+        batch_size, sequence_length, hidden_dim = hidden_states.shape
+        hidden_states = hidden_states.view(-1, hidden_dim)
+        all_logits, top_k_weights, top_k_index = self.gate(hidden_states)
+        ## apply softmax to all_logits to get the routing probabilities for all experts
+        all_probs = torch.nn.functional.softmax(all_logits, dtype=all_logits.dtype, dim=-1);
+
+        ## here the first 8 experts weights in all_probs == top_k_weights, you should assert that, you should first sort all_probs and then compare the first 8 experts weights with top_k_weights
+        sorted_probs, sorted_indices = torch.sort(all_probs, dim=-1, descending=True)
+
+        assert torch.allclose(sorted_probs[:, :8], top_k_weights), "Routing probabilities do not match top-k weights"
+        assert sorted_indices[:, :self.config.num_experts_per_tok].equal(top_k_index), "Routing indices do not match top-k indices"
+
+        final_hidden_states = self.experts(hidden_states, top_k_index, all_probs).reshape(
+            batch_size, sequence_length, hidden_dim
+        )
+        return final_hidden_states
+
+
+
+
+
 
 
 

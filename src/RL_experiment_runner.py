@@ -2,6 +2,7 @@ import logging
 import os
 from pathlib import Path
 
+from src.adapters.OLMoEAdapter import CustomSparseMoEBlock
 from src.main_utilities import (
     compute_expert_pruning_sets,
     create_experiment_directories,
@@ -124,16 +125,14 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     #     #     experiment_name=config.experiment_name,
     #     # )
 
-
     for layer_idx in range(n_layers):
-            adapter.replace_OMoEExperts(
-                layer_idx,
-            )
-            print(
-                f"Replacing OMoE experts is Done, "
-                f"layer: {layer_idx}, "
-            )
-
+        moe_block = model.model.layers[layer_idx].mlp
+        moe_block.__class__ = CustomSparseMoEBlock
+        adapter.replace_OMoEExperts(layer_idx)
+        print(
+            f"Replacing OMoE experts is Done, "
+            f"layer: {layer_idx}"
+        )
 
 
     stats_config = {
@@ -159,6 +158,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         experts_activations_merged = None
 
         attention_activations_merged = None
+
 
         gate_logits, experts_activations, attention_activations = load_calibs(
             adapter=adapter,
