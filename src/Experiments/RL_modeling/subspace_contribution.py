@@ -36,7 +36,8 @@ def activation_subspace_explained(
 
     print(f"MLP_activations shape: {MLP_activations.shape}")
     print(f"Expert_activations shape: {Expert_activations.shape}")
-
+    Expert_activations = Expert_activations.to(torch.float32);
+    MLP_activations = MLP_activations.to(torch.float32);
     # Expert_activations = U @ S @ Vh
     U, S, Vh = torch.linalg.svd(
         Expert_activations,
