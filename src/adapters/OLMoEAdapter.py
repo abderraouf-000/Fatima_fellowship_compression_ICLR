@@ -44,21 +44,13 @@ class OlmoeAllExperts(OlmoeExperts):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        # Will contain:
-        # [num_tokens, num_experts, intermediate_dim]
-        self.all_expert_activations = None
+        # # Will contain:
+        # # [num_tokens, num_experts, intermediate_dim]
+        # self.all_expert_activations = None
 
-        # Will contain:
-        # [num_tokens, num_experts]
-        self.all_expert_activation_norms = None
-
-
-
-
-
-
-
-
+        # # Will contain:
+        # # [num_tokens, num_experts]
+        # self.all_expert_activation_norms = None
 
 
     def forward(
@@ -159,10 +151,6 @@ class OlmoeAllExperts(OlmoeExperts):
         #
         # Compute every expert for EVERY token.
         # =========================================================
-
-        self.routing_weight_to_contribution = {}
-
-
 
 
         self.routing_scores = (
@@ -321,12 +309,12 @@ class OlmoeAllExperts(OlmoeExperts):
 
         plt.xlabel("Average routing score")
         plt.ylabel("Expert contribution")
-        plt.title(f"Layer {self.layer_idx}")
+        # plt.title(f"Layer {self.layer_idx}")
 
         plt.tight_layout()
 
         plt.savefig(
-            f"routing_contribution_scatter_{self.layer_idx}.png",
+            f"routing_contribution_scatter.png",
             dpi=200,
         )
 

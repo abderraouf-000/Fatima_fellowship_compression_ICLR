@@ -127,7 +127,9 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
         moe_block = model.model.layers[layer_idx].mlp
         moe_block.__class__ = CustomSparseMoEBlock
-        adapter.replace_OMoEExperts(layer_idx)
+        moe_block.experts.__class__ = CustomSparseMoEBlock
+
+        # adapter.replace_OMoEExperts(layer_idx)
         print(
             f"Replacing OMoE experts is Done, "
             f"layer: {layer_idx}"
