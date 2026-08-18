@@ -519,20 +519,20 @@ class OLMoEAdapter(ModelAdapter):
         old_OMoEExperts = block.mlp.experts
 
 
-
         # Create same architecture as original router
         OlmoeAllExpertsLayer = OlmoeAllExperts(self.model.config).to(
-            device=old_OMoEExperts.weight.device,
-            dtype=old_OMoEExperts.weight.dtype,
+            device=old_OMoEExperts.gate_up_proj.device,
+            dtype=old_OMoEExperts.gate_up_proj.dtype,
         );
 
 
         # Copy ORIGINAL pretrained weights
         OlmoeAllExpertsLayer.load_state_dict(old_OMoEExperts.state_dict())
 
+
         block.mlp.OlmoeExperts = OlmoeAllExpertsLayer
 
-        # Verify weights are identical
+
         for key in old_OMoEExperts.state_dict():
             assert torch.equal(
                 old_OMoEExperts.state_dict()[key], OlmoeAllExpertsLayer.state_dict()[key]
@@ -555,8 +555,6 @@ class OLMoEAdapter(ModelAdapter):
         block = self.get_transformer_blocks()[layer_idx]
 
         old_router = block.mlp.gate
-
-
 
         # Create same architecture as original router
         prunable_router = PrunableOlmoeTopKRouter(self.model.config).to(
