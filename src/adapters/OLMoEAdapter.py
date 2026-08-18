@@ -282,22 +282,32 @@ class PrunableOlmoeTopKRouter(OlmoeTopKRouter):
 
 
 
-class CustomSparseMoEBlock(OlmoeSparseMoeBlock):
-    def __init__(self, config):
-        super().__init__(config)
 
+
+
+
+class CustomSparseMoEBlock(OlmoeSparseMoeBlock):
     def forward(self, hidden_states: torch.Tensor) -> torch.Tensor:
-        num_experts_per_tok = 8;
         batch_size, sequence_length, hidden_dim = hidden_states.shape
         hidden_states = hidden_states.view(-1, hidden_dim)
         all_logits, top_k_weights, top_k_index = self.gate(hidden_states)
+        num_experts_per_tok = top_k_index.shape[-1];
         ## apply softmax to all_logits to get the routing probabilities for all experts
         all_probs = torch.nn.functional.softmax(all_logits, dtype=torch.float, dim=-1);
 
         ## here the first 8 experts weights in all_probs == top_k_weights, you should assert that, you should first sort all_probs and then compare the first 8 experts weights with top_k_weights
         _, sorted_indices = torch.sort(all_probs, dim=-1, descending=True)
+
+        ## Let's loop over top_k_index and sort_indices and check if they are the same
+        for i in range(top_k_index.shape[0]):
+            print(f"top_k_index[{i}]: {top_k_index[i]}, sorted_indices[{i}][:num_experts_per_tok]: {sorted_indices[i, :num_experts_per_tok]}")
+            assert torch.equal(
+                sorted_indices[i, :num_experts_per_tok],
+                top_k_index[i]
+            ), f"Routing indices do not match top-k indices for token {i}"
+        
         print(f"sorted_indices shape: {sorted_indices.shape}, top_k_index shape: {top_k_index.shape}")
-        assert sorted_indices.shape == top_k_index.shape, "Routing indices shape mismatch"
+        assert sorted_indices[:, :num_experts_per_tok].shape == top_k_index.shape, "Routing indices shape mismatch"
         assert sorted_indices[:, :num_experts_per_tok].equal(top_k_index), "Routing indices do not match top-k indices"
 
         final_hidden_states = self.experts(hidden_states, top_k_index, all_probs).reshape(
