@@ -533,10 +533,10 @@ class OLMoEAdapter(ModelAdapter):
         block.mlp.OlmoeExperts = OlmoeAllExpertsLayer
 
         # Free the old weights immediately
-        del block.mlp.experts
+        # del block.mlp.experts
         torch.cuda.empty_cache()
 
-        print(block.mlp.OlmoeExperts)
+        # print(block.mlp.OlmoeExperts)
 
 
 
