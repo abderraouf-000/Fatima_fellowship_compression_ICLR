@@ -211,7 +211,7 @@ class OlmoeAllExperts(OlmoeExperts):
                 )
 
                 expert_contribution_scores[expert_idx] = expert_contribution;
-                self.routing_weight_to_contribution[expert_idx] = expert_contribution
+                # self.routing_weight_to_contribution[expert_idx] = expert_contribution
 
             # print(f"avg_routing_score: {avg_routing_score}")
 
