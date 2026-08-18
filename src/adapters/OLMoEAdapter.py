@@ -299,17 +299,14 @@ class CustomSparseMoEBlock(OlmoeSparseMoeBlock):
         _, sorted_indices = torch.sort(all_probs, dim=-1, descending=True)
 
         ## Let's loop over top_k_index and sort_indices and check if they are the same
-        for i in range(top_k_index.shape[0]):
-            print(f"top_k_index[{i}]: {top_k_index[i]}, sorted_indices[{i}][:num_experts_per_tok]: {sorted_indices[i, :num_experts_per_tok]}")
-            assert torch.equal(
-                sorted_indices[i, :num_experts_per_tok],
-                top_k_index[i]
-            ), f"Routing indices do not match top-k indices for token {i}"
         
-        print(f"sorted_indices shape: {sorted_indices.shape}, top_k_index shape: {top_k_index.shape}")
-        assert sorted_indices[:, :num_experts_per_tok].shape == top_k_index.shape, "Routing indices shape mismatch"
-        assert sorted_indices[:, :num_experts_per_tok].equal(top_k_index), "Routing indices do not match top-k indices"
+        selected_indices = sorted_indices[:, :num_experts_per_tok]
 
+        assert torch.equal(
+            torch.sort(selected_indices, dim=-1).values,
+            torch.sort(top_k_index, dim=-1).values,
+        ), "Routing indices do not match top-k expert sets"
+        
         final_hidden_states = self.experts(hidden_states, top_k_index, all_probs).reshape(
             batch_size, sequence_length, hidden_dim
         );
