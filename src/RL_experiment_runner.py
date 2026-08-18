@@ -114,8 +114,6 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
     dataset_experiments_directories = {};
 
-
-
     # for dataset in calibration_datasets:
 
 
@@ -126,6 +124,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     #     # )
 
     for layer_idx in range(n_layers):
+
         moe_block = model.model.layers[layer_idx].mlp
         moe_block.__class__ = CustomSparseMoEBlock
         adapter.replace_OMoEExperts(layer_idx)
@@ -140,7 +139,9 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         "save_gate_logits": False,  # Gate logits / router probabilities & KL divergence
         "save_correlation": False,  # Correlation matrices & Pearson correlation
         "save_attention": False,  # Attention activations & Frobenius distance
-    }
+    };
+
+
 
     for start_idx in range(0, n_layers, layers_per_step):
         print(
@@ -160,6 +161,9 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         attention_activations_merged = None
 
 
+
+
+
         gate_logits, experts_activations, attention_activations = load_calibs(
             adapter=adapter,
             n_samples=config.calib_size,
@@ -168,6 +172,8 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             target_layers=target_layers,
             include_answers=adapter.config.include_answers,
         )
+
+
 
 
 

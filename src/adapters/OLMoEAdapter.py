@@ -231,12 +231,17 @@ class OlmoeAllExperts(OlmoeExperts):
             # print(f"avg_routing_score: {avg_routing_score}")
 
         # Save for plotting later, e.g.:
-        plt.scatter(avg_routing_score.cpu(), expert_contribution_scores.cpu())
+
+        ## Here, the eight selected experts should be red colored, and the rest should be blue colored. The x-axis is the average routing score, and the y-axis is the contribution metric.
+        
+        plt.scatter(avg_routing_score.cpu(), expert_contribution_scores.cpu());
+
+
         plt.xlabel("Avg routing score"); plt.ylabel("Expert contribution")
 
         self.avg_routing_score = avg_routing_score;
         self.expert_contribution_scores = expert_contribution_scores;
-        plt.savefig("routing_contribution_scatter.png")
+        plt.savefig(f"routing_contribution_scatter_{self.layer_idx}.png")
 
         
 
@@ -306,12 +311,14 @@ class CustomSparseMoEBlock(OlmoeSparseMoeBlock):
             torch.sort(selected_indices, dim=-1).values,
             torch.sort(top_k_index, dim=-1).values,
         ), "Routing indices do not match top-k expert sets"
-        
+
         final_hidden_states = self.experts(hidden_states, top_k_index, all_probs).reshape(
             batch_size, sequence_length, hidden_dim
         );
 
         return final_hidden_states
+
+
 
 
 
@@ -583,6 +590,8 @@ class OLMoEAdapter(ModelAdapter):
 
         OlmoeAllExpertsLayer.load_state_dict(old_sd, assign=True, strict=True)
         OlmoeAllExpertsLayer.to(device=device, dtype=dtype)
+
+        OlmoeAllExpertsLayer.layer_idx = layer_idx
 
         for key, old_tensor in old_sd.items():
             assert torch.equal(old_tensor, OlmoeAllExpertsLayer.state_dict()[key])
