@@ -516,30 +516,27 @@ class OLMoEAdapter(ModelAdapter):
 
         block = self.get_transformer_blocks()[layer_idx]
 
-
         device = block.mlp.experts.gate_up_proj.device
         dtype = block.mlp.experts.gate_up_proj.dtype
 
+        # Build on meta device -> zero memory cost for the random init
+        with torch.device("meta"):
+            OlmoeAllExpertsLayer = OlmoeAllExperts(self.model.config)
 
-        OlmoeAllExpertsLayer = OlmoeAllExperts(self.model.config).to(
-            device=device,
-            dtype=dtype,
-        );
-
-
-        # Copy ORIGINAL pretrained weights
-        OlmoeAllExpertsLayer.load_state_dict(block.mlp.experts.state_dict())
-
+        # assign=True: tensors from the state_dict are used directly
+        # (no separate allocate-then-copy step)
+        OlmoeAllExpertsLayer.load_state_dict(
+            block.mlp.experts.state_dict(), assign=True, strict=True
+        )
+        OlmoeAllExpertsLayer.to(device=device, dtype=dtype)
 
         block.mlp.OlmoeExperts = OlmoeAllExpertsLayer
 
+        # Free the old weights immediately
+        del block.mlp.experts
+        torch.cuda.empty_cache()
 
-        for key in block.mlp.experts.state_dict():
-            assert torch.equal(
-                block.mlp.experts.state_dict()[key], OlmoeAllExpertsLayer.state_dict()[key]
-            )
         print(block.mlp.OlmoeExperts)
-
 
 
 
