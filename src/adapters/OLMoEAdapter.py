@@ -287,23 +287,24 @@ class CustomSparseMoEBlock(OlmoeSparseMoeBlock):
         super().__init__(config)
 
     def forward(self, hidden_states: torch.Tensor) -> torch.Tensor:
+        num_experts_per_tok = 8;
         batch_size, sequence_length, hidden_dim = hidden_states.shape
         hidden_states = hidden_states.view(-1, hidden_dim)
         all_logits, top_k_weights, top_k_index = self.gate(hidden_states)
         ## apply softmax to all_logits to get the routing probabilities for all experts
-        all_probs = torch.nn.functional.softmax(all_logits, dtype=all_logits.dtype, dim=-1);
+        all_probs = torch.nn.functional.softmax(all_logits, dtype=torch.float, dim=-1);
 
         ## here the first 8 experts weights in all_probs == top_k_weights, you should assert that, you should first sort all_probs and then compare the first 8 experts weights with top_k_weights
         sorted_probs, sorted_indices = torch.sort(all_probs, dim=-1, descending=True)
 
-        print(f"sorted_probs[:, :self.config.num_experts_per_tok]: {sorted_probs[:, :self.config.num_experts_per_tok]}")
+        print(f"sorted_probs[:, :self.config.num_experts_per_tok]: {sorted_probs[:, :num_experts_per_tok]}")
         print(f"top_k_weights: {top_k_weights}")
 
-        print(f"sorted_indices[:, :self.config.num_experts_per_tok]: {sorted_indices[:, :self.config.num_experts_per_tok]}")
+        print(f"sorted_indices[:, :self.config.num_experts_per_tok]: {sorted_indices[:, :num_experts_per_tok]}")
         print(f"top_k_index: {top_k_index}")
 
-        assert torch.allclose(sorted_probs[:, :self.config.num_experts_per_tok], top_k_weights), "Routing probabilities do not match top-k weights"
-        assert sorted_indices[:, :self.config.num_experts_per_tok].equal(top_k_index), "Routing indices do not match top-k indices"
+        assert torch.allclose(sorted_probs[:, :num_experts_per_tok], top_k_weights), "Routing probabilities do not match top-k weights"
+        assert sorted_indices[:, :num_experts_per_tok].equal(top_k_index), "Routing indices do not match top-k indices"
 
         final_hidden_states = self.experts(hidden_states, top_k_index, all_probs).reshape(
             batch_size, sequence_length, hidden_dim
