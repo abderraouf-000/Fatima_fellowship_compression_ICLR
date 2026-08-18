@@ -206,8 +206,10 @@ class OlmoeAllExperts(OlmoeExperts):
                 expert_contribution_scores[expert_idx] = expert_contribution
                 self.routing_weight_to_contribution[expert_idx] = expert_contribution
 
-            print(f"routing_weight_to_contribution: {self.routing_weight_to_contribution.shape}")
-            print(f"avg_routing_score: {avg_routing_score.shape}")
+            print(f"routing_weight_to_contribution: {self.routing_weight_to_contribution[0].shape}")
+            print(f"routing_weight_to_contribution: {self.routing_weight_to_contribution}")
+            print(f"avg_routing_score: {avg_routing_score[0].shape}")
+            print(f"avg_routing_score: {avg_routing_score}")
 
         # Save for plotting later, e.g.:
         plt.scatter(avg_routing_score.cpu(), expert_contribution_scores.cpu())
