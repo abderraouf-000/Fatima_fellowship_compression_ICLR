@@ -142,6 +142,11 @@ class OlmoeAllExperts(OlmoeExperts):
         # Compute every expert for EVERY token.
         # =========================================================
 
+        self.routing_weight_to_contribution = {}
+
+
+
+
         self.routing_scores = (
             all_experts_routing_weights.detach()
         );
@@ -201,8 +206,10 @@ class OlmoeAllExperts(OlmoeExperts):
                 )
 
                 expert_contribution_scores[expert_idx] = expert_contribution;
+                self.routing_weight_to_contribution[expert_idx] = expert_contribution
 
-            print(f"expert_contribution_scores: {expert_contribution_scores.shape}")
+            print(f"routing_weight_to_contribution: {expert_contribution_scores.shape}")
+            print(f"routing_weight_to_contribution: {self.routing_weight_to_contribution}")
             print(f"avg_routing_score: {avg_routing_score.shape}")
             # print(f"avg_routing_score: {avg_routing_score}")
 

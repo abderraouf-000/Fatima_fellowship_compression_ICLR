@@ -139,17 +139,17 @@ def test_olmoe_all_experts():
     # ============================================================
 
     assert len(
-        model.expert_contribution_scores
+        model.routing_weight_to_contribution
     ) == config.num_experts
 
     for expert_idx in range(config.num_experts):
 
         assert expert_idx in (
-            model.expert_contribution_scores
+            model.routing_weight_to_contribution
         )
 
         contribution = (
-            model.expert_contribution_scores[
+            model.routing_weight_to_contribution[
                 expert_idx
             ]
         )
