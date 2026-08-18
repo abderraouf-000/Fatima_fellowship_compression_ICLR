@@ -1,3 +1,5 @@
+from src.Experiments.RL_modeling.subspace_contribution import activation_subspace_explained
+
 from .model_adapter import (
     ModelAdapter,
     MLPComponents,
@@ -17,7 +19,235 @@ from torch import Tensor
 from src.model_utils import calib_device
 
 from transformers.models.olmoe.modeling_olmoe import OlmoeTopKRouter
+from transformers.models.olmoe.modeling_olmoe import OlmoeExperts
 import torch.nn.functional as F
+
+
+
+
+
+
+
+
+
+class OlmoeAllExperts(OlmoeExperts):
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        # Will contain:
+        # [num_tokens, num_experts, intermediate_dim]
+        self.all_expert_activations = None
+
+        # Will contain:
+        # [num_tokens, num_experts]
+        self.all_expert_activation_norms = None
+
+    def forward(
+        self,
+        hidden_states: torch.Tensor,
+        top_k_index: torch.Tensor,
+        all_experts_routing_weights: torch.Tensor,
+    ) -> torch.Tensor:
+
+
+
+
+        final_hidden_states = torch.zeros_like(hidden_states)
+
+        # ---------------------------------------------------------
+        # 1. Normal MoE routing information
+        # ---------------------------------------------------------
+        with torch.no_grad():
+            expert_mask = torch.nn.functional.one_hot(
+                top_k_index,
+                num_classes=self.num_experts
+            )
+
+            # [num_tokens, top_k, num_experts]
+            #       ->
+            # [num_experts, top_k, num_tokens]
+            expert_mask = expert_mask.permute(2, 1, 0);
+
+
+            expert_hit = torch.greater(
+                expert_mask.sum(dim=(-1, -2)),
+                0
+            ).nonzero()
+
+
+        # ---------------------------------------------------------
+        # 3. Normal sparse MoE computation
+        # ---------------------------------------------------------
+        for expert_idx in expert_hit:
+
+            expert_idx = expert_idx[0]
+
+            if expert_idx == self.num_experts:
+                continue
+
+            top_k_pos, token_idx = torch.where(
+                expert_mask[expert_idx]
+            )
+
+            current_state = hidden_states[token_idx]
+
+            gate, up = nn.functional.linear(
+                current_state,
+                self.gate_up_proj[expert_idx]
+            ).chunk(2, dim=-1)
+
+            current_hidden_states = (
+                self.act_fn(gate) * up
+            )
+
+            current_hidden_states = nn.functional.linear(
+                current_hidden_states,
+                self.down_proj[expert_idx]
+            )
+
+            # IMPORTANT:
+            # use the top-k routing weights here
+            current_hidden_states = (
+                current_hidden_states
+                * all_experts_routing_weights[
+                    token_idx,
+                    top_k_pos,
+                    None
+                ]
+            )
+
+            final_hidden_states.index_add_(
+                0,
+                token_idx,
+                current_hidden_states.to(
+                    final_hidden_states.dtype
+                )
+            )
+
+
+
+
+
+
+
+
+
+
+
+        # =========================================================
+        # 2. Analysis
+        #
+        # Compute every expert for EVERY token.
+        # =========================================================
+
+        self.routing_weight_to_contribution = {}
+
+        self.routing_scores = (
+            all_experts_routing_weights.detach()
+        )
+
+        num_tokens = hidden_states.shape[0]
+
+
+
+        self.expert_output_norms = torch.zeros(
+            num_tokens,
+            self.num_experts,
+            device=hidden_states.device,
+            dtype=torch.float32,
+        )
+
+
+
+
+
+
+        with torch.no_grad():
+
+            for expert_idx in range(self.num_experts):
+
+                # -------------------------------------------------
+                # Every token is evaluated by this expert.
+                # -------------------------------------------------
+
+                current_state = hidden_states;
+
+                # Gate + Up
+                gate, up = nn.functional.linear(
+                    current_state,
+                    self.gate_up_proj[expert_idx],
+                ).chunk(2, dim=-1)
+
+                intermediate_activation = (
+                    self.act_fn(gate) * up
+                )
+
+                # -------------------------------------------------
+                # IMPORTANT:
+                #
+                # activation must be [T, hidden_dim]
+                # because final_hidden_states is [T, hidden_dim].
+                #
+                # Therefore we apply down_proj.
+                # -------------------------------------------------
+
+                activation = nn.functional.linear(
+                    intermediate_activation,
+                    self.down_proj[expert_idx],
+                )
+
+                # -------------------------------------------------
+                # Routing score for this expert for every token
+                #
+                # [T]
+                # -------------------------------------------------
+
+                routing_weights = all_experts_routing_weights[
+                    :, expert_idx
+                ]
+
+                # -------------------------------------------------
+                # Actual contribution of this expert
+                #
+                # c[t,e] = routing_score[t,e] * expert_output[t,e]
+                #
+                # [T, hidden_dim]
+                # -------------------------------------------------
+
+
+                self.expert_output_norms[
+                    :, expert_idx
+                ] = activation.norm(
+                    p=2,
+                    dim=-1,
+                )
+
+
+                expert_contribution = activation_subspace_explained(
+                    MLP_activations=final_hidden_states,
+                    Expert_activations=activation,
+                    rank=8,
+                )
+
+                self.routing_weight_to_contribution[
+                    expert_idx
+                ] = expert_contribution
+
+
+
+
+        return final_hidden_states
+
+
+
+
+
+
+
+
+
+
 
 
 class PrunableOlmoeTopKRouter(OlmoeTopKRouter):
@@ -47,6 +277,18 @@ class PrunableOlmoeTopKRouter(OlmoeTopKRouter):
 ## Do not forget to copy the weights to the new module.
 
 
+
+
+
+
+
+
+
+
+
+
+
+
 class OLMoEAdapter(ModelAdapter):
     @property
     def arch(self) -> str:
@@ -60,6 +302,23 @@ class OLMoEAdapter(ModelAdapter):
     ## TOTEST
     def get_n_inner(self) -> int:
         return self.model_config.hidden_size
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
     def register_hooks(
         self,
@@ -95,18 +354,54 @@ class OLMoEAdapter(ModelAdapter):
             )
         )
 
+
+
         ## TODO (Abderraouf): Add manual hooks for internal layers.
 
         # handles.append(block.mlp.experts.down_proj.register_forward_hook(self._make_down_proj_hook(layer_idx, down_activations))); ## 2048
+
+
+
+
+
+
+
+
+
+
 
     def on_batch_end_step(self, layer_idx, x_in, cov_x_list):
         cov_x_list[layer_idx] += torch.sum(x_in.mT @ x_in, dim=0).to(
             device=calib_device
         )
 
+
+
+
+
+
+
+
+
+
+
+
+
+
     def get_mlp_components(self, layer_idx: int) -> MLPComponents:
         block = self.get_transformer_blocks()[layer_idx]
         return MLPComponents(block=block, up_proj=block.fc1, down_proj=block.fc2)
+
+
+
+
+
+
+
+
+
+
+
 
     ## DONE
     def get_mlp_tensors(
@@ -221,16 +516,34 @@ class OLMoEAdapter(ModelAdapter):
         W_o = block.self_attn.out_proj.weight
         return W_v, W_o
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     def replace_router(self, experts_set_to_replace, layer_idx):
+
         block = self.get_transformer_blocks()[layer_idx]
 
         old_router = block.mlp.gate
+
+
 
         # Create same architecture as original router
         prunable_router = PrunableOlmoeTopKRouter(self.model.config).to(
             device=old_router.weight.device,
             dtype=old_router.weight.dtype,
-        )
+        );
+
 
         # Copy ORIGINAL pretrained weights
         prunable_router.load_state_dict(old_router.state_dict())
@@ -247,6 +560,16 @@ class OLMoEAdapter(ModelAdapter):
                 old_router.state_dict()[key], prunable_router.state_dict()[key]
             )
         print(block.mlp)
+
+
+
+
+
+
+
+
+
+
 
     def calibrate_model(
         self,
