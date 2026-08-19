@@ -116,7 +116,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
     layers_per_step = 48
 
-    layer_idx_to_prune = 12;
+    layer_idx_to_prune = 13;
 
 
 
@@ -166,7 +166,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
 
     pruning_path = Path(f"./src/experts_pruning_sets/{adapter.config.dataset}/most_frequent_top8_drop6.pkl");
-    prune_experts = False;
+    prune_experts = True;
 
 
     if pruning_path.exists() and prune_experts:
