@@ -114,7 +114,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
     layers_per_step = 48
 
-    layer_idx_to_prune = 10;
+    layer_idx_to_prune = 15;
 
 
     # for layer_idx in range(n_layers):
@@ -155,9 +155,9 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
 
     pruning_path = Path("./src/experts_pruning_sets/GSM8K/most_frequent_top8_drop6.pkl");
-    prune_experts = False;
+    prune_experts = True;
 
-    
+
     if pruning_path.exists() and prune_experts:
         with open(pruning_path, "rb") as f:
             frequent_experts_per_calibration = pickle.load(f)['pruning_sets']
