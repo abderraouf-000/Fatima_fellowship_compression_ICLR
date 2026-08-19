@@ -10,7 +10,7 @@ from src.main_utilities import (
 
 import torch
 
-from src.mc_eval import mc_eval
+from src.mc_eval import evaluate_model, mc_eval
 from src.model_utils import start_memory_usage_worker
 from src.calibration import load_calibs
 import itertools
@@ -28,6 +28,7 @@ import pickle
 # from src.eval import (
 #     compute_perplexity,
 # )
+from argparse import Namespace
 
 
 from src.model_utils import (
@@ -196,8 +197,18 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
 
 
+        args = Namespace(
+            model=None,
+            batch_size=8,
+            tasks=["mmlu"],
+            limit=0.1,
+        )
 
-        mc_eval(model=model)
+        evaluate_model(
+            args=args,
+            model=model,
+            tokenizer=tokenizer,
+        )
         
         gate_logits, experts_activations, attention_activations = load_calibs(
             adapter=adapter,
