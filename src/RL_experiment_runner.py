@@ -117,15 +117,23 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     layer_idx_to_prune = 15;
 
 
-    for layer_idx in range(n_layers):
+    # for layer_idx in range(n_layers):
         
-        moe_block = model.model.layers[layer_idx].mlp
-        moe_block.__class__ = CustomSparseMoEBlock
-        adapter.replace_OMoEExperts(layer_idx)
-        print(
-            f"Replacing OMoE experts is Done, "
-            f"layer: {layer_idx}"
-        )
+    #     moe_block = model.model.layers[layer_idx].mlp
+    #     moe_block.__class__ = CustomSparseMoEBlock
+    #     adapter.replace_OMoEExperts(layer_idx)
+    #     print(
+    #         f"Replacing OMoE experts is Done, "
+    #         f"layer: {layer_idx}"
+    #     )
+
+
+
+
+
+
+
+
 
     ## Let's prune the last layer:
 #     no_pruning_dirs = create_experiment_directories(
@@ -146,7 +154,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 #     )
 
 
-    pruning_path = Path("./src/experts_pruning_sets/most_frequent_top8_drop6.pkl");
+    pruning_path = Path("./src/experts_pruning_sets/GSM8K/most_frequent_top8_drop6.pkl");
 
     if pruning_path.exists():
         with open(pruning_path, "rb") as f:
