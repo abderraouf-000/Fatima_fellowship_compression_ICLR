@@ -142,34 +142,12 @@ class OlmoeAllExperts(OlmoeExperts):
             )
 
 
-
-
-
-
-        # =========================================================
-        # 2. Analysis
-        #
-        # Compute every expert for EVERY token.
-        # =========================================================
-
-
         self.routing_scores = (
             all_experts_routing_weights.detach()
         );
 
 
-
-
         num_tokens = hidden_states.shape[0]
-
-
-
-        # -------------------------------------------------
-        # Storage for the plot: one point per expert
-        #   x = avg routing score assigned to this expert (across tokens)
-        #   y = contribution metric for this expert
-        # -------------------------------------------------
-
 
         avg_routing_score = torch.zeros(self.num_experts, device=hidden_states.device);
 
@@ -213,7 +191,6 @@ class OlmoeAllExperts(OlmoeExperts):
                 )
 
                 expert_contribution_scores[expert_idx] = expert_contribution;
-                # self.routing_weight_to_contribution[expert_idx] = expert_contribution
 
             # print(f"avg_routing_score: {avg_routing_score}")
 
@@ -310,7 +287,7 @@ class OlmoeAllExperts(OlmoeExperts):
 
 
         plt.xlabel("Average routing score")
-        plt.ylabel("Expert contribution")
+        plt.ylabel("Explained final activation subspace")
         plt.title(f"Layer {self.layer_idx}")
 
         plt.tight_layout()

@@ -117,20 +117,31 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     layer_idx_to_prune = 12;
 
 
-    for layer_idx in range(n_layers):
+
+
+    # Let's prune the last layer:
+    # subspace_explainability_dirs = create_experiment_directories(
+    # output_root=config.output_dir,
+    # dataset=config.dataset,
+    # experiment_name="subspace_explainability",
+    # )
+
+
+
+
+
+    # for layer_idx in range(n_layers):
         
-        moe_block = model.model.layers[layer_idx].mlp
+    #     moe_block = model.model.layers[layer_idx].mlp
 
-        moe_block.__class__ = CustomSparseMoEBlock
+    #     moe_block.__class__ = CustomSparseMoEBlock
 
-        adapter.replace_OMoEExperts(layer_idx);
+    #     adapter.replace_OMoEExperts(layer_idx)
 
-        print(
-            f"Replacing OMoE experts is Done, "
-            f"layer: {layer_idx}"
-        )
-
-
+    #     print(
+    #         f"Replacing OMoE experts is Done, "
+    #         f"layer: {layer_idx}"
+    #     )
 
 
 
@@ -138,12 +149,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
 
 
-    ## Let's prune the last layer:
-#     no_pruning_dirs = create_experiment_directories(
-#     output_root=config.output_dir,
-#     dataset=config.dataset,
-#     experiment_name="no_pruning",
-#     )
+
 
 
 #     pruning_path = (
@@ -157,7 +163,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 #     )
 
 
-    pruning_path = Path("./src/experts_pruning_sets/GSM8K/most_frequent_top8_drop6.pkl");
+    pruning_path = Path(f"./src/experts_pruning_sets/{adapter.config.dataset}/most_frequent_top8_drop6.pkl");
     prune_experts = False;
 
 
@@ -213,15 +219,15 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         args = Namespace(
             model=None,
             batch_size=1,
-            tasks=["gsm8k"],
-            limit=0.1,
+            tasks=["humaneval"],
+            limit=1.0,
         )
 
-        # evaluate_model(
-        #     args=args,
-        #     model=model,
-        #     tokenizer=tokenizer,
-        # )
+        evaluate_model(
+            args=args,
+            model=model,
+            tokenizer=tokenizer,
+        )
         
         gate_logits, experts_activations, attention_activations = load_calibs(
             adapter=adapter,
