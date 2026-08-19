@@ -114,7 +114,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
     layers_per_step = 48
 
-    layer_idx_to_prune = 13;
+    layer_idx_to_prune = 12;
 
 
     # for layer_idx in range(n_layers):
