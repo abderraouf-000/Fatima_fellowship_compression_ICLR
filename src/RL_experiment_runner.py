@@ -10,7 +10,7 @@ from src.main_utilities import (
 
 import torch
 
-from src.mc_eval import evaluate_model, mc_eval
+from src.mc_eval import evaluate_model
 from src.model_utils import start_memory_usage_worker
 from src.calibration import load_calibs
 import itertools
