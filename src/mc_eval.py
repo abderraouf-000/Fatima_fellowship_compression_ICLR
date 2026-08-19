@@ -85,7 +85,7 @@ if __name__ == '__main__':
             random_seed=0,
             numpy_random_seed=1234,
             torch_random_seed=1234,
-            limit=200,
+            limit=0.1,
 
         );
 
