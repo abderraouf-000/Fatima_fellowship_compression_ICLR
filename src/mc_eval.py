@@ -83,6 +83,8 @@ def evaluate_model(args, model=None, tokenizer=None):
             numpy_random_seed=1234,
             torch_random_seed=1234,
             limit=args.limit,
+            confirm_run_unsafe_code=True,
+
         )
 
         print(make_table(results))

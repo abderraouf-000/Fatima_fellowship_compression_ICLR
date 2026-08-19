@@ -38,7 +38,6 @@ from src.model_utils import (
 import os
 
 os.environ["HF_ALLOW_CODE_EVAL"] = "1"
-os.environ["confirm_run_unsafe_code"] = "True"
 
 from src.adapters.model_adapter import ModelAdapter
 from src.adapters.CompressionConfig import CompressionConfig
