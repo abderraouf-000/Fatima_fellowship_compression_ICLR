@@ -209,7 +209,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             model=None,
             batch_size=1,
             tasks=["gsm8k"],
-            limit=0.5,
+            limit=0.1,
         )
 
         evaluate_model(
