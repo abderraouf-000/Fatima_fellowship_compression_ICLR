@@ -82,7 +82,7 @@ def evaluate_model(args, model=None, tokenizer=None):
             random_seed=0,
             numpy_random_seed=1234,
             torch_random_seed=1234,
-            limit=args.limit,
+            limit=args.limit if args.limit is not None else None,
             confirm_run_unsafe_code=True,
 
         )

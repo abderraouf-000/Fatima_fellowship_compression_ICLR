@@ -222,7 +222,8 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             model=None,
             batch_size=1,
             tasks=["humaneval"],
-            # limit=1.0,
+            limit=None,
+            confirm_run_unsafe_code=True,
         )
 
         evaluate_model(
