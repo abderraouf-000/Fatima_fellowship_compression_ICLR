@@ -22,7 +22,7 @@ from transformers import AutoTokenizer, AutoModelForCausalLM
 from lm_eval import evaluator
 from lm_eval.models.huggingface import HFLM
 from lm_eval.utils import make_table
-from config import init_config
+from src.config import init_config
 
 
 
