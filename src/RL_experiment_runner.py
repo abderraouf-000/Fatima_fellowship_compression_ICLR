@@ -155,8 +155,10 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
 
     pruning_path = Path("./src/experts_pruning_sets/GSM8K/most_frequent_top8_drop6.pkl");
+    prune_experts = False;
 
-    if pruning_path.exists():
+    
+    if pruning_path.exists() and prune_experts:
         with open(pruning_path, "rb") as f:
             frequent_experts_per_calibration = pickle.load(f)['pruning_sets']
 
