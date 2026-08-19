@@ -208,8 +208,8 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         args = Namespace(
             model=None,
             batch_size=1,
-            tasks=["mmlu"],
-            limit=0.1,
+            tasks=["gsm8k"],
+            limit=0.5,
         )
 
         evaluate_model(
