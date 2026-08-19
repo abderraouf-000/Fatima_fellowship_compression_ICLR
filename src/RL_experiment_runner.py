@@ -10,6 +10,7 @@ from src.main_utilities import (
 
 import torch
 
+from src.mc_eval import mc_eval
 from src.model_utils import start_memory_usage_worker
 from src.calibration import load_calibs
 import itertools
@@ -126,33 +127,31 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         )
 
     ## Let's prune the last layer:
-    no_pruning_dirs = create_experiment_directories(
-    output_root=config.output_dir,
-    dataset=config.dataset,
-    experiment_name="no_pruning",
-    )
-
-# pruning-experiments/OLMoE_saving/alpaca/no_pruning/pruning_statistics/experts_pruning_sets
-# /outputs/OLMoE_saving/GSM8K/no_pruning/pruning_statistics/experts_pruning_sets/frequent_top8_drop6.pkl
+#     no_pruning_dirs = create_experiment_directories(
+#     output_root=config.output_dir,
+#     dataset=config.dataset,
+#     experiment_name="no_pruning",
+#     )
 
 
+#     pruning_path = (
+#     no_pruning_dirs["pruning_statistics"]
+#     / "experts_pruning_sets"
+#     / (
+#         f"{config.pruning_strategy}_top"
+#         f"{adapter.config.router_top_k}_drop"
+#         f"{adapter.config.n_prune}.pkl"
+#     )
+#     )
 
 
-    pruning_path = (
-    no_pruning_dirs["pruning_statistics"]
-    / "experts_pruning_sets"
-    / (
-        f"{config.pruning_strategy}_top"
-        f"{adapter.config.router_top_k}_drop"
-        f"{adapter.config.n_prune}.pkl"
-    )
-)
+    pruning_path = Path("./src/experts_pruning_sets/most_frequent_top8_drop6.pkl");
 
     if pruning_path.exists():
         with open(pruning_path, "rb") as f:
             frequent_experts_per_calibration = pickle.load(f)['pruning_sets']
 
-    
+        print(f"Frequent experts per calibration: {frequent_experts_per_calibration}")
         experts_to_prune = set(
                     frequent_experts_per_calibration[layer_idx_to_prune]
                 )
@@ -198,7 +197,8 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
 
 
-
+        mc_eval(model=model)
+        
         gate_logits, experts_activations, attention_activations = load_calibs(
             adapter=adapter,
             n_samples=config.calib_size,

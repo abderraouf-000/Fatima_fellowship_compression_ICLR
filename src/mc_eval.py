@@ -27,12 +27,7 @@ from src.config import init_config
 
 
 
-logging.getLogger('lm_eval').setLevel(logging.ERROR)
-
-
-if __name__ == '__main__':
-
-
+def mc_eval(model = None):
     args = init_config(mode='eval', verbose=True)
 
     # Load tokenizer and model
@@ -45,14 +40,16 @@ if __name__ == '__main__':
         tokenizer.pad_token_id = tokenizer.eos_token_id;
 
 
-
-    model = AutoModelForCausalLM.from_pretrained(
-        model_name,
-        torch_dtype='auto',
-        device_map='auto',
-        low_cpu_mem_usage=True,  # allow loading on meta device for eval
-    ).eval();
-
+    if model is None:
+        model = AutoModelForCausalLM.from_pretrained(
+            model_name,
+            torch_dtype='auto',
+            device_map='auto',
+            low_cpu_mem_usage=True,  # allow loading on meta device for eval
+        ).eval();
+    else:
+        print('Using provided model for evaluation', flush=True)
+        model = model.eval()
 
     assert args.task not in [None, 'none'], 'Please specify the task(s) for evaluation'
     tasks = [t.replace(' ', '') for t in args.task.split(',') if len(t.replace(' ', '')) > 0]
@@ -118,3 +115,13 @@ if __name__ == '__main__':
         print(f'{task}: {score:.4f}', flush=True)
     print(f'\nAvg +- std score over {len(tasks)} tasks: '
           f'{np.mean(scores):.4f} +- {np.std(scores):.4f}', flush=True)
+
+logging.getLogger('lm_eval').setLevel(logging.ERROR)
+
+
+if __name__ == '__main__':
+    mc_eval()
+
+
+
+
