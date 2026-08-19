@@ -112,18 +112,8 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
     layers_per_step = 48
 
-    dataset_experiments_directories = {};
+    layer_idx_to_prune = 15;
 
-
-
-    # for dataset in calibration_datasets:
-
-
-    #     # dataset_experiments_directories[dataset] = create_experiment_directories(
-    #     #     output_root=config.output_dir,
-    #     #     dataset=dataset,
-    #     #     experiment_name=config.experiment_name,
-    #     # )
 
     for layer_idx in range(n_layers):
         
@@ -133,6 +123,49 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         print(
             f"Replacing OMoE experts is Done, "
             f"layer: {layer_idx}"
+        )
+
+    ## Let's prune the last layer:
+    no_pruning_dirs = create_experiment_directories(
+    output_root=config.output_dir,
+    dataset=config.dataset,
+    experiment_name="no_pruning",
+    )
+
+# pruning-experiments/OLMoE_saving/alpaca/no_pruning/pruning_statistics/experts_pruning_sets
+# /outputs/OLMoE_saving/GSM8K/no_pruning/pruning_statistics/experts_pruning_sets/frequent_top8_drop6.pkl
+
+
+
+
+    pruning_path = (
+    no_pruning_dirs["pruning_statistics"]
+    / "experts_pruning_sets"
+    / (
+        f"{config.pruning_strategy}_top"
+        f"{adapter.config.router_top_k}_drop"
+        f"{adapter.config.n_prune}.pkl"
+    )
+)
+
+    if pruning_path.exists():
+        with open(pruning_path, "rb") as f:
+            frequent_experts_per_calibration = pickle.load(f)['pruning_sets']
+
+    
+        experts_to_prune = set(
+                    frequent_experts_per_calibration[layer_idx_to_prune]
+                )
+
+        adapter.replace_router(
+            experts_to_prune,
+            layer_idx_to_prune,
+        )
+
+        print(
+            f"Pruning done for calibration: {adapter.config.dataset}, "
+            f"layer: {layer_idx_to_prune}, "
+            f"experts: {experts_to_prune}"
         )
 
 

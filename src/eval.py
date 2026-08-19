@@ -1,23 +1,14 @@
 import logging
 import math
-import time
 
 import numpy as np
 import torch
 from datasets import load_dataset, concatenate_datasets
 
 
-from src.adapters.model_adapter import MLPComponents, ModelAdapter
-
 import random
 
 logger = logging.getLogger("MoDeGPT")
-
-
-
-
-
-
 
 
 def load_c4(tokenizer, texts, n_samples):
@@ -36,36 +27,56 @@ def load_c4(tokenizer, texts, n_samples):
     return calib_samples
 
 
-
-
-
-
-
-
-
-
-def load_calibration_texts(calib_size, model, tokenizer, batch_size: int, dataset="wikitext", include_answers=False, include_question = True):
-
+def load_calibration_texts(
+    calib_size,
+    model,
+    tokenizer,
+    batch_size: int,
+    dataset="wikitext",
+    include_answers=False,
+    include_question=True,
+):
     ## MATHEMATICAL REASONING
+
     if dataset == "GSM8K":
         return load_prose_gsm8k_texts(
-            calib_size=calib_size, model=model, tokenizer=tokenizer, batch_size=batch_size, include_answers=include_answers, answer_field = "mathematical_answer", include_question = include_question
+            calib_size=calib_size,
+            model=model,
+            tokenizer=tokenizer,
+            batch_size=batch_size,
+            include_answers=include_answers,
+            answer_field="mathematical_answer",
+            include_question=include_question,
         )
-    
+
     elif dataset == "alpaca":
         return load_alpaca_texts(
-            calib_size=calib_size, model=model, tokenizer=tokenizer, batch_size=batch_size, include_answers=include_answers
-        );
+            calib_size=calib_size,
+            model=model,
+            tokenizer=tokenizer,
+            batch_size=batch_size,
+            include_answers=include_answers,
+        )
 
     elif dataset == "CodeAlpaca":
         return load_alpaca_texts(
-            calib_size=calib_size, model=model, tokenizer=tokenizer, batch_size=batch_size, include_answers=include_answers, dataset_type="codealpaca"
-        );
+            calib_size=calib_size,
+            model=model,
+            tokenizer=tokenizer,
+            batch_size=batch_size,
+            include_answers=include_answers,
+            dataset_type="codealpaca",
+        )
 
     elif dataset == "codealpaca_prose":
         return load_alpaca_texts(
-            calib_size=calib_size, model=model, tokenizer=tokenizer, batch_size=batch_size, include_answers=include_answers, dataset_type="codealpaca_prose"
-        );
+            calib_size=calib_size,
+            model=model,
+            tokenizer=tokenizer,
+            batch_size=batch_size,
+            include_answers=include_answers,
+            dataset_type="codealpaca_prose",
+        )
 
     elif dataset.startswith("alpaca_reformulated"):
         reformulation_rate = float(dataset.split("_")[-1]) / 100.0
@@ -79,16 +90,17 @@ def load_calibration_texts(calib_size, model, tokenizer, batch_size: int, datase
 
     elif dataset == "gsm8k_prose":
         return load_prose_gsm8k_texts(
-            calib_size=calib_size, model=model, tokenizer=tokenizer, batch_size=batch_size, include_answers=include_answers, include_question = include_question
+            calib_size=calib_size,
+            model=model,
+            tokenizer=tokenizer,
+            batch_size=batch_size,
+            include_answers=include_answers,
+            include_question=include_question,
         )
-
-    
 
     elif dataset == "wikitext":
         dataset_obj = load_dataset("wikitext", "wikitext-2-raw-v1", split="train")
         joined_texts = "\n\n".join(dataset_obj["text"])
-
-
 
     elif dataset == "c4":
         dataset_obj = load_dataset(
@@ -108,7 +120,9 @@ def load_calibration_texts(calib_size, model, tokenizer, batch_size: int, datase
 
     np.random.seed(1234)
     num_chunks = chunked.shape[0]
-    indices = np.random.choice(num_chunks, size=min(int(calib_size), num_chunks), replace=False)
+    indices = np.random.choice(
+        num_chunks, size=min(int(calib_size), num_chunks), replace=False
+    )
 
     batches = []
     for i in range(0, len(indices), batch_size):
@@ -116,25 +130,25 @@ def load_calibration_texts(calib_size, model, tokenizer, batch_size: int, datase
         batch_tensor = chunked[batch_ind]
         batches.append(batch_tensor.to("cuda"))
 
-
-
     return batches
 
 
-
-
-
-
-
-
-
-def load_GMS8K_prose_reformulated_texts(calib_size, model, tokenizer, batch_size: int, seed=1234):
-
+def load_GMS8K_prose_reformulated_texts(
+    calib_size, model, tokenizer, batch_size: int, seed=1234
+):
     def format_sample(sample):
         if tokenizer.chat_template is not None:
-            messages = [{"role": "user", "content": sample['question']}];
-            text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True, return_tensors="pt") + tokenizer.eos_token
-            return text;
+            messages = [{"role": "user", "content": sample["question"]}]
+            text = (
+                tokenizer.apply_chat_template(
+                    messages,
+                    tokenize=False,
+                    add_generation_prompt=True,
+                    return_tensors="pt",
+                )
+                + tokenizer.eos_token
+            )
+            return text
         else:
             ## Check if tokenizer has a chat template, if so, use it to format the sample
             return (
@@ -143,7 +157,6 @@ def load_GMS8K_prose_reformulated_texts(calib_size, model, tokenizer, batch_size
                 f"### Instruction:\n{sample['question']}\n\n"
                 f"### Response:\n"
             ) + tokenizer.eos_token
-
 
     dataset = load_dataset("openai/gsm8k", "main", split="train")
     max_length = min(2056, model.config.max_position_embeddings)
@@ -155,8 +168,10 @@ def load_GMS8K_prose_reformulated_texts(calib_size, model, tokenizer, batch_size
     for sample in dataset:
         text = format_sample(sample)
         # ids of shape [num_tokens of text]
-        ids = tokenizer(text, return_tensors=None, add_special_tokens=False)["input_ids"]
-        tokens.extend(ids);
+        ids = tokenizer(text, return_tensors=None, add_special_tokens=False)[
+            "input_ids"
+        ]
+        tokens.extend(ids)
         if len(tokens) >= n_tokens:
             print(f"Reached n_tokens: {n_tokens}, breaking loop.")
             break
@@ -176,46 +191,50 @@ def load_GMS8K_prose_reformulated_texts(calib_size, model, tokenizer, batch_size
     return batches
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-def load_prose_gsm8k_texts(calib_size, model, tokenizer, batch_size: int, seed=1234, include_answers=False, answer_field = "prose_answer", include_question = True):
-    
-    def format_sample(sample, answer_field ="prose_answer"):
-
+def load_prose_gsm8k_texts(
+    calib_size,
+    model,
+    tokenizer,
+    batch_size: int,
+    seed=1234,
+    include_answers=False,
+    answer_field="prose_answer",
+    include_question=True,
+):
+    def format_sample(sample, answer_field="prose_answer"):
         if tokenizer.chat_template is not None:
-            messages = [{"role": "user", "content": sample['question']},
-                        {"role": "assistant", "content": sample[answer_field] if include_answers else ""}];
+            messages = [
+                {"role": "user", "content": sample["question"]},
+                {
+                    "role": "assistant",
+                    "content": sample[answer_field] if include_answers else "",
+                },
+            ]
 
             if not include_question:
-                messages = [{"role": "assistant", "content": sample[answer_field] if include_answers else ""}];
+                messages = [
+                    {
+                        "role": "assistant",
+                        "content": sample[answer_field] if include_answers else "",
+                    }
+                ]
 
             elif not include_answers:
                 print("Answers are not included in the calibration texts")
-                messages = [{"role": "user", "content": sample['question']}]
+                messages = [{"role": "user", "content": sample["question"]}]
 
-            text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True, return_tensors="pt") + tokenizer.eos_token
+            text = (
+                tokenizer.apply_chat_template(
+                    messages,
+                    tokenize=False,
+                    add_generation_prompt=True,
+                    return_tensors="pt",
+                )
+                + tokenizer.eos_token
+            )
 
-            return text;
+            return text
 
-    
         else:
             ## Check if tokenizer has a chat template, if so, use it to format the sample
             return (
@@ -225,29 +244,30 @@ def load_prose_gsm8k_texts(calib_size, model, tokenizer, batch_size: int, seed=1
                 f"### Response:\n"
             ) + tokenizer.eos_token
 
+    dataset = load_dataset(
+        "json",
+        data_files={
+            "train": "src/calibration_datasets/custom_calibrations/gsm8k_prose_answers.json"
+        },
+        split="train",
+    )
 
-    dataset = load_dataset("json", data_files={"train": f"src/calibration_datasets/custom_calibrations/gsm8k_prose_answers.json"}, split="train");
+    max_length = min(2056, model.config.max_position_embeddings)
 
+    dataset = dataset.shuffle(seed=seed)
 
-    max_length = min(2056, model.config.max_position_embeddings);
-
-
-    dataset = dataset.shuffle(seed=seed);
-
-
-    n_tokens = max_length * calib_size;
-
+    n_tokens = max_length * calib_size
 
     tokens = []
 
-
-
     for sample in dataset:
-        text = format_sample(sample, answer_field = answer_field)
+        text = format_sample(sample, answer_field=answer_field)
         # ids of shape [num_tokens of text]
-        ids = tokenizer(text, return_tensors=None, add_special_tokens=False)["input_ids"];
+        ids = tokenizer(text, return_tensors=None, add_special_tokens=False)[
+            "input_ids"
+        ]
 
-        tokens.extend(ids);
+        tokens.extend(ids)
 
         if len(tokens) >= n_tokens:
             print(f"Reached n_tokens: {n_tokens}, breaking loop.")
@@ -255,7 +275,7 @@ def load_prose_gsm8k_texts(calib_size, model, tokenizer, batch_size: int, seed=1
 
     tokens = tokens[:n_tokens]
 
-    tokens = torch.tensor(tokens, dtype=torch.long);
+    tokens = torch.tensor(tokens, dtype=torch.long)
 
     tokens = tokens.view(calib_size, max_length)
 
@@ -269,38 +289,32 @@ def load_prose_gsm8k_texts(calib_size, model, tokenizer, batch_size: int, seed=1
     return batches
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-def load_GMS8K_texts(calib_size, model, tokenizer, batch_size: int, seed=1234, include_answers=False):
+def load_GMS8K_texts(
+    calib_size, model, tokenizer, batch_size: int, seed=1234, include_answers=False
+):
     def format_sample(sample):
         if tokenizer.chat_template is not None:
-            messages = [{"role": "user", "content": sample['question']},
-                        {"role": "assistant", "content": sample['answer'] if include_answers else ""}];
+            messages = [
+                {"role": "user", "content": sample["question"]},
+                {
+                    "role": "assistant",
+                    "content": sample["answer"] if include_answers else "",
+                },
+            ]
             if not include_answers:
                 print("Answers are not included in the calibration texts")
-                messages = [{"role": "user", "content": sample['question']}]
+                messages = [{"role": "user", "content": sample["question"]}]
 
-            text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True, return_tensors="pt") + tokenizer.eos_token
-            return text;
+            text = (
+                tokenizer.apply_chat_template(
+                    messages,
+                    tokenize=False,
+                    add_generation_prompt=True,
+                    return_tensors="pt",
+                )
+                + tokenizer.eos_token
+            )
+            return text
         else:
             ## Check if tokenizer has a chat template, if so, use it to format the sample
             return (
@@ -309,7 +323,6 @@ def load_GMS8K_texts(calib_size, model, tokenizer, batch_size: int, seed=1234, i
                 f"### Instruction:\n{sample['question']}\n\n"
                 f"### Response:\n"
             ) + tokenizer.eos_token
-
 
     dataset = load_dataset("openai/gsm8k", "main", split="train")
     max_length = min(2056, model.config.max_position_embeddings)
@@ -321,8 +334,10 @@ def load_GMS8K_texts(calib_size, model, tokenizer, batch_size: int, seed=1234, i
     for sample in dataset:
         text = format_sample(sample)
         # ids of shape [num_tokens of text]
-        ids = tokenizer(text, return_tensors=None, add_special_tokens=False)["input_ids"]
-        tokens.extend(ids);
+        ids = tokenizer(text, return_tensors=None, add_special_tokens=False)[
+            "input_ids"
+        ]
+        tokens.extend(ids)
         if len(tokens) >= n_tokens:
             print(f"Reached n_tokens: {n_tokens}, breaking loop.")
             break
@@ -340,23 +355,16 @@ def load_GMS8K_texts(calib_size, model, tokenizer, batch_size: int, seed=1234, i
     # batched_tokens = tokens.view(-1, batch_size, max_length).to(device="cuda")
 
     return batches
-
-
-
-
-
 
 
 ## TODO
 def load_GSM8K_eval_texts(n_samples, tokenizer, seed=1234):
-    pass;
+    pass
 
 
-
-
-
-def load_alpaca_reformulated_texts(calib_size, model, tokenizer, batch_size, reformulation_rate = 0.2, seed=1234):
-
+def load_alpaca_reformulated_texts(
+    calib_size, model, tokenizer, batch_size, reformulation_rate=0.2, seed=1234
+):
     def format_sample(sample):
         if sample.get("input"):
             return (
@@ -375,25 +383,32 @@ def load_alpaca_reformulated_texts(calib_size, model, tokenizer, batch_size, ref
                 f"### Response:\n"
             ) + tokenizer.eos_token
 
-        
     ## load from json file: src\calibration_datasets\perturbated_calibrations\alpaca_perturbed.jsonl
-  
-    dataset = load_dataset("json", data_files={"train": f"src/calibration_datasets/perturbated_calibrations/alpaca_reformulated/reformulation_{reformulation_rate*100:.0f}.jsonl"}, split="train");
+
+    dataset = load_dataset(
+        "json",
+        data_files={
+            "train": f"src/calibration_datasets/perturbated_calibrations/alpaca_reformulated/reformulation_{reformulation_rate * 100:.0f}.jsonl"
+        },
+        split="train",
+    )
 
     ## Let's upsample to 1000 samples if the dataset is smaller than that
     if len(dataset) < 1000:
         repeats = math.ceil(1000 / len(dataset))
         dataset = concatenate_datasets([dataset] * repeats)
         dataset = dataset.select(range(1000))
-    max_length = min(256, model.config.max_position_embeddings);
+    max_length = min(256, model.config.max_position_embeddings)
     print(f"max_length: {max_length}")
-    n_tokens = max_length * calib_size;
+    n_tokens = max_length * calib_size
     print(f"n_tokens: {n_tokens}")
     tokens = []
     for sample in dataset:
         text = format_sample(sample)
         # ids of shape [num_tokens of text]
-        ids = tokenizer(text, return_tensors=None, add_special_tokens=False)["input_ids"]
+        ids = tokenizer(text, return_tensors=None, add_special_tokens=False)[
+            "input_ids"
+        ]
         tokens.extend(ids)
 
         if len(tokens) >= n_tokens:
@@ -411,41 +426,37 @@ def load_alpaca_reformulated_texts(calib_size, model, tokenizer, batch_size, ref
     return batches
 
 
-
-
-
-
-
-
-    
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-def load_alpaca_texts(calib_size, model, tokenizer, batch_size, seed=1234, include_answers=False, dataset_type = "alpaca"):
-
-    def format_sample(sample, output_field = "output"):
-
+def load_alpaca_texts(
+    calib_size,
+    model,
+    tokenizer,
+    batch_size,
+    seed=1234,
+    include_answers=False,
+    dataset_type="alpaca",
+):
+    def format_sample(sample, output_field="output"):
         if tokenizer.chat_template is not None:
-            messages = [{"role": "user", "content": sample['instruction'] + (f"\n\n{sample['input']}" if sample.get("input") else "")}];
+            messages = [
+                {
+                    "role": "user",
+                    "content": sample["instruction"]
+                    + (f"\n\n{sample['input']}" if sample.get("input") else ""),
+                }
+            ]
             if include_answers:
                 messages.append({"role": "assistant", "content": sample[output_field]})
-            text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True, return_tensors="pt") + tokenizer.eos_token
-            return text;
+            text = (
+                tokenizer.apply_chat_template(
+                    messages,
+                    tokenize=False,
+                    add_generation_prompt=True,
+                    return_tensors="pt",
+                )
+                + tokenizer.eos_token
+            )
+            return text
 
-    
         else:
             ## Check if tokenizer has a chat template, if so, use it to format the sample
             return (
@@ -456,30 +467,39 @@ def load_alpaca_texts(calib_size, model, tokenizer, batch_size, seed=1234, inclu
                 f"### Response:\n"
             ) + tokenizer.eos_token
 
-            
     output_field = "output"
 
     if dataset_type == "alpaca":
-        dataset = load_dataset("tatsu-lab/alpaca", split="train");
+        dataset = load_dataset("tatsu-lab/alpaca", split="train")
 
     elif dataset_type == "codealpaca":
-        dataset = load_dataset("json", data_files={"train": f"src/calibration_datasets/custom_calibrations/alpacaCoding_prose_answers.json"}, split="train");
-
+        dataset = load_dataset(
+            "json",
+            data_files={
+                "train": "src/calibration_datasets/custom_calibrations/alpacaCoding_prose_answers.json"
+            },
+            split="train",
+        )
 
     elif dataset_type == "codealpaca_prose":
-        dataset = load_dataset("json", data_files={"train": f"src/calibration_datasets/custom_calibrations/alpacaCoding_prose_answers.json"}, split="train");
+        dataset = load_dataset(
+            "json",
+            data_files={
+                "train": "src/calibration_datasets/custom_calibrations/alpacaCoding_prose_answers.json"
+            },
+            split="train",
+        )
         output_field = "prose_output"
 
+    max_length = min(2056, model.config.max_position_embeddings)
 
-    max_length = min(2056, model.config.max_position_embeddings);
+    dataset = dataset.shuffle(seed=seed)
 
-    dataset = dataset.shuffle(seed=seed);
+    n_tokens = max_length * calib_size
 
-    n_tokens = max_length * calib_size;
+    tokens = []
 
-    tokens = [];
-
-    skip_words = ["what", "please", "provide"];
+    # skip_words = ["what", "please", "provide"]
 
     for sample in dataset:
         # output = sample['prose_output'].lower()
@@ -507,30 +527,6 @@ def load_alpaca_texts(calib_size, model, tokenizer, batch_size, seed=1234, inclu
     return batches
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 def chunk_text(model, tokenizer, long_texts: str, min_threshold):
     input_ids = tokenizer(
         long_texts, truncation=False, return_tensors="pt", add_special_tokens=False
@@ -541,11 +537,6 @@ def chunk_text(model, tokenizer, long_texts: str, min_threshold):
     n_chunks = input_ids[0].size(0) // max_length
     chunked = input_ids[0][: n_chunks * max_length].view(-1, max_length)
     return chunked
-
-
-
-
-
 
 
 # @torch.no_grad()
@@ -577,12 +568,10 @@ def chunk_text(model, tokenizer, long_texts: str, min_threshold):
 #         text = "\n\n".join(texts)
 
 
-    
 #     elif dataset.startswith("alpaca_reformulated"):
 #         ## We can evaluate with normal alpaca evaluation data
 #         texts = get_alpaca_eval_data()
 #         text = "\n\n".join(texts)
-
 
 
 #     elif dataset == "GSM8K":
@@ -664,19 +653,6 @@ def chunk_text(model, tokenizer, long_texts: str, min_threshold):
 #     return ppl.item()
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
 def get_alpaca_eval_data(n_samples: int = 500):
     # tatsu-lab/alpaca only has a "train" split, so we hold out the
     # last `n_samples` examples as a pseudo-test set.
@@ -706,14 +682,7 @@ def get_alpaca_eval_data(n_samples: int = 500):
     return formatted_texts
 
 
-
-
-
-
-
-
 def get_GSM8K_eval_data(n_samples: int = 200):
-
     dataset = load_dataset("openai/gsm8k", "main", split="test")
     dataset = dataset.select(range(len(dataset) - n_samples, len(dataset)))
 
@@ -730,17 +699,6 @@ def get_GSM8K_eval_data(n_samples: int = 200):
     return formatted_texts
 
 
-
-
-
-
-
-
-
-
-
-
-
 @torch.no_grad()
 def evaluate_perplexity_alpaca(model, tokenizer, device="cuda"):
     texts = get_alpaca_eval_data()
@@ -754,9 +712,9 @@ def evaluate_perplexity_alpaca(model, tokenizer, device="cuda"):
     print(f"Evaluating Perplexity on {len(texts)} samples...")
 
     for text in texts:
-        inputs = tokenizer(text, return_tensors="pt", truncation=True, max_length=max_length).to(
-            device
-        )
+        inputs = tokenizer(
+            text, return_tensors="pt", truncation=True, max_length=max_length
+        ).to(device)
 
         labels = inputs["input_ids"].clone()
 
