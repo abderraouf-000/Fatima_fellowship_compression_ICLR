@@ -117,15 +117,18 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     layer_idx_to_prune = 12;
 
 
-    # for layer_idx in range(n_layers):
+    for layer_idx in range(n_layers):
         
-    #     moe_block = model.model.layers[layer_idx].mlp
-    #     moe_block.__class__ = CustomSparseMoEBlock
-    #     adapter.replace_OMoEExperts(layer_idx)
-    #     print(
-    #         f"Replacing OMoE experts is Done, "
-    #         f"layer: {layer_idx}"
-    #     )
+        moe_block = model.model.layers[layer_idx].mlp
+
+        moe_block.__class__ = CustomSparseMoEBlock
+
+        adapter.replace_OMoEExperts(layer_idx);
+
+        print(
+            f"Replacing OMoE experts is Done, "
+            f"layer: {layer_idx}"
+        )
 
 
 
@@ -155,7 +158,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
 
     pruning_path = Path("./src/experts_pruning_sets/GSM8K/most_frequent_top8_drop6.pkl");
-    prune_experts = True;
+    prune_experts = False;
 
 
     if pruning_path.exists() and prune_experts:
@@ -214,11 +217,11 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             limit=0.1,
         )
 
-        evaluate_model(
-            args=args,
-            model=model,
-            tokenizer=tokenizer,
-        )
+        # evaluate_model(
+        #     args=args,
+        #     model=model,
+        #     tokenizer=tokenizer,
+        # )
         
         gate_logits, experts_activations, attention_activations = load_calibs(
             adapter=adapter,

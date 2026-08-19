@@ -316,7 +316,7 @@ class OlmoeAllExperts(OlmoeExperts):
         plt.tight_layout()
 
         plt.savefig(
-            f"routing_contribution_scatter_{self.layer_idx}_pruning.png",
+            f"alpaca/routing_contribution_scatter_{self.layer_idx}.png",
             dpi=200,
         )
 
