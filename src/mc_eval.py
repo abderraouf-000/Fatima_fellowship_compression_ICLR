@@ -49,8 +49,10 @@ if __name__ == '__main__':
     model = AutoModelForCausalLM.from_pretrained(
         model_name,
         torch_dtype='auto',
+        device_map='auto',
         low_cpu_mem_usage=True,  # allow loading on meta device for eval
-    ).eval()
+    ).eval();
+
 
     assert args.task not in [None, 'none'], 'Please specify the task(s) for evaluation'
     tasks = [t.replace(' ', '') for t in args.task.split(',') if len(t.replace(' ', '')) > 0]
@@ -83,6 +85,8 @@ if __name__ == '__main__':
             random_seed=0,
             numpy_random_seed=1234,
             torch_random_seed=1234
+            limit=200,
+
         );
 
 
