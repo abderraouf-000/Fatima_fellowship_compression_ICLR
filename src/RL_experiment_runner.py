@@ -199,7 +199,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
         args = Namespace(
             model=None,
-            batch_size=8,
+            batch_size=1,
             tasks=["mmlu"],
             limit=0.1,
         )
