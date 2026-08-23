@@ -24,6 +24,7 @@ from lm_eval.models.huggingface import HFLM
 from lm_eval.utils import make_table
 from src.config import init_config
 
+import json
 
 
 
@@ -48,6 +49,8 @@ def evaluate_model(args, model=None, tokenizer=None):
             device_map="auto",
             low_cpu_mem_usage=True,
         ).eval()
+
+
 
     if tokenizer.pad_token_id is None:
         print("Setting pad_token_id to eos_token_id", flush=True)
@@ -87,12 +90,34 @@ def evaluate_model(args, model=None, tokenizer=None):
 
         )
 
+
+        if args.pruned_layer is not None:
+            results_path = args.save_directory / f"{task}_results_pruned_layer_all_ratio{args.compression_ratio}_{args.pruning_strategy}_calibration{args.calibration_size}.json"
+        else:
+            results_path = args.save_directory / f"{task}_results_original.json"
+
+        with open(results_path, "w") as f:
+            json.dump(results, f, indent=4,default=str)
+                
+
+
+
         print(make_table(results))
 
         if "groups" in results:
             print(make_table(results, "groups"))
 
-        acc = results["results"][task]["acc,none"]
+        try:
+            acc = results["results"][task]["acc,none"]
+            
+        except KeyError:
+
+            print(
+                f"⚠️ Accuracy not found in results for task {task}. "
+                f"Available keys: {results['results'][task].keys()}"
+            );
+
+            acc = 0.0
 
         if torch.cuda.is_available():
             torch.cuda.synchronize()

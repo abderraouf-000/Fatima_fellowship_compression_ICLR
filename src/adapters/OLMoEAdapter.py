@@ -39,19 +39,41 @@ import matplotlib.pyplot as plt
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 class OlmoeAllExperts(OlmoeExperts):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        # # Will contain:
-        # # [num_tokens, num_experts, intermediate_dim]
-        # self.all_expert_activations = None
+        # Store the input to the MoE for every calibration batch.
+        #
+        # Each element:
+        #   [num_tokens, hidden_dim]
+        #
+        # After calibration:
+        #   [total_tokens, hidden_dim]
 
-        # # Will contain:
-        # # [num_tokens, num_experts]
-        # self.all_expert_activation_norms = None
 
+        # self.reap_saliency_score = []
+
+        self.mlp_input_history = []
+
+        self.expert_contribution_scores = None
 
     def forward(
         self,
@@ -61,46 +83,26 @@ class OlmoeAllExperts(OlmoeExperts):
     ) -> torch.Tensor:
 
 
-
+        self.mlp_input_history.append(
+            hidden_states.detach().cpu()
+        )
 
         final_hidden_states = torch.zeros_like(hidden_states)
 
-        # ---------------------------------------------------------
-        # 1. Normal MoE routing information
-        # ---------------------------------------------------------
-
-
         with torch.no_grad():
 
-            
             expert_mask = torch.nn.functional.one_hot(
                 top_k_index,
-                num_classes=self.num_experts
+                num_classes=self.num_experts,
             )
 
-            # [num_tokens, top_k, num_experts]
-            #       ->
-            # [num_experts, top_k, num_tokens]
+            expert_mask = expert_mask.permute(2, 1, 0)
 
+            expert_hit = (
+                expert_mask.sum(dim=(-1, -2)) > 0
+            ).nonzero(as_tuple=False).flatten()
 
-            expert_mask = expert_mask.permute(2, 1, 0);
-
-
-            expert_hit = torch.greater(
-                expert_mask.sum(dim=(-1, -2)),
-                0
-            ).nonzero()
-
-
-        # ---------------------------------------------------------
-        # 3. Normal sparse MoE computation
-        # ---------------------------------------------------------
         for expert_idx in expert_hit:
-
-            expert_idx = expert_idx[0]
-
-            if expert_idx == self.num_experts:
-                continue
 
             top_k_pos, token_idx = torch.where(
                 expert_mask[expert_idx]
@@ -110,7 +112,7 @@ class OlmoeAllExperts(OlmoeExperts):
 
             gate, up = nn.functional.linear(
                 current_state,
-                self.gate_up_proj[expert_idx]
+                self.gate_up_proj[expert_idx],
             ).chunk(2, dim=-1)
 
             current_hidden_states = (
@@ -119,17 +121,14 @@ class OlmoeAllExperts(OlmoeExperts):
 
             current_hidden_states = nn.functional.linear(
                 current_hidden_states,
-                self.down_proj[expert_idx]
+                self.down_proj[expert_idx],
             )
 
-            # IMPORTANT:
-            # use the top-k routing weights here
-            current_hidden_states = (
-                current_hidden_states
-                * all_experts_routing_weights[
+            current_hidden_states *= (
+                all_experts_routing_weights[
                     token_idx,
-                    top_k_pos,
-                    None
+                    expert_idx,
+                    None,
                 ]
             )
 
@@ -138,166 +137,8 @@ class OlmoeAllExperts(OlmoeExperts):
                 token_idx,
                 current_hidden_states.to(
                     final_hidden_states.dtype
-                )
+                ),
             )
-
-
-        self.routing_scores = (
-            all_experts_routing_weights.detach()
-        );
-
-
-        num_tokens = hidden_states.shape[0]
-
-        avg_routing_score = torch.zeros(self.num_experts, device=hidden_states.device);
-
-        expert_contribution_scores = torch.zeros(self.num_experts, device=hidden_states.device)
-
-        with torch.no_grad():
-
-            for expert_idx in range(self.num_experts):
-
-                current_input = hidden_states
-
-                gate, up = nn.functional.linear(
-                    current_input,
-                    self.gate_up_proj[expert_idx],
-                ).chunk(2, dim=-1)
-
-                intermediate_activation = self.act_fn(gate) * up
-
-                activation = nn.functional.linear(
-                    intermediate_activation,
-                    self.down_proj[expert_idx],
-                )
-
-                print(f"activation is None: {activation is None}, activation.shape: {activation.shape}");
-
-
-                routing_weights = all_experts_routing_weights[:, expert_idx]
-
-                # Per-token -> per-expert scalar: mean routing score
-                # this expert received across all tokens.
-                avg_routing_score[expert_idx] = routing_weights.mean()
-
-                # -------------------------------------------------
-                # Contribution metric for this expert (subspace-explained
-                # variance of Expert_activations w.r.t. MLP_activations)
-                # -------------------------------------------------
-                expert_contribution, _, _ = activation_subspace_explained(
-                    MLP_activations=final_hidden_states,
-                    Expert_activations=activation,
-                    rank=8,
-                )
-
-                expert_contribution_scores[expert_idx] = expert_contribution;
-
-            # print(f"avg_routing_score: {avg_routing_score}")
-
-        # Save for plotting later, e.g.:
-
-        ## Here, the eight selected experts should be red colored, and the rest should be blue colored. The x-axis is the average routing score, and the y-axis is the contribution metric.
-        
-        # ---------------------------------------------------------
-        # Expert selection frequency
-        selection_frequency = torch.bincount(
-            top_k_index.reshape(-1),
-            minlength=self.num_experts,
-        )
-
-        # ---------------------------------------------------------
-        # The 8 most frequently selected experts
-        # ---------------------------------------------------------
-        num_selected_experts = 8
-
-        most_selected_experts = torch.topk(
-            selection_frequency,
-            k=num_selected_experts,
-        ).indices
-
-        selected_mask = torch.zeros(
-            self.num_experts,
-            dtype=torch.bool,
-            device=hidden_states.device,
-        )
-
-        selected_mask[most_selected_experts] = True
-
-
-        # ---------------------------------------------------------
-        # Normalize frequency -> [0, 1]
-        # ---------------------------------------------------------
-        frequency = selection_frequency.float()
-
-        if frequency.max() > 0:
-            frequency_normalized = frequency / frequency.max()
-        else:
-            frequency_normalized = frequency
-
-
-        # ---------------------------------------------------------
-        # Convert normalized frequency to alpha
-        #
-        # Minimum alpha = 0.25
-        # Maximum alpha = 1.0
-        # ---------------------------------------------------------
-        alpha_min = 0.25
-
-        alpha = alpha_min + (
-            1.0 - alpha_min
-        ) * frequency_normalized
-
-
-        # ---------------------------------------------------------
-        # Plot
-        # ---------------------------------------------------------
-        plt.figure(figsize=(8, 6))
-
-        # ---------------------------------------------------------
-        # Other experts -> BLUE
-        # ---------------------------------------------------------
-        for expert_idx in range(self.num_experts):
-
-            if selected_mask[expert_idx]:
-                continue
-
-            plt.scatter(
-                avg_routing_score[expert_idx].cpu(),
-                expert_contribution_scores[expert_idx].cpu(),
-                color="blue",
-                alpha=alpha[expert_idx].item(),
-                s=60,
-            )
-
-
-        # ---------------------------------------------------------
-        # Top-8 most frequently selected experts -> RED
-        # ---------------------------------------------------------
-        for expert_idx in most_selected_experts:
-
-            expert_idx = expert_idx.item()
-
-            plt.scatter(
-                avg_routing_score[expert_idx].cpu(),
-                expert_contribution_scores[expert_idx].cpu(),
-                color="red",
-                alpha=alpha[expert_idx].item(),
-                s=80,
-            )
-
-
-        plt.xlabel("Average routing score")
-        plt.ylabel("Explained final activation subspace")
-        plt.title(f"Layer {self.layer_idx}")
-
-        plt.tight_layout()
-
-        plt.savefig(
-            f"CodeAlpaca_routing_contribution_scatter_{self.layer_idx}.png",
-            dpi=200,
-        )
-
-        plt.close()
 
         return final_hidden_states
 
@@ -306,12 +147,114 @@ class OlmoeAllExperts(OlmoeExperts):
 
 
 
+    @torch.no_grad()
+    def compute_expert_contribution_scores(
+        self,
+        mlp_activations: torch.Tensor,
+        rank: int = 8,
+        device=None,
+        chunk_size: int = 2056,
+    ):
+        
+
+        if len(self.mlp_input_history) == 0:
+            raise RuntimeError(
+                "No MLP inputs were collected."
+            );
+
+    
+
+        all_mlp_inputs = torch.cat(
+            self.mlp_input_history,
+            dim=0,
+        )
+
+        print(
+            f"MLP inputs collected: "
+            f"{all_mlp_inputs.shape}"
+        )
+
+        if device is None:
+            device = self.gate_up_proj.device
+
+        mlp_activations = mlp_activations.to(device)
+
+        expert_contribution_scores = torch.zeros(
+            self.num_experts,
+            device=device,
+            dtype=torch.float32,
+        )
+
+        for expert_idx in range(self.num_experts):
+
+            print(
+                f"Computing expert "
+                f"{expert_idx + 1}/{self.num_experts}"
+            )
+
+            expert_outputs = []
+
+            for start in range(
+                0,
+                all_mlp_inputs.shape[0],
+                chunk_size,
+            ):
 
 
 
+                end = min(
+                    start + chunk_size,
+                    all_mlp_inputs.shape[0],
+                )
+
+                current_input = all_mlp_inputs[
+                    start:end
+                ].to(device)
+
+                gate, up = nn.functional.linear(
+                    current_input,
+                    self.gate_up_proj[expert_idx],
+                ).chunk(2, dim=-1)
+
+                intermediate_activation = (
+                    self.act_fn(gate) * up
+                )
+
+                expert_output = nn.functional.linear(
+                    intermediate_activation,
+                    self.down_proj[expert_idx],
+                )
+
+                expert_outputs.append(
+                    expert_output.cpu()
+                )
+
+            expert_outputs = torch.cat(
+                expert_outputs,
+                dim=0,
+            ).to(device)
 
 
+            expert_contribution, _, _ = (
+                activation_subspace_explained(
+                    MLP_activations=mlp_activations,
+                    Expert_activations=expert_outputs,
+                    rank=rank,
+                )
+            )
 
+            expert_contribution_scores[expert_idx] = (
+                expert_contribution
+            )
+
+            del expert_outputs
+
+
+        self.expert_contribution_scores = (
+            expert_contribution_scores.cpu()
+        )
+
+        return self.expert_contribution_scores
 
 
 
@@ -406,20 +349,13 @@ class CustomSparseMoEBlock(OlmoeSparseMoeBlock):
             torch.sort(top_k_index, dim=-1).values,
         ), "Routing indices do not match top-k expert sets"
 
-        
-
-        print(hidden_states.shape, all_logits.shape, top_k_weights.shape, top_k_index.shape, all_probs.shape)
-        ## check if these are None:
-        print(f"top_k_weights None: {top_k_weights is None}");
-        print(f"top_k_index None: {top_k_index is None}");
-        print(f"all_probs None: {all_probs is None}");
+    
 
         final_hidden_states = self.experts(hidden_states, top_k_index, all_probs).reshape(
             batch_size, sequence_length, hidden_dim
         );
 
         ## check if the final_hidden_states is None
-        print(f"final_hidden_states None: {final_hidden_states is None}");
 
         return final_hidden_states
 
@@ -486,9 +422,7 @@ class OLMoEAdapter(ModelAdapter):
     ):
         ## Here we get a specific layer, so we should extract the expert MLP,...
 
-        print(f"attention_activations {len(attention_activations)}")
 
-        print(f"attention_activations {attention_activations}")
 
 
         handles.append(
@@ -685,7 +619,7 @@ class OLMoEAdapter(ModelAdapter):
 
 
 
-    def replace_OMoEExperts(self, layer_idx):
+    def replace_OMoEExperts(self, layer_idx, saving_path=None):
 
         block = self.get_transformer_blocks()[layer_idx]
 
@@ -694,13 +628,19 @@ class OLMoEAdapter(ModelAdapter):
 
         old_sd = block.mlp.experts.state_dict()
 
+
+
         with torch.device("meta"):
             OlmoeAllExpertsLayer = OlmoeAllExperts(self.model.config)
 
-        OlmoeAllExpertsLayer.load_state_dict(old_sd, assign=True, strict=True)
-        OlmoeAllExpertsLayer.to(device=device, dtype=dtype)
 
-        OlmoeAllExpertsLayer.layer_idx = layer_idx
+
+        OlmoeAllExpertsLayer.load_state_dict(old_sd, assign=True, strict=True);
+
+        OlmoeAllExpertsLayer.to(device=device, dtype=dtype)
+        
+        OlmoeAllExpertsLayer.layer_idx = layer_idx;
+        OlmoeAllExpertsLayer.saving_path = saving_path;
 
         for key, old_tensor in old_sd.items():
             assert torch.equal(old_tensor, OlmoeAllExpertsLayer.state_dict()[key])
@@ -713,10 +653,7 @@ class OLMoEAdapter(ModelAdapter):
 
         torch.cuda.empty_cache()
 
-        print(block.mlp.experts)
         
-
-        # print(block.mlp.OlmoeExperts)
 
 
 
@@ -755,7 +692,6 @@ class OLMoEAdapter(ModelAdapter):
             assert torch.equal(
                 old_router.state_dict()[key], prunable_router.state_dict()[key]
             )
-        print(block.mlp)
 
 
 

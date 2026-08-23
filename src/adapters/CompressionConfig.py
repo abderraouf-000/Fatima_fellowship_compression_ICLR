@@ -12,10 +12,12 @@ class CompressionConfig:
     tokenizer_src: str = ""
     output_dir: str = "compressed_output"
 
+    calibrate: bool = False
+
     include_answers: bool = False
 
     include_question: bool = False
-
+    prune_all_layers: bool = False
     prune_experts: bool = False  ## False or True (Decides to prune or not)
     router_top_k: int = 8  ## Top-k experts to consider for pruning
     n_prune: int = 6  ## Number of experts to prune from the top-k experts
@@ -25,12 +27,22 @@ class CompressionConfig:
     experts_pruning_set_path: str = (
         "./src/experts_pruning_sets/experts_pruning_set_most_frequent.json"
     )
-
+    compression_ratio: float = 0.5  ## Ratio of experts to prune from the top-k experts
     temp_storage_dir: str = "./compressed_output/layers/"
 
     experiment_name: str = "default_experiment"
 
     dataset: str = ""
+
+    eval_task: str = "" 
+
+    eval_size_limit:float = None
+
+    layer_idx_to_prune: int = None
+
+    extrinsic_eval: bool = False
+
+    subspace_explainability_calculation: bool = False
 
     nystrom_ridge: float = 1e-2
 
