@@ -17,12 +17,16 @@ class CompressionConfig:
     include_answers: bool = False
 
     include_question: bool = False
+    explainability_type: str = "selected"  ## "selected" or "all" (Decides which explainability score to use)
     prune_all_layers: bool = False
     prune_experts: bool = False  ## False or True (Decides to prune or not)
     router_top_k: int = 8  ## Top-k experts to consider for pruning
     n_prune: int = 6  ## Number of experts to prune from the top-k experts
-
-    pruning_strategy: Optional[str] = "most_frequent"  ## "most_frequent", "least_frequent", "random"
+    exclude_hitters: bool = False  ## Whether to exclude hitters from the pruning set
+    normalize_explainability_scores: bool = False  ## Whether to normalize explainability scores before pruning
+    pruning_strategy: Optional[str] = (
+        "most_frequent"  ## "most_frequent", "least_frequent", "random"
+    )
 
     experts_pruning_set_path: str = (
         "./src/experts_pruning_sets/experts_pruning_set_most_frequent.json"
@@ -34,9 +38,9 @@ class CompressionConfig:
 
     dataset: str = ""
 
-    eval_task: str = "" 
+    eval_task: str = ""
 
-    eval_size_limit:float = None
+    eval_size_limit: float = None
 
     layer_idx_to_prune: int = None
 
@@ -79,8 +83,6 @@ class CompressionConfig:
             inner = [a for a in get_args(tp) if a is not type(None)]
             return inner[0] if inner else str
         return tp
-
-
 
     @classmethod
     def make_parser(cls, parser=None):

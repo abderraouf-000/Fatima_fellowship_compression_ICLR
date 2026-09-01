@@ -12,34 +12,24 @@ Evaluation on 8 MC tasks:
 
 """
 
-import os
 import time
 import numpy as np
 import torch
-import lm_eval
 import logging
 from transformers import AutoTokenizer, AutoModelForCausalLM
 from lm_eval import evaluator
 from lm_eval.models.huggingface import HFLM
 from lm_eval.utils import make_table
-from src.config import init_config
 
 import json
 
 
-
-logging.getLogger('lm_eval').setLevel(logging.ERROR)
-
-
+logging.getLogger("lm_eval").setLevel(logging.ERROR)
 
 
 def evaluate_model(args, model=None, tokenizer=None):
-
     if model is None:
-        
-        assert args.model is not None, (
-            "Either provide a model or specify args.model."
-        )
+        assert args.model is not None, "Either provide a model or specify args.model."
 
         tokenizer = AutoTokenizer.from_pretrained(args.model)
 
@@ -49,8 +39,6 @@ def evaluate_model(args, model=None, tokenizer=None):
             device_map="auto",
             low_cpu_mem_usage=True,
         ).eval()
-
-
 
     if tokenizer.pad_token_id is None:
         print("Setting pad_token_id to eos_token_id", flush=True)
@@ -68,7 +56,6 @@ def evaluate_model(args, model=None, tokenizer=None):
     scores = []
 
     for task in args.tasks:
-
         if torch.cuda.is_available():
             torch.cuda.reset_peak_memory_stats()
             torch.cuda.synchronize()
@@ -87,20 +74,18 @@ def evaluate_model(args, model=None, tokenizer=None):
             torch_random_seed=1234,
             limit=args.limit if args.limit is not None else None,
             confirm_run_unsafe_code=True,
-
         )
 
-
         if args.pruned_layer is not None:
-            results_path = args.save_directory / f"{task}_results_pruned_layer_all_ratio{args.compression_ratio}_{args.pruning_strategy}_calibration{args.calibration_size}.json"
+            results_path = (
+                args.save_directory
+                / f"{task}_results_pruned_layer_all_ratio{args.compression_ratio}_{args.pruning_strategy}_calibration{args.calibration_size}_{args.explainability_type if "explainability" in args.pruning_strategy else ''}_Hitters{'not-pruned' if args.exclude_hitters else 'pruned'}_{ 'normalized' if args.normalize_explainability_scores else 'not_normalized' }.json"
+            )
         else:
             results_path = args.save_directory / f"{task}_results_original.json"
 
         with open(results_path, "w") as f:
-            json.dump(results, f, indent=4,default=str)
-                
-
-
+            json.dump(results, f, indent=4, default=str)
 
         print(make_table(results))
 
@@ -109,19 +94,18 @@ def evaluate_model(args, model=None, tokenizer=None):
 
         try:
             acc = results["results"][task]["acc,none"]
-            
-        except KeyError:
 
+        except KeyError:
             print(
                 f"⚠️ Accuracy not found in results for task {task}. "
                 f"Available keys: {results['results'][task].keys()}"
-            );
+            )
 
             acc = 0.0
 
         if torch.cuda.is_available():
             torch.cuda.synchronize()
-            peak_mem = torch.cuda.max_memory_allocated() / (1024 ** 3)
+            peak_mem = torch.cuda.max_memory_allocated() / (1024**3)
         else:
             peak_mem = -1
 

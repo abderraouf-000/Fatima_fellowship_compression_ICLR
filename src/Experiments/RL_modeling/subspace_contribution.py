@@ -5,6 +5,7 @@ def activation_subspace_explained(
     MLP_activations: torch.Tensor,
     Expert_activations: torch.Tensor,
     rank: int,
+    weights: torch.Tensor = None,
 ):
     """
     Measure how much of MLP_activations lies in the dominant activation
@@ -34,38 +35,41 @@ def activation_subspace_explained(
     assert MLP_activations.shape[1] == Expert_activations.shape[1]
 
 
+    if weights is not None:
+        assert weights.ndim == 1
+        assert weights.shape[0] == MLP_activations.shape[0]
 
 
-    Expert_activations = Expert_activations.to(torch.float32);
-    MLP_activations = MLP_activations.to(torch.float32);
-    # Expert_activations = U @ S @ Vh
+
+    Expert_activations = Expert_activations.to(torch.float32)
+    MLP_activations = MLP_activations.to(torch.float32)
+
+    if weights is not None:
+        weights = weights.to(
+            device=Expert_activations.device,
+            dtype=torch.float32,
+        )
+
+        Expert_activations = (
+            Expert_activations
+            * weights.unsqueeze(1)
+        )
+
     U, S, Vh = torch.linalg.svd(
         Expert_activations,
-        full_matrices=False
+        full_matrices=False,
     )
 
-
-
-
-    # Vh has shape (min(N_B, d), d)
-    # The first 'rank' rows are the dominant directions.
     V_r = Vh[:rank].T
 
+    MLP_activations_projected = (
+        MLP_activations @ V_r @ V_r.T
+    )
 
-    # V_r: (hidden_dim, rank)
-
-    # Projection matrix:
-    #
-    # P_B = V_r @ V_r.T
-    #
-    # Instead of explicitly constructing P_B, project directly:
-    MLP_activations_projected = MLP_activations @ V_r @ V_r.T
-
-    # Squared Frobenius norms
     total_energy = torch.sum(MLP_activations ** 2)
+    projected_energy = torch.sum(
+        MLP_activations_projected ** 2
+    )
 
-    projected_energy = torch.sum(MLP_activations_projected ** 2)
-    # Fraction of MLP_activations energy captured by Expert_activations subspace
     R2 = projected_energy / (total_energy + 1e-12)
-
     return R2, MLP_activations_projected, V_r
