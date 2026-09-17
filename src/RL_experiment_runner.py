@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 from sklearn.decomposition import PCA
@@ -12,6 +13,7 @@ import torch
 from src.mc_eval import evaluate_model
 from src.model_utils import start_memory_usage_worker
 from src.calibration import load_calibs
+from src.visualizers.visualize_utils import run_visualizations
 import transformers.modeling_utils as tm
 from argparse import Namespace
 import numpy as np
@@ -151,6 +153,15 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     )
 
 
+    if config.extrinsic_eval:
+        ### Display previous evaluation results, they are json files, just extract the key "results"
+        for file in os.listdir(subspace_explainability_dirs["metrics_pruned"]):
+            if file.endswith(".json"):
+                with open(subspace_explainability_dirs["metrics_pruned"] / file, "r") as f:
+                    results = json.load(f)
+                    print(f"Previous evaluation results for {file}:")
+                    print(json.dumps(results.get("results", {}), indent=4))
+
 
     ## In the case of subspace explainability calculation, we evaluate before customizing the model.
     if config.extrinsic_eval and config.subspace_explainability_calculation:
@@ -202,7 +213,6 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         print("\n" + "=" * 70 + "\n" + "Starting expert pruning" + "\n" + "=" * 70)
 
         for pruned_layer_idx in range(n_layers):
-            print(f"\n{'-' * 70}\nProcessing layer {pruned_layer_idx}\n{'-' * 70}")
 
             ### LOAD ACTIVATIONS
 
@@ -228,7 +238,6 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 map_location="cpu",
             ).float()
 
-            print(f"Gate logits shape: {gate_logits.shape}")
 
             num_experts = gate_logits.shape[-1]
 
@@ -481,19 +490,6 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                     contribution_score_normalized = contribution_score / contribution_score.max()
 
 
-            # ========================================================
-            # 7. Print statistics
-            # ========================================================
-
-            print(f"Average routing score:\n{avg_routing_score}")
-
-            print(f"Selection frequency:\n{selection_frequency}")
-
-            print(f"Expert contribution score:\n{contribution_score}")
-
-            # ========================================================
-            # 8. Determine pruning score
-            # ========================================================
 
             if config.pruning_strategy == "explainability_and_routing_score_multiply":
                 experts_scores = normalized_routing_score * contribution_score
@@ -614,9 +610,6 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
                 if len(experts_to_prune) == n_experts_to_prune:
                     break
-
-            print(f"Experts to prune: {sorted(experts_to_prune)}")
-            print(f"Protected experts: {sorted(protected_experts)}")
 
 
             if protected_experts:
@@ -802,6 +795,9 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 statistics_dir = subspace_explainability_dirs[
                     "final_subspace_explanation_statistics"
                 ];
+                cosine_statistics_dir = subspace_explainability_dirs[
+                    "cosine_statistics"
+                ]
 
                 experts_activations_dir = subspace_explainability_dirs["experts_activations"]
 
@@ -815,6 +811,13 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                         weighted_selected_explainability,
                         unselected_explainability,
                         all_explainability,
+                        selected_norms,
+                        unselected_norms,
+                        all_norms,
+                        selected_pairwise_cosine,
+                        unselected_pairwise_cosine,
+                        mixed_pairwise_cosine,
+
                     ) = experts.compute_expert_contribution_scores(
                         mlp_activations=layer_mlp_activations,
                         rank=rank,
@@ -840,6 +843,34 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                         / f"expert_explainability_weighted_selected_{layer_idx}_rank{rank}.pt"
                     )
 
+                    selected_norms_path = (
+                        experts_activations_dir
+                        / f"expert_selected_norms_{layer_idx}.pt"
+                    )
+
+                    unselected_norms_path = (
+                        experts_activations_dir
+                        / f"expert_unselected_norms_{layer_idx}.pt"
+                    )
+
+                    all_norms_path = (
+                        experts_activations_dir
+                        / f"expert_all_norms_{layer_idx}.pt"
+                    )
+
+                    selected_pairwise_cosine_path = (
+                        cosine_statistics_dir
+                        / f"expert_selected_pairwise_cosine_{layer_idx}.pt"
+                    )
+                    unselected_pairwise_cosine_path = (
+                        cosine_statistics_dir
+                        / f"expert_unselected_pairwise_cosine_{layer_idx}.pt"
+                    )
+                    mixed_pairwise_cosine_path = (
+                        cosine_statistics_dir
+                        / f"expert_mixed_pairwise_cosine_{layer_idx}.pt"
+                    )
+
 
 
                     torch.save(
@@ -861,6 +892,31 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                         all_statistics_path,
                     )
 
+                    torch.save(
+                        selected_norms,
+                        selected_norms_path,
+                    )
+                    torch.save(
+                        unselected_norms,
+                        unselected_norms_path,
+                    )
+                    torch.save(
+                        all_norms,
+                        all_norms_path,
+                    );
+
+                    torch.save(
+                        selected_pairwise_cosine,
+                        selected_pairwise_cosine_path,
+                    )
+                    torch.save(
+                        unselected_pairwise_cosine,
+                        unselected_pairwise_cosine_path,
+                    )
+                    torch.save(
+                        mixed_pairwise_cosine,
+                        mixed_pairwise_cosine_path,
+                    )
 
                 # ========================================================
                 # Compute and save REAP statistics
@@ -919,910 +975,29 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
 
 
-    visualize_plots = False;
+    visualize_plots = True;
 
-    if visualize_plots == True:
-        # ================================================================
-        # Store Pearson correlations across layers
-        # ================================================================
+    if visualize_plots:
 
-        layer_correlation_results = {
-            "frequency": {
-                "reap": [],
-                "selected": [],
-                "unselected": [],
-                "weighted_selected": [],
-                "all": [],
-            },
-            "routing": {
-                "reap": [],
-                "selected": [],
-                "unselected": [],
-                "weighted_selected": [],
-                "all": [],
-            },
-        }
+        run_visualizations(
+            plot_layers=PLOT_LAYERS,
+            subspace_explainability_dirs=subspace_explainability_dirs,
+            num_experts_per_token=NUM_EXPERTS_PER_TOKEN,
+            explainability_ranks=EXPLAINABILITY_RANKS,
+        );
 
-        for layer_idx in plot_layers:
 
-            # ============================================================
-            # 1. Load REAP statistics
-            # ============================================================
 
-            reap_path = (
-                subspace_explainability_dirs["reap_statistics"]
-                / f"expert_reap_statistics_{layer_idx}.pt"
-            )
 
-            reap_statistics = torch.load(
-                reap_path,
-                map_location="cpu",
-            )
 
-            reap_scores = reap_statistics["scores"].float()
 
-            # ============================================================
-            # 2. Mean output norm for each expert
-            # ============================================================
 
-            # norms = list of tensors, one tensor per expert
-            reap_norms = reap_statistics["norms"]
 
-            expert_norms = torch.tensor([
-                norms.float().mean().item()
-                if norms.numel() > 0
-                else 0.0
-                for norms in reap_norms
-            ])
 
-            # Normalize norm for visualization
-            if expert_norms.max() > 0:
-                normalized_norm = (
-                    expert_norms / expert_norms.max()
-                )
-            else:
-                normalized_norm = expert_norms.clone()
 
-            # ============================================================
-            # 3. Load gate logits
-            # ============================================================
 
-            gate_path = (
-                subspace_explainability_dirs["gate_logits"]
-                / f"layer_{layer_idx}_gate_logits.pt"
-            )
 
-            gate_logits = torch.load(
-                gate_path,
-                map_location="cpu",
-            ).float()
 
-            print(
-                f"Layer {layer_idx}: "
-                f"Gate logits shape = {gate_logits.shape}"
-            )
-
-            num_experts = gate_logits.shape[-1]
-
-            # ============================================================
-            # 4. Average routing score
-            # ============================================================
-
-            routing_probs = torch.softmax(
-                gate_logits,
-                dim=-1,
-            )
-
-            # Average probability assigned to each expert
-            avg_routing_score = routing_probs.mean(dim=0)
-
-            # Normalize for visualization
-            if avg_routing_score.max() > 0:
-                normalized_routing_score = (
-                    avg_routing_score / avg_routing_score.max()
-                )
-            else:
-                normalized_routing_score = avg_routing_score.clone()
-
-            # ============================================================
-            # 5. Recover expert selection frequency
-            # ============================================================
-
-            top_k_indices = torch.topk(
-                gate_logits,
-                k=NUM_EXPERTS_PER_TOKEN,
-                dim=-1,
-            ).indices
-
-            # Number of times each expert was actually selected
-            selection_frequency = torch.bincount(
-                top_k_indices.reshape(-1),
-                minlength=num_experts,
-            ).float()
-
-            # Normalize:
-            # most frequently selected expert -> 1
-            if selection_frequency.max() > 0:
-                normalized_frequency = (
-                    selection_frequency / selection_frequency.max()
-                )
-            else:
-                normalized_frequency = selection_frequency.clone()
-
-            # ============================================================
-            # 6. Identify Top-8 most frequently selected experts
-            # ============================================================
-
-            num_top_experts = min(
-                8,
-                num_experts,
-            )
-
-            most_frequent_experts = torch.topk(
-                selection_frequency,
-                k=num_top_experts,
-                largest=True,
-            ).indices
-
-            print(
-                f"Layer {layer_idx} | "
-                f"Top-{num_top_experts} frequent experts: "
-                f"{most_frequent_experts.tolist()}"
-            )
-
-            top_expert_mask = torch.zeros(
-                num_experts,
-                dtype=torch.bool,
-            )
-
-            top_expert_mask[most_frequent_experts] = True
-
-            other_expert_mask = ~top_expert_mask
-
-            # ============================================================
-            # 7. Three plots
-            # ============================================================
-
-            plots = [
-                {
-                    "x": normalized_frequency,
-                    "xlabel": "Normalized Selection Frequency",
-                    "filename": (
-                        f"reap_vs_normalized_frequency_layer_{layer_idx}.png"
-                    ),
-                    "title": (
-                        f"Layer {layer_idx}: "
-                        f"Selection Frequency vs REAP Saliency"
-                    ),
-                },
-                {
-                    "x": normalized_routing_score,
-                    "xlabel": "Normalized Average Routing Score",
-                    "filename": (
-                        f"reap_vs_routing_score_layer_{layer_idx}.png"
-                    ),
-                    "title": (
-                        f"Layer {layer_idx}: "
-                        f"Routing Score vs REAP Saliency"
-                    ),
-                },
-                {
-                    "x": normalized_norm,
-                    "xlabel": "Normalized Mean Expert Output Norm",
-                    "filename": (
-                        f"reap_vs_normalized_norm_layer_{layer_idx}.png"
-                    ),
-                    "title": (
-                        f"Layer {layer_idx}: "
-                        f"Expert Norm vs REAP Saliency"
-                    ),
-                },
-            ]
-
-            for plot_config in plots:
-
-                x = plot_config["x"]
-
-                plt.figure(figsize=(9, 7))
-
-                # ========================================================
-                # Other experts
-                # ========================================================
-
-                plt.scatter(
-                    x[other_expert_mask].numpy(),
-                    reap_scores[other_expert_mask].numpy(),
-                    s=70,
-                    alpha=0.7,
-                    color="blue",
-                    label="Other experts",
-                )
-
-                # ========================================================
-                # Top-8 most frequently selected experts
-                # ========================================================
-
-                plt.scatter(
-                    x[top_expert_mask].numpy(),
-                    reap_scores[top_expert_mask].numpy(),
-                    s=110,
-                    alpha=0.9,
-                    color="red",
-                    label=f"Top-{num_top_experts} most frequent",
-                )
-
-                # ========================================================
-                # Expert labels
-                # ========================================================
-
-                for expert_idx in range(num_experts):
-
-                    plt.annotate(
-                        str(expert_idx),
-                        (
-                            x[expert_idx].item(),
-                            reap_scores[expert_idx].item(),
-                        ),
-                        xytext=(4, 4),
-                        textcoords="offset points",
-                        fontsize=8,
-                    )
-
-                # ========================================================
-                # Formatting
-                # ========================================================
-
-                plt.xlabel(
-                    plot_config["xlabel"],
-                    fontsize=12,
-                )
-
-                plt.ylabel(
-                    "REAP Saliency",
-                    fontsize=12,
-                )
-
-                plt.title(
-                    plot_config["title"],
-                    fontsize=13,
-                )
-
-                plt.grid(
-                    True,
-                    alpha=0.25,
-                )
-
-                plt.legend()
-
-                plt.tight_layout()
-
-                # ========================================================
-                # Save
-                # ========================================================
-
-                plot_path = (
-                    subspace_explainability_dirs["plots"]
-                    / plot_config["filename"]
-                )
-
-                plt.savefig(
-                    plot_path,
-                    dpi=300,
-                    bbox_inches="tight",
-                )
-
-                plt.close()
-
-                print(
-                    f"Saved: {plot_path}"
-                )
-
-
-
-                # ============================================================
-                # 8. Fourth plot:
-                #    Combined conventional importance vs REAP
-                # ============================================================
-
-                # Average the three normalized conventional signals
-                conventional_importance = (
-                    normalized_frequency
-                    + normalized_routing_score
-                    + normalized_norm
-                ) / 3.0
-
-                plt.figure(figsize=(9, 7))
-
-                # ========================================================
-                # Other experts
-                # ========================================================
-
-                plt.scatter(
-                    conventional_importance[other_expert_mask].numpy(),
-                    reap_scores[other_expert_mask].numpy(),
-                    s=70,
-                    alpha=0.7,
-                    color="blue",
-                    label="Other experts",
-                )
-
-                # ========================================================
-                # Top-8 most frequently selected experts
-                # ========================================================
-
-                plt.scatter(
-                    conventional_importance[top_expert_mask].numpy(),
-                    reap_scores[top_expert_mask].numpy(),
-                    s=110,
-                    alpha=0.9,
-                    color="red",
-                    label=f"Top-{num_top_experts} most frequent",
-                )
-
-                # ========================================================
-                # Expert labels
-                # ========================================================
-
-                for expert_idx in range(num_experts):
-
-                    plt.annotate(
-                        str(expert_idx),
-                        (
-                            conventional_importance[expert_idx].item(),
-                            reap_scores[expert_idx].item(),
-                        ),
-                        xytext=(4, 4),
-                        textcoords="offset points",
-                        fontsize=8,
-                    )
-
-                # ========================================================
-                # Formatting
-                # ========================================================
-
-                plt.xlabel(
-                    "Combined Conventional Importance\n"
-                    "(Frequency + Routing + Norm)",
-                    fontsize=12,
-                )
-
-                plt.ylabel(
-                    "REAP Saliency",
-                    fontsize=12,
-                )
-
-                plt.title(
-                    f"Layer {layer_idx}: "
-                    f"Conventional Importance vs REAP Saliency",
-                    fontsize=13,
-                )
-
-                plt.grid(
-                    True,
-                    alpha=0.25,
-                )
-
-                plt.legend()
-
-                plt.tight_layout()
-
-                # ========================================================
-                # Save
-                # ========================================================
-
-                plot_path = (
-                    subspace_explainability_dirs["plots"]
-                    / f"reap_vs_combined_conventional_importance_layer_{layer_idx}.png"
-                )
-
-                plt.savefig(
-                    plot_path,
-                    dpi=300,
-                    bbox_inches="tight",
-                )
-
-                plt.close()
-
-                print(
-                    f"Saved: {plot_path}"
-                )
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-                statistics_dir = subspace_explainability_dirs[
-                    "final_subspace_explanation_statistics"
-                ]
-
-
-
-
-
-                for rank in EXPLAINABILITY_RANKS:
-                    print(
-                        f"Loading explainability scores for layer {layer_idx}, "
-                        f"rank {rank}"
-                    )
-
-                    selected_path = (
-                        statistics_dir
-                        / f"expert_explainability_selected_{layer_idx}_rank{rank}.pt"
-                    )
-
-                    weighted_selected_path = (
-                        statistics_dir
-                        / f"expert_explainability_weighted_selected_{layer_idx}_rank{rank}.pt"
-                    )
-
-                    unselected_path = (
-                        statistics_dir
-                        / f"expert_explainability_unselected_{layer_idx}_rank{rank}.pt"
-                    )
-
-                    all_path = (
-                        statistics_dir
-                        / f"expert_explainability_all_{layer_idx}_rank{rank}.pt"
-                    )
-
-                    missing = [
-                        p for p in (selected_path, weighted_selected_path, unselected_path, all_path) if not p.exists()
-                    ]
-
-                    if missing:
-                        print(
-                            f"⚠️ Explainability scores not found for layer "
-                            f"{layer_idx}, rank {rank}:\n"
-                            + "\n".join(f"   {p}" for p in missing)
-                        )
-                        continue
-
-                    selected_explainability = torch.load(
-                        selected_path,
-                        map_location="cpu",
-                    ).float()
-
-                    weighted_selected_explainability = torch.load(
-                        weighted_selected_path,
-                        map_location="cpu",
-                    ).float()
-
-                    unselected_explainability = torch.load(
-                        unselected_path,
-                        map_location="cpu",
-                    ).float()
-
-                    all_explainability = torch.load(
-                        all_path,
-                        map_location="cpu",
-                    ).float()
-
-                    print(f"Weighted selected explainability shape: {weighted_selected_explainability.shape}")
-                    print(f"Unselected explainability shape: {unselected_explainability.shape}")
-                    print(f"All-token explainability shape: {all_explainability.shape}")
-
-                    # ========================================================
-                    # 8. Validate shapes
-                    # ========================================================
-                    for name, scores in [
-                        ("selected", selected_explainability),
-                        ("weighted_selected", weighted_selected_explainability),
-                        ("unselected", unselected_explainability),
-                        ("all", all_explainability),
-                    ]:
-                        assert scores.ndim == 1, (
-                            f"{name}_explainability must have shape "
-                            f"[num_experts], got {scores.shape}"
-                        )
-
-                        assert len(scores) == num_experts, (
-                            f"Expert count mismatch for {name}: "
-                            f"gate_logits={num_experts}, "
-                            f"{name}_explainability={len(scores)}"
-                        )
-
-                    print(f"Selected explainability shape: {selected_explainability.shape}")
-                    print(f"Weighted selected explainability shape: {weighted_selected_explainability.shape}")
-                    print(f"Unselected explainability shape: {unselected_explainability.shape}")
-                    print(f"All-token explainability shape: {all_explainability.shape}")
-
-                    # ========================================================
-                    # 8. Validate shapes
-                    # ========================================================
-                    for name, scores in [
-                        ("selected", selected_explainability),
-                        ("weighted_selected", weighted_selected_explainability),
-                        ("unselected", unselected_explainability),
-                        ("all", all_explainability),
-                    ]:
-                        assert scores.ndim == 1, (
-                            f"{name}_explainability must have shape "
-                            f"[num_experts], got {scores.shape}"
-                        )
-
-                        assert len(scores) == num_experts, (
-                            f"Expert count mismatch for {name}: "
-                            f"gate_logits={num_experts}, "
-                            f"{name}_explainability={len(scores)}"
-                        )
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-                    # ========================================================
-                    # 9. Plot routing score vs each explainability type
-                    # ========================================================
-                    explainability_plots = {
-                        "selected": (
-                            selected_explainability,
-                            "Selected-token explainability",
-                            "routing_score_vs_selected_explainability",
-                        ),
-                        "unselected": (
-                            unselected_explainability,
-                            "Unselected-token explainability",
-                            "routing_score_vs_unselected_explainability",
-                        ),
-                        "all": (
-                            all_explainability,
-                            "All-token explainability",
-                            "routing_score_vs_all_explainability",
-                        ),
-                        "weighted_selected": (
-                            weighted_selected_explainability,
-                            "Weighted selected-token explainability",
-                            "routing_score_vs_weighted_selected_explainability",
-                        ),
-                    }
-
-                    for explainability_type, (
-                        explainability_scores,
-                        y_label,
-                        filename_prefix,
-                    ) in explainability_plots.items():
-
-                        plt.figure(figsize=(9, 7))
-
-                        # ----------------------------------------------------
-                        # Other experts
-                        # ----------------------------------------------------
-                        plt.scatter(
-                            normalized_routing_score[other_expert_mask].numpy(),
-                            explainability_scores[other_expert_mask].numpy(),
-                            s=70,
-                            alpha=0.7,
-                            color="blue",
-                            label="Other experts",
-                        )
-
-                        # ----------------------------------------------------
-                        # Top-8 most frequent experts
-                        # ----------------------------------------------------
-                        plt.scatter(
-                            normalized_routing_score[top_expert_mask].numpy(),
-                            explainability_scores[top_expert_mask].numpy(),
-                            s=100,
-                            alpha=0.9,
-                            color="red",
-                            label="Top-8 most frequent",
-                        )
-
-                        # ----------------------------------------------------
-                        # Expert labels
-                        # ----------------------------------------------------
-                        for expert_idx in range(num_experts):
-
-                            x = normalized_routing_score[expert_idx].item()
-                            y = explainability_scores[expert_idx].item()
-
-                            # Skip annotation if score is NaN
-                            if not torch.isfinite(explainability_scores[expert_idx]):
-                                continue
-
-                            plt.annotate(
-                                str(expert_idx),
-                                (x, y),
-                                xytext=(5, 5),
-                                textcoords="offset points",
-                                fontsize=8,
-                            );
-
-                        # ----------------------------------------------------
-                        # Labels / title
-                        # ----------------------------------------------------
-                        plt.xlabel("Average routing score", fontsize=12)
-                        plt.ylabel(y_label, fontsize=12)
-                        plt.title(
-                            f"Layer {layer_idx} (rank {rank}): "
-                            f"Routing score vs {explainability_type} explainability",
-                            fontsize=13,
-                        )
-                        plt.grid(True, alpha=0.25)
-                        plt.legend()
-                        plt.tight_layout()
-
-                        # ----------------------------------------------------
-                        # Save
-                        # ----------------------------------------------------
-                        plot_path = (
-                            subspace_explainability_dirs["plots"]
-                            / f"{filename_prefix}_layer_{layer_idx}_rank{rank}.png"
-                        )
-
-                        plt.savefig(
-                            plot_path,
-                            dpi=200,
-                            bbox_inches="tight",
-                        )
-
-                        plt.close()
-
-                        print(
-                            f"✅ {explainability_type.capitalize()} "
-                            f"explainability plot saved:\n"
-                            f"   {plot_path}"
-                        )
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-                print(f"✅ Finished layer {layer_idx}")
-
-
-                layers = list(range(len(layer_correlation_results["frequency"]["reap"])))
-
-                # ================================================================
-                # 1. Frequency correlation comparison
-                # ================================================================
-
-                plt.figure(figsize=(12, 7))
-
-                plt.plot(
-                    layers,
-                    layer_correlation_results["frequency"]["reap"],
-                    marker="o",
-                    linewidth=2.5,
-                    markersize=7,
-                    label="REAP",
-                )
-
-                plt.plot(
-                    layers,
-                    layer_correlation_results["frequency"]["selected"],
-                    marker="s",
-                    linewidth=2,
-                    markersize=6,
-                    label="Selected explainability (rank 16)",
-                )
-
-                plt.plot(
-                    layers,
-                    layer_correlation_results["frequency"]["unselected"],
-                    marker="^",
-                    linewidth=2,
-                    markersize=6,
-                    label="Unselected explainability (rank 16)",
-                )
-
-                plt.plot(
-                    layers,
-                    layer_correlation_results["frequency"]["all"],
-                    marker="D",
-                    linewidth=2,
-                    markersize=6,
-                    label="All-token explainability (rank 16)",
-                )
-
-                plt.axhline(
-                    0,
-                    linestyle="--",
-                    linewidth=1,
-                    alpha=0.6,
-                )
-
-                plt.xlabel(
-                    "Layer",
-                    fontsize=13,
-                )
-
-                plt.ylabel(
-                    "Pearson correlation",
-                    fontsize=13,
-                )
-
-                plt.title(
-                    "Frequency Correlation Across Layers: REAP vs Explainability",
-                    fontsize=15,
-                    fontweight="bold",
-                )
-
-                plt.xticks(layers)
-
-                plt.grid(
-                    True,
-                    alpha=0.25,
-                )
-
-                plt.legend(
-                    fontsize=10,
-                )
-
-                plt.tight_layout()
-
-                plot_path = (
-                    subspace_explainability_dirs["plots"]
-                    / "frequency_correlation_REAP_vs_explainability_across_layers_rank16.png"
-                )
-
-                plt.savefig(
-                    plot_path,
-                    dpi=250,
-                    bbox_inches="tight",
-                )
-
-                plt.close()
-
-                print(
-                    f"✅ Saved frequency correlation comparison:\n"
-                    f"   {plot_path}"
-                )
-
-
-                # ================================================================
-                # 2. Routing correlation comparison
-                # ================================================================
-
-                plt.figure(figsize=(12, 7))
-
-                plt.plot(
-                    layers,
-                    layer_correlation_results["routing"]["reap"],
-                    marker="o",
-                    linewidth=2.5,
-                    markersize=7,
-                    label="REAP",
-                )
-
-                plt.plot(
-                    layers,
-                    layer_correlation_results["routing"]["selected"],
-                    marker="s",
-                    linewidth=2,
-                    markersize=6,
-                    label="Selected explainability (rank 16)",
-                )
-
-                plt.plot(
-                    layers,
-                    layer_correlation_results["routing"]["unselected"],
-                    marker="^",
-                    linewidth=2,
-                    markersize=6,
-                    label="Unselected explainability (rank 16)",
-                )
-
-                plt.plot(
-                    layers,
-                    layer_correlation_results["routing"]["all"],
-                    marker="D",
-                    linewidth=2,
-                    markersize=6,
-                    label="All-token explainability (rank 16)",
-                )
-
-                plt.axhline(
-                    0,
-                    linestyle="--",
-                    linewidth=1,
-                    alpha=0.6,
-                )
-
-                plt.xlabel(
-                    "Layer",
-                    fontsize=13,
-                )
-
-                plt.ylabel(
-                    "Pearson correlation",
-                    fontsize=13,
-                )
-
-                plt.title(
-                    "Routing Correlation Across Layers: REAP vs Explainability",
-                    fontsize=15,
-                    fontweight="bold",
-                )
-
-                plt.xticks(layers)
-
-                plt.grid(
-                    True,
-                    alpha=0.25,
-                )
-
-                plt.legend(
-                    fontsize=10,
-                )
-
-                plt.tight_layout()
-
-                plot_path = (
-                    subspace_explainability_dirs["plots"]
-                    / "routing_correlation_REAP_vs_explainability_across_layers_rank16.png"
-                )
-
-                plt.savefig(
-                    plot_path,
-                    dpi=250,
-                    bbox_inches="tight",
-                )
-
-                plt.close()
-
-                print(
-                    f"✅ Saved routing correlation comparison:\n"
-                    f"   {plot_path}"
-                )
-
-
-
-
-                print(
-                    "\n"
-                    + "=" * 70
-                    + "\n"
-                    + "✅ Finished generating all routing/explainability plots."
-                    + "\n"
-                    + "=" * 70
-                )
 
 if __name__ == "__main__":
     main()

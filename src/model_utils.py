@@ -2,9 +2,9 @@ import logging
 import os
 
 import torch
-from transformers import AutoModelForCausalLM, AutoTokenizer, AutoConfig,BitsAndBytesConfig
-logger = logging.getLogger("MoDeGPT")
+from transformers import AutoModelForCausalLM, AutoTokenizer
 
+logger = logging.getLogger("MoDeGPT")
 
 
 """
@@ -38,7 +38,6 @@ calib_device = "cuda:1" if parallel else "cuda:0"
 
 
 def start_memory_usage_worker():
-
     import psutil
     import time
     import threading
@@ -66,17 +65,11 @@ def start_memory_usage_worker():
     return monitor_thread
 
 
-
-
-
-
-
 def load_model(model_name: str, device: int = 0):
     """
     Loads the official model.
     """
     logger.info(f"Loading model from: {model_name}")
-    
 
     tokenizer = AutoTokenizer.from_pretrained(model_name)
 
@@ -92,20 +85,6 @@ def load_model(model_name: str, device: int = 0):
         logger.info("No pad_token found. Set pad_token = eos_token.")
 
     return model, tokenizer, model.config
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 def save_compressed_model(
@@ -127,7 +106,9 @@ def save_compressed_model(
         rebuild_path = "./src/patchers/DenseQwenRebuild.py"
 
     else:
-        raise Exception("Cannot save compressed model ... no compressed model definition")
+        raise Exception(
+            "Cannot save compressed model ... no compressed model definition"
+        )
 
     os.makedirs(save_dir, exist_ok=True)
 
@@ -159,42 +140,30 @@ def save_compressed_model(
 
 
 
-def reload_compressed_model(model_dir: str, device="cuda:0", tokenizer_source: str = ""):
+
+def reload_compressed_model(
+    model_dir: str, device="cuda:0", tokenizer_source: str = ""
+):
     """
     Better just to use this always. As long as you pass tokenizer_source (which is just the name of the model)
     it will always work compressed or not.
     """
 
-    logger.info(f"Reloading compressed model from: {model_dir}");
-
+    logger.info(f"Reloading compressed model from: {model_dir}")
 
     if not tokenizer_source:
         tokenizer_source_path = os.path.join(model_dir, "tokenizer_source.txt")
 
-
         if os.path.exists(tokenizer_source_path):
             with open(tokenizer_source_path, "r") as f:
-                tokenizer_source = f.read().strip();
-        
+                tokenizer_source = f.read().strip()
+
         else:
             tokenizer_source = model_dir
 
-    #microsoft/Phi-tiny-MoE-instruct
+    # microsoft/Phi-tiny-MoE-instruct
     tokenizer = AutoTokenizer.from_pretrained(tokenizer_source)
-
-
-    #microsoft/Phi-tiny-MoE-instruct (Should I quantize???)
-    
-    ###Let's quantize the model to 8-bit to save memory and speed up inference
-
-    bnb_config = BitsAndBytesConfig(
-        load_in_8bit=True,
-        llm_int8_threshold=6.0,
-        llm_int8_has_fp16_weight=False,
-        bnb_4bit_compute_dtype=torch.float16,
-        bnb_4bit_use_double_quant=True,
-        bnb_4bit_quant_type="nf4",
-    )
+    # microsoft/Phi-tiny-MoE-instruct (Should I quantize???)
 
     model = AutoModelForCausalLM.from_pretrained(
         model_dir,
@@ -202,22 +171,16 @@ def reload_compressed_model(model_dir: str, device="cuda:0", tokenizer_source: s
         # device_map="auto",
         # quantization_config = bnb_config,
         torch_dtype="auto",  # low_cpu_mem_usage=True,
-    );
+    )
 
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
         logger.info("No pad_token found. Set pad_token = eos_token.")
-
 
     model.to(device)
     logger.info(f"✔ Loaded model on cuda:{device} with float16.")
     logger.info(f"✔ Reloaded compressed model to {device} successfully.")
 
     model.eval()
-    
-    for name, module in model.named_modules():
-        print(name, "->", module.__class__.__name__)
 
-
-    
     return model, tokenizer

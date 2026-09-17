@@ -16,7 +16,7 @@ from .model_adapter import (
 import torch
 import torch.nn as nn
 from typing import Tuple, Optional
-from torch import Tensor
+from torch import Tensor, device
 
 from src.model_utils import calib_device
 
@@ -48,6 +48,16 @@ class OlmoeAllExperts(OlmoeExperts):
         self.explainability_selected = None
         self.explainability_unselected = None
         self.explainability_all = None
+
+        self.norms_selected = None
+        self.norms_unselected = None
+        self.norms_all = None
+
+        self.selected_cosine_similarities = None ## Shape: [num_experts, num_selected_tokens] ## pairwise cosine similarity between selected experts activations
+        self.unselected_cosine_similarities = None ## shape: [num_experts, num_selected_tokens ] ## pairwise cosine similarity between unselected experts activations
+        self.selected_unselected_cosine_similarities = None ## shape: [num_experts, num_selected_tokens ] ## pairwise cosine similarity between selected and unselected experts activations for each token
+
+
 
         # ============================================================
         # REAP statistics
@@ -86,6 +96,7 @@ class OlmoeAllExperts(OlmoeExperts):
         )
 
         self.reap_norms = [[] for _ in range(self.num_experts)]
+
 
 
 
@@ -338,6 +349,8 @@ class OlmoeAllExperts(OlmoeExperts):
         device=None,
         chunk_size: int = 2056,
     ):
+
+        
         if len(self.mlp_input_history) == 0:
             raise RuntimeError("No MLP inputs were collected.")
 
@@ -357,7 +370,8 @@ class OlmoeAllExperts(OlmoeExperts):
 
         mlp_activations = mlp_activations.to(device)
 
-        num_tokens = mlp_activations.shape[0]
+        num_tokens = mlp_activations.shape[0];
+
 
         # Make sure everything is token-aligned.
         if all_mlp_inputs.shape[0] != num_tokens:
@@ -416,6 +430,85 @@ class OlmoeAllExperts(OlmoeExperts):
 
 
 
+
+        selected_norms = torch.full(
+            (self.num_experts,),
+            float("nan"),
+            device=device,
+            dtype=torch.float32,
+        )
+
+        unselected_norms = torch.full(
+            (self.num_experts,),
+            float("nan"),
+            device=device,
+            dtype=torch.float32,
+        )
+
+        all_norms = torch.full(
+            (self.num_experts,),
+            float("nan"),
+            device=device,
+            dtype=torch.float32,
+        )
+
+
+
+
+
+        # Pairwise cosine-similarity matrices.
+        # Rows/columns correspond to expert indices.
+        #
+        # 1) both selected:      tokens where i AND j are selected
+        # 2) both unselected:    tokens where i AND j are unselected
+        # 3) mixed:              tokens where exactly one of i/j is selected
+        selected_pairwise_cosine = torch.full(
+            (self.num_experts, self.num_experts),
+            float("nan"),
+            device=device,
+            dtype=torch.float32,
+        )
+
+        unselected_pairwise_cosine = torch.full(
+            (self.num_experts, self.num_experts),
+            float("nan"),
+            device=device,
+            dtype=torch.float32,
+        )
+
+        mixed_pairwise_cosine = torch.full(
+            (self.num_experts, self.num_experts),
+            float("nan"),
+            device=device,
+            dtype=torch.float32,
+        )
+
+        # We need the output of every expert on the same tokens in order
+        # to compute pairwise cosine similarities after the expert loop.
+        # Outputs are kept on CPU to reduce GPU memory pressure.
+        all_expert_outputs_cpu = []
+
+
+
+        selected_masks_for_cosine_similarity_calculation = torch.full(
+            (self.num_experts,num_tokens),
+            False,
+            device=device,
+            dtype=torch.bool,
+        )
+        unselected_masks_for_cosine_similarity_calculation = torch.full(
+            (self.num_experts,num_tokens),
+            False,
+            device=device,
+            dtype=torch.bool,
+        )
+
+
+
+
+
+
+
         for expert_idx in range(self.num_experts):
 
 
@@ -430,19 +523,20 @@ class OlmoeAllExperts(OlmoeExperts):
             )
 
 
+
+
             expert_routing_weights = all_routing_weights[
                 :, expert_idx
             ].to(device)
 
 
-
-            unselected_mask = ~selected_mask
-
-            num_selected = selected_mask.sum().item()
-
-            num_unselected = unselected_mask.sum().item()
+            unselected_mask = ~selected_mask;
 
 
+            num_selected = selected_mask.sum().item();
+
+
+            num_unselected = unselected_mask.sum().item();
 
             print(
                 f"  Selected:   {num_selected:,} "
@@ -455,10 +549,9 @@ class OlmoeAllExperts(OlmoeExperts):
 
 
 
-
-
-
             expert_outputs = []
+
+
 
             for start in range(0, num_tokens, chunk_size):
 
@@ -485,6 +578,8 @@ class OlmoeAllExperts(OlmoeExperts):
                     intermediate,
                     self.down_proj[expert_idx],
                 )
+
+                
 
                 # Keep chunks on CPU to limit GPU memory.
                 expert_outputs.append(
@@ -514,6 +609,8 @@ class OlmoeAllExperts(OlmoeExperts):
 
                 print("Selected shapes:", selected_mlp.shape, selected_expert.shape, selected_weights.shape)
 
+                selected_masks_for_cosine_similarity_calculation[expert_idx] = selected_mask;
+
                 score_selected, _ , _ = activation_subspace_explained(
                     MLP_activations=selected_mlp,
                     Expert_activations=selected_expert,
@@ -536,6 +633,18 @@ class OlmoeAllExperts(OlmoeExperts):
                 weighted_selected_explainability[expert_idx] = weighted_score_selected;
 
 
+                selected_norms[expert_idx] = (
+                    selected_expert.norm(p=2, dim=-1).mean()
+                )
+
+                print("Selected norms:", selected_norms[expert_idx]);
+
+                # Pairwise cosine similarities are computed after all experts
+                # have been evaluated, because they must be compared on the
+                # exact same tokens.   
+
+
+
 
 
             
@@ -545,8 +654,20 @@ class OlmoeAllExperts(OlmoeExperts):
             # ---------------------------------------------------------
             if num_unselected > 0:
 
-                unselected_mlp = mlp_activations[unselected_mask]
-                unselected_expert = expert_outputs[unselected_mask]
+                unselected_mlp = mlp_activations[unselected_mask];
+
+
+                unselected_expert = expert_outputs[unselected_mask];
+
+
+                unselected_norms[expert_idx] = (
+                    unselected_expert.norm(p=2, dim=-1).mean()
+                )
+    
+                unselected_masks_for_cosine_similarity_calculation[expert_idx] = unselected_mask
+
+                print("Unselected norms:", unselected_norms[expert_idx]);
+
 
                 score_unselected, _, _ = activation_subspace_explained(
                     MLP_activations=unselected_mlp,
@@ -554,7 +675,11 @@ class OlmoeAllExperts(OlmoeExperts):
                     rank=rank,
                 )
 
+
+
                 unselected_explainability[expert_idx] = score_unselected
+
+
 
             # ---------------------------------------------------------
             # 5. Explainability on ALL tokens
@@ -567,7 +692,105 @@ class OlmoeAllExperts(OlmoeExperts):
 
             all_explainability[expert_idx] = score_all
 
+            all_norms[expert_idx] = (
+                expert_outputs.norm(p=2, dim=-1).mean()
+            )
+            print("All norms:", all_norms[expert_idx])
+
+            # Keep a CPU copy for pairwise comparisons with other experts.
+            all_expert_outputs_cpu.append(expert_outputs.detach().cpu())
+
             del expert_outputs
+
+
+        # ---------------------------------------------------------
+        # Pairwise cosine similarity: three routing cases
+        # ---------------------------------------------------------
+        #
+        # Important: cosine similarity is computed between raw expert
+        # activations on the SAME token. This measures directional
+        # alignment/interference independently of activation magnitude.
+        #
+        # Case 1: both selected
+        # Case 2: both unselected
+        # Case 3: exactly one selected and one unselected
+        #
+        # The result is an [num_experts x num_experts] symmetric matrix
+        # for each case.
+        # ---------------------------------------------------------
+
+        for i in range(self.num_experts):
+            # Diagonal for selected-selected and unselected-unselected:
+            # an expert compared with itself has cosine similarity 1.
+            if selected_masks_for_cosine_similarity_calculation[i].any():
+                selected_pairwise_cosine[i, i] = 1.0
+
+            if unselected_masks_for_cosine_similarity_calculation[i].any():
+                unselected_pairwise_cosine[i, i] = 1.0
+
+            for j in range(i + 1, self.num_experts):
+                output_i = all_expert_outputs_cpu[i].to(device)
+                output_j = all_expert_outputs_cpu[j].to(device)
+
+                selected_i = selected_masks_for_cosine_similarity_calculation[i]
+                selected_j = selected_masks_for_cosine_similarity_calculation[j]
+
+                unselected_i = unselected_masks_for_cosine_similarity_calculation[i]
+                unselected_j = unselected_masks_for_cosine_similarity_calculation[j]
+
+                # -----------------------------------------------------
+                # 1. BOTH SELECTED
+                # -----------------------------------------------------
+                both_selected = selected_i & selected_j
+
+                if both_selected.any():
+                    cos = nn.functional.cosine_similarity(
+                        output_i[both_selected],
+                        output_j[both_selected],
+                        dim=-1,
+                    ).mean()
+
+                    selected_pairwise_cosine[i, j] = cos
+                    selected_pairwise_cosine[j, i] = cos
+
+                # -----------------------------------------------------
+                # 2. BOTH UNSELECTED
+                # -----------------------------------------------------
+                both_unselected = unselected_i & unselected_j
+
+                if both_unselected.any():
+                    cos = nn.functional.cosine_similarity(
+                        output_i[both_unselected],
+                        output_j[both_unselected],
+                        dim=-1,
+                    ).mean()
+
+                    unselected_pairwise_cosine[i, j] = cos
+                    unselected_pairwise_cosine[j, i] = cos
+
+                # -----------------------------------------------------
+                # 3. MIXED: ONE SELECTED, ONE UNSELECTED
+                # -----------------------------------------------------
+                mixed = selected_i ^ selected_j
+
+                if mixed.any():
+                    cos = nn.functional.cosine_similarity(
+                        output_i[mixed],
+                        output_j[mixed],
+                        dim=-1,
+                    ).mean()
+
+                    mixed_pairwise_cosine[i, j] = cos
+                    mixed_pairwise_cosine[j, i] = cos
+
+                # We no longer need these two tensors on GPU for this pair.
+                del output_i, output_j
+
+        # Move pairwise results to CPU, consistent with the other stored
+        # analysis results.
+        self.selected_pairwise_cosine = selected_pairwise_cosine.cpu()
+        self.unselected_pairwise_cosine = unselected_pairwise_cosine.cpu()
+        self.mixed_pairwise_cosine = mixed_pairwise_cosine.cpu()
 
         # ---------------------------------------------------------
         # Store separately
@@ -588,12 +811,21 @@ class OlmoeAllExperts(OlmoeExperts):
             all_explainability.cpu()
         )
 
+        self.selected_norms = selected_norms.cpu()
+        self.unselected_norms = unselected_norms.cpu()
+        self.all_norms = all_norms.cpu()
 
         return (
             self.explainability_selected,
             self.weighted_selected_explainability,
             self.explainability_unselected,
             self.explainability_all,
+            self.selected_norms,
+            self.unselected_norms,
+            self.all_norms,
+            self.selected_pairwise_cosine,
+            self.unselected_pairwise_cosine,
+            self.mixed_pairwise_cosine,
         );
 
 
