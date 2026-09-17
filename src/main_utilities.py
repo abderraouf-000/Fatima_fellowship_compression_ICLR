@@ -30,11 +30,16 @@ def create_experiment_directories(
         "tensors": experiment_dir / "tensors",
         "gate_logits": experiment_dir / "tensors" / "gate_logits",
         "activations": experiment_dir / "tensors" / "activations",
+        "experts_activations": experiment_dir / "tensors" / "experts_activations",
         "attention": experiment_dir / "tensors" / "attention",
+        "final_subspace_explanation_statistics": experiment_dir / "tensors" / "final_subspace_explanation_statistics",
+        "reap_statistics": experiment_dir / "tensors" / "reap_statistics",
+        "cosine_statistics": experiment_dir / "tensors" / "cosine_statistics",
         "pruning_statistics": experiment_dir / "pruning_statistics",
         "correlations": experiment_dir / "correlations",
         "plots": experiment_dir / "plots",
-        "metrics": experiment_dir / "metrics",
+        "metrics_original": experiment_dir / "metrics_original",
+        "metrics_pruned": experiment_dir / "metrics_pruned",
     }
 
     for path in directories.values():
@@ -46,6 +51,26 @@ def create_experiment_directories(
     return directories
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 PruningStrategy = Literal[
     "most_frequent",
     "least_frequent",
@@ -55,6 +80,26 @@ PruningStrategy = Literal[
 
 
 
+def pearson_correlation(x, y):
+    """
+    Compute Pearson correlation while ignoring non-finite values.
+    """
+    x = x.float()
+    y = y.float()
+
+    mask = torch.isfinite(x) & torch.isfinite(y)
+
+    x = x[mask]
+    y = y[mask]
+
+    if len(x) < 2:
+        return float("nan")
+
+    # Constant vector -> correlation is undefined
+    if torch.std(x) == 0 or torch.std(y) == 0:
+        return float("nan")
+
+    return torch.corrcoef(torch.stack([x, y]))[0, 1].item()
 
 
 
@@ -206,7 +251,7 @@ def compute_expert_pruning_sets(
         ).indices
 
 
-        
+
 
         # [tokens, top_k] -> [tokens * top_k]
         top_k_indices_flat = top_k_indices.reshape(-1)

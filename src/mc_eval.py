@@ -23,8 +23,8 @@ from lm_eval.utils import make_table
 
 import json
 
-
 logging.getLogger("lm_eval").setLevel(logging.ERROR)
+
 
 
 def evaluate_model(args, model=None, tokenizer=None):

@@ -136,11 +136,6 @@ def save_compressed_model(
     logger.info(f"✔ Model, tokenizer, and tokenizer_source.txt saved to {save_dir}")
 
 
-
-
-
-
-
 def reload_compressed_model(
     model_dir: str, device="cuda:0", tokenizer_source: str = ""
 ):

@@ -3,10 +3,8 @@ import random
 import logging
 
 import torch
-from torch.types import Tensor
 
 from src.eval import load_calibration_texts
-from src.model_utils import dtype_p, calib_device
 from src.adapters.model_adapter import ModelAdapter
 
 logger = logging.getLogger("MoDeGPT")
@@ -24,25 +22,18 @@ def load_calibs(
     load_calibs_from="",
     calibs_save_path="",
     target_layers: list[int] = [],  # optional param for compressing target layers
-
 ):
-
-
-    gate_logits, experts_activations, attention_activations  = __calibrate_model(
+    
+    gate_logits, experts_activations, attention_activations = __calibrate_model(
         adapter,
         n_samples=n_samples,
         batch_size=batch_size,
         dataset=dataset,
         include_answers=include_answers,
         target_layers=target_layers,
-    );
-
+    )
 
     return gate_logits, experts_activations, attention_activations
-
-
-
-
 
 
 @torch.no_grad()
@@ -54,13 +45,10 @@ def __calibrate_model(
     dataset="wikitext",
     include_answers: bool = False,
 ):
+    model, _ = adapter.model, adapter.tokenizer
+    print(f"------------- Adapter : {adapter}")
 
-    model, tokenizer = adapter.model, adapter.tokenizer
-    print(f'------------- Adapter : {adapter}')
-    
     n_layers = adapter.n_layers
-    n_experts = adapter.n_experts
-    n_heads = adapter.n_heads
 
     print(f"Adapter architecture : {adapter.arch}")
 
@@ -68,58 +56,42 @@ def __calibrate_model(
 
     print(f"Adapter n_experts : {adapter.n_experts}")
 
-
-    ################ Problematic code #######
-    head_dim = adapter.head_dim
-
     ## Architecture printing information and properties for bug hunting
 
     try:
         print(f"Adapter head_dim : {adapter.head_dim}")
     except Exception as e:
         print(f"Error accessing head_dim: {e}")
-        print("Adapter may not have head_dim attribute. Please check the adapter implementation.")
+        print(
+            "Adapter may not have head_dim attribute. Please check the adapter implementation."
+        )
 
     ## What is the adapter
     print(f"Adapter : {adapter}")
 
+    arch = adapter.arch
 
-
-
-
-    arch = adapter.arch;
-
-
-    transformer_blocks = adapter.get_transformer_blocks();
+    transformer_blocks = adapter.get_transformer_blocks()
     ## In expert models, we get layers, so it should be indexed.
 
-
-
-    
-
     if not target_layers:
-        target_layers = [i for i in range(n_layers)];
-
-    
+        target_layers = [i for i in range(n_layers)]
 
     calc_bi_scores = True
 
     model.config.output_hidden_states = calc_bi_scores
 
-
-
     if adapter.calibs is None:
-
-
         adapter.calibs = load_calibration_texts(
             calib_size=n_samples,
             model=adapter.model,
             tokenizer=adapter.tokenizer,
             batch_size=batch_size,
             dataset=dataset,
-            include_answers = adapter.config.include_answers if hasattr(adapter.config, 'include_answers') else False
+            include_answers=adapter.config.include_answers
+            if hasattr(adapter.config, "include_answers")
+            else False,
         )
-
 
     logger.info(f"Detected architecture: {arch}")
 
@@ -130,9 +102,9 @@ def __calibrate_model(
     # bi_scores = [0.0 for _ in range(n_layers)]
 
     # cov_mlp_list = [None for i in range(n_layers)]
-    
+
     # cov_k_list = [None for i in range(n_layers)]
-    
+
     # cov_q_list = [None for i in range(n_layers)]
 
     # cov_x_list = [None for i in range(n_layers)]
@@ -145,42 +117,37 @@ def __calibrate_model(
 
     attention_activations = [[] for _ in range(n_layers)]
 
-
     # for i in target_layers:
-        
+
     #     # mlp_activations[i] = torch.zeros(
     #     #     2048*batch_size, adapter.get_n_inner(), dtype=dtype_p, device=calib_device
     #     # );
     #     # gate_logits[i] = torch.zeros(batch_size*2048, n_experts, dtype=dtype_p, device=calib_device);
     #     # experts_activations[i] = torch.zeros(batch_size*2048, adapter.get_n_inner(), dtype=dtype_p, device=calib_device);
 
- 
-
     handles = []
 
-
     for layer_idx in target_layers:
-
         adapter.register_hooks(
             layer_idx,
             transformer_blocks[layer_idx],
             gate_logits=gate_logits,
             experts_activations=experts_activations,
-            attention_activations = attention_activations,
+            attention_activations=attention_activations,
             handles=handles,
             logger=logger,
-        );
+        )
 
-
-    model.eval();
+    model.eval()
 
     n_texts = 0
-    
-    for count, batch in enumerate(adapter.calibs):
 
+    for count, batch in enumerate(adapter.calibs):
         n_texts += len(batch)
 
-        print(f"Calibrating batch {count + 1}/{len(adapter.calibs)} with {len(batch)} samples.")
+        print(
+            f"Calibrating batch {count + 1}/{len(adapter.calibs)} with {len(batch)} samples."
+        )
 
         print(f"batch.shape: {batch.shape}")
 
@@ -200,15 +167,18 @@ def __calibrate_model(
 
         del outputs
 
-
     for h in handles:
         h.remove()
 
-    total_tokens = n_texts * 2048;
+    # total_tokens = n_texts * 2048
 
     for layer_idx in target_layers:
-        print(f"Layer {layer_idx}: gate_logits shape: {len(gate_logits[layer_idx])}, experts_activations shape: {len(experts_activations[layer_idx])}, attention_activations length : {len(attention_activations[layer_idx])}");
-        print(f"Layer {layer_idx}: gate_logits[0] shape: {gate_logits[layer_idx][0].shape}, experts_activations[0] shape: {experts_activations[layer_idx][0].shape}, attention_activations[0] shape: {attention_activations[layer_idx][0].shape}");
+        print(
+            f"Layer {layer_idx}: gate_logits shape: {len(gate_logits[layer_idx])}, experts_activations shape: {len(experts_activations[layer_idx])}, attention_activations length : {len(attention_activations[layer_idx])}"
+        )
+        print(
+            f"Layer {layer_idx}: gate_logits[0] shape: {gate_logits[layer_idx][0].shape}, experts_activations[0] shape: {experts_activations[layer_idx][0].shape}, attention_activations[0] shape: {attention_activations[layer_idx][0].shape}"
+        )
         # cov_mlp_list[layer_idx] /= total_tokens
         # cov_x_list[layer_idx] /= total_tokens
         # cov_k_list[layer_idx] /= total_tokens
@@ -223,4 +193,3 @@ def __calibrate_model(
         logger.info("Finished calibration.")
 
     return gate_logits, experts_activations, attention_activations
-

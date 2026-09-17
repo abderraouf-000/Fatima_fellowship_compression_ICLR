@@ -4,7 +4,7 @@ import os
 from torch import Tensor
 import torch.nn as nn
 from abc import ABC, abstractmethod
-from typing import List, Tuple, Dict, Any, Union, Optional
+from typing import List, Tuple, Any, Optional
 from dataclasses import dataclass
 import logging
 
@@ -40,7 +40,6 @@ class VOTensors:
         return self
 
 
-
 @dataclass
 class QKTensors:
     query_proj: Tensor
@@ -50,8 +49,6 @@ class QKTensors:
         self.query_proj = self.query_proj.to(dtype=dtype)
         self.key_proj = self.key_proj.to(dtype=dtype)
         return self
-
-
 
 
 @dataclass
@@ -104,13 +101,11 @@ class ModelAdapter(ABC):
 
     def __init__(self, model: nn.Module, tokenizer=None):
         self.model = model
-        self.model_config: PretrainedConfig = model.config;
+        self.model_config: PretrainedConfig = model.config
 
         print("MODEL CONFIG:")
         for key, value in self.model_config.to_dict().items():
             print(f"{key}: {value}")
-
-
 
         self.config: CompressionConfig = CompressionConfig()
 
@@ -132,7 +127,7 @@ class ModelAdapter(ABC):
         from .LlamaAdapter import LlamaAdapter
         from .OPTAdapter import OPTAdapter
         from .QwenAdapter import QwenAdapter
-        from .OLMoEAdapter import OLMoEAdapter 
+        from .OLMoEAdapter import OLMoEAdapter
 
         if hasattr(model, "model") and hasattr(model.model, "decoder"):
             return OPTAdapter(model, tokenizer=tokenizer)
@@ -150,8 +145,6 @@ class ModelAdapter(ABC):
         else:
             raise RuntimeError("Unsupported model architecture")
 
-
-
     @staticmethod
     def load_metrics(path="./metrics/metrics.json"):
         if not ModelAdapter._metrics.keys() and os.path.exists(path):
@@ -168,9 +161,6 @@ class ModelAdapter(ABC):
         run_metrics: dict | None = None,
     ):
         import json
-        import shutil
-
-        timestamp = datetime.now().strftime("%Y_%m_%d--%H_%M_%S")
 
         os.makedirs(backup_dir, exist_ok=True)
 
@@ -187,7 +177,9 @@ class ModelAdapter(ABC):
                 else run_metrics["note"][:15]
             )
 
-            run_metrics_path = os.path.join(jsons_path, f"{filename_date}--{filename_note}.json")
+            run_metrics_path = os.path.join(
+                jsons_path, f"{filename_date}--{filename_note}.json"
+            )
 
             with open(run_metrics_path, "w") as f:
                 json.dump(run_metrics, f, indent=4)
@@ -197,9 +189,13 @@ class ModelAdapter(ABC):
         path: str = "./metrics/metrics.json",
         backup_dir: str = "./metrics/backups/",
     ):
-        ModelAdapter.save_metrics_static(path=path, backup_dir=backup_dir, run_metrics=self.metrics)
+        ModelAdapter.save_metrics_static(
+            path=path, backup_dir=backup_dir, run_metrics=self.metrics
+        )
 
-    def save_layer(self, output_dir: str, suffix: str, weights: dict[str, Tensor], layer_idx):
+    def save_layer(
+        self, output_dir: str, suffix: str, weights: dict[str, Tensor], layer_idx
+    ):
         import os
 
         output_dir = os.path.expandvars(output_dir)
@@ -210,7 +206,9 @@ class ModelAdapter(ABC):
 
     @torch.no_grad()
     def convert_model(
-        self, saved_layers_dir: str = "./compressed_output/layers/", suffixes=["mlp", "qk", "vo"]
+        self,
+        saved_layers_dir: str = "./compressed_output/layers/",
+        suffixes=["mlp", "qk", "vo"],
     ):
         saved_layers_dir = os.path.expandvars(saved_layers_dir)
 
@@ -262,10 +260,14 @@ class ModelAdapter(ABC):
         elif hasattr(self.model.config, "num_key_value_heads"):
             return self.model.config, "num_attention_heads"
         else:
-            raise NotImplementedError("Need to add the arch specific key for num_kv_heads")
+            raise NotImplementedError(
+                "Need to add the arch specific key for num_kv_heads"
+            )
 
     @abstractmethod
-    def compute_layer_energy(self, layer_idx: int, Ca: Tensor | None = None) -> MLPTensors:
+    def compute_layer_energy(
+        self, layer_idx: int, Ca: Tensor | None = None
+    ) -> MLPTensors:
         pass
 
     @property
@@ -308,13 +310,17 @@ class ModelAdapter(ABC):
             return getattr(self.model_config, "n_routed_experts", 0)
         return getattr(self.model_config, "num_experts", 0)
 
-    @property
-    def n_kv_heads(self) -> int:
-        return getattr(self.model_config, "num_key_value_heads", self.n_heads)
+    # @property
+    # def n_kv_heads(self) -> int:
+    #     return getattr(self.model_config, "num_key_value_heads", self.n_heads)
 
     @abstractmethod
     def calibrate_model(
-        self, n_samples: int, batch_size: int, target_layers: list[int], dataset="wikitext"
+        self,
+        n_samples: int,
+        batch_size: int,
+        target_layers: list[int],
+        dataset="wikitext",
     ):
         raise NotImplementedError
 
@@ -338,31 +344,45 @@ class ModelAdapter(ABC):
     ):
         pass
 
-    def on_batch_end_step(self, layer_idx: int, x_in: torch.Tensor, cov_x_list: List[torch.Tensor]):
+    def on_batch_end_step(
+        self, layer_idx: int, x_in: torch.Tensor, cov_x_list: List[torch.Tensor]
+    ):
         pass
 
     @abstractmethod
-    def get_mlp_components(self, layer_idx: int, expert_idx: int | None = None) -> MLPComponents:
+    def get_mlp_components(
+        self, layer_idx: int, expert_idx: int | None = None
+    ) -> MLPComponents:
         pass
 
     @abstractmethod
-    def get_mlp_tensors(self, layer_idx: int, expert_idx: int | None = None) -> MLPComponents:
+    def get_mlp_tensors(
+        self, layer_idx: int, expert_idx: int | None = None
+    ) -> MLPComponents:
         pass
 
     @abstractmethod
-    def get_vo_components(self, layer_idx: int, expert_idx: int | None = None) -> VOComponents:
+    def get_vo_components(
+        self, layer_idx: int, expert_idx: int | None = None
+    ) -> VOComponents:
         pass
 
     @abstractmethod
-    def get_vo_tensors(self, layer_idx: int, expert_idx: int | None = None) -> VOTensors:
+    def get_vo_tensors(
+        self, layer_idx: int, expert_idx: int | None = None
+    ) -> VOTensors:
         pass
 
     @abstractmethod
-    def get_qk_components(self, layer_idx: int, expert_idx: int | None = None) -> QKComponents:
+    def get_qk_components(
+        self, layer_idx: int, expert_idx: int | None = None
+    ) -> QKComponents:
         pass
 
     @abstractmethod
-    def get_qk_tensors(self, layer_idx: int, expert_idx: int | None = None) -> QKTensors:
+    def get_qk_tensors(
+        self, layer_idx: int, expert_idx: int | None = None
+    ) -> QKTensors:
         pass
 
     @abstractmethod
@@ -489,11 +509,15 @@ class ModelAdapter(ABC):
 
         bias_Q = None
         if len(new_bias_Q) > 0:
-            bias_Q = torch.cat(new_bias_Q, dim=0).to(device="cuda", dtype=torch.fbloat16)
+            bias_Q = torch.cat(new_bias_Q, dim=0).to(
+                device="cuda", dtype=torch.fbloat16
+            )
 
         bias_K = None
         if len(new_bias_K) > 0:
-            bias_K = torch.cat(new_bias_K, dim=0).to(device="cuda", dtype=torch.bfloat16)
+            bias_K = torch.cat(new_bias_K, dim=0).to(
+                device="cuda", dtype=torch.bfloat16
+            )
 
         new_layer_Q = nn.Linear(
             in_features=Q_heads.shape[1],
@@ -530,7 +554,6 @@ class ModelAdapter(ABC):
     ):
         comps = self.get_attn_components(layer_idx)
         original_o = comps.o_proj
-        original_v = comps.v_proj
 
         V_heads = torch.cat(new_heads_V, dim=0).to(device="cuda", dtype=torch.bfloat16)
         O_heads = torch.cat(new_heads_O, dim=1).to(device="cuda", dtype=torch.bfloat16)
@@ -550,8 +573,8 @@ class ModelAdapter(ABC):
             device="cuda",
             dtype=torch.bfloat16,
             bias=True if original_o.bias is not None and bias else False,
-        );
-        
+        )
+
         new_layer_O.weight.data.copy_(O_heads)
         if original_o.bias is not None and bias and new_layer_O.bias is not None:
             new_layer_O.bias.data.copy_(original_o.bias.data)
@@ -559,9 +582,6 @@ class ModelAdapter(ABC):
         self.replace_attn_layers(
             layer_idx, new_q=None, new_k=None, new_v=new_layer_V, new_o=new_layer_O
         )
-
-
-
 
     # -- Helper hooks --
     @staticmethod
@@ -571,14 +591,13 @@ class ModelAdapter(ABC):
             act = torch.nn.functional.relu(out.to(dtype=dtype_p, device=calib_device))
             H = act.detach().to(dtype=dtype_p).view(-1, act.size(-1))
             cov_mlp_list[layer_idx] += (H.T @ H).to(device=calib_device)
+
         return hook
 
-
-
-
-
     @staticmethod
-    def _make_fc_hook_activations(layer_idx:int, activations_list:list[list[torch.Tensor]]):
+    def _make_fc_hook_activations(
+        layer_idx: int, activations_list: list[list[torch.Tensor]]
+    ):
         @torch.no_grad()
         def hook(module, inp, out):
             act = torch.nn.functional.relu(out.to(dtype=dtype_p, device=calib_device))
@@ -586,79 +605,53 @@ class ModelAdapter(ABC):
             ##activations_list type display
             activations_list[layer_idx].append(H.to(dtype=torch.float32).cpu())
         return hook
-    
-
 
 
     @staticmethod
     def _make_gate_hook(layer_idx, gate_logits_list):
         @torch.no_grad()
         def hook(module, inp, out):
-            gate_logits = out[0].detach().to(dtype=dtype_p, device=calib_device);
-            gate_logits_list[layer_idx].append(gate_logits.to(dtype=torch.float32).cpu())
+            gate_logits = out[0].detach().to(dtype=dtype_p, device=calib_device)
+            gate_logits_list[layer_idx].append(
+                gate_logits.to(dtype=torch.float32).cpu()
+            )
 
         return hook
-
-
 
     @staticmethod
     def _make_experts_hook(layer_idx, experts_activations_list):
         @torch.no_grad()
         def hook(module, inp, out):
             experts_activations = out.detach().to(dtype=dtype_p, device=calib_device)
-            experts_activations_list[layer_idx].append(experts_activations.to(dtype=torch.float32).cpu())
+            experts_activations_list[layer_idx].append(
+                experts_activations.to(dtype=torch.float32).cpu()
+            )
         return hook
-    
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     @staticmethod
     def _make_attention_hook(layer_idx, attention_activations_list):
         @torch.no_grad()
         def hook(module, inp, out):
             ## We care only about output
-            attention_activations = out[0].detach().to(dtype=dtype_p, device=calib_device).squeeze(0)
-            attention_activations_list[layer_idx].append(attention_activations.to(dtype=torch.float32).cpu())
+            attention_activations = (
+                out[0].detach().to(dtype=dtype_p, device=calib_device).squeeze(0)
+            )
+            attention_activations_list[layer_idx].append(
+                attention_activations.to(dtype=torch.float32).cpu()
+            )
+
         return hook
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    
 
     @staticmethod
     def _make_down_proj_hook(layer_idx, down_activations_list):
         @torch.no_grad()
         def hook(module, inp, out):
             down_activations = out.detach().to(dtype=dtype_p, device=calib_device)
-            down_activations_list[layer_idx].append(down_activations.to(dtype=torch.float32).cpu())
+            down_activations_list[layer_idx].append(
+                down_activations.to(dtype=torch.float32).cpu()
+            )
+
         return hook
- 
-
-
 
     @staticmethod
     def _make_proj_hook(layer_idx, cov_list, n_heads, head_dim, d_model):

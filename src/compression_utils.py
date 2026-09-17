@@ -1,23 +1,19 @@
 import logging
-import types
 
 import torch
 from torch.types import Tensor
-
-
-logger = logging.getLogger("MoDeGPT")
-
-from src.model_utils import d1, d2, dtype_p
+from src.model_utils import dtype_p
 
 from torch.nn.functional import softmax
 
 
-@torch.no_grad
+logger = logging.getLogger("MoDeGPT")
 
+
+@torch.no_grad
 def sqrt_M(
     M: Tensor, ridge_lambda=1e-4, scaled=False, debug: str = "", inverse_sqrt=False
 ) -> Tensor:
-    
     # M_reg = M + torch.eye(M.shape[0], device=M.device, dtype=M.dtype) * ridge_lambda * scale
 
     eigenvalues, eigenvectors = torch.linalg.eigh(M)
@@ -43,7 +39,9 @@ def sqrt_M(
     condition_ratio = max_eig / (min_eig + 1e-9)  # avoid div by zero
 
     if debug:
-        print(f"{debug} Post-reg: {max_eig:.1e} / {min_eig:.1e} = {condition_ratio:.1e}")
+        print(
+            f"{debug} Post-reg: {max_eig:.1e} / {min_eig:.1e} = {condition_ratio:.1e}"
+        )
         print(f"{debug} Post-reg eigen.mean() = {mean_eig:.1e}")
 
     sqrt_eigenvalues = torch.sqrt(eigenvalues.clamp(min=0))
@@ -53,7 +51,9 @@ def sqrt_M(
         return sqrt_M.to(dtype=M.dtype)
     else:
         inv_sqrt_eigenvalues = 1.0 / sqrt_eigenvalues.clamp(min=1e-12)
-        inv_sqrt_M: Tensor = eigenvectors @ torch.diag(inv_sqrt_eigenvalues) @ eigenvectors.T
+        inv_sqrt_M: Tensor = (
+            eigenvectors @ torch.diag(inv_sqrt_eigenvalues) @ eigenvectors.T
+        )
         return sqrt_M.to(dtype=M.dtype), inv_sqrt_M.to(dtype=M.dtype)
 
 
@@ -78,12 +78,8 @@ def get_gate_projs(model, layer_idx):
             return block, up, down, gate, "llama"
 
 
-
-
-
-
-
 ## Sparsity distribution across layers calculation (Paper section 3.3).
+
 
 def allocate_global_sparsity(
     bi_scores: list[float],
@@ -93,15 +89,13 @@ def allocate_global_sparsity(
     max_sparsity: float = 0.8,
     adapter=None,
     invert=False,
-)-> list[float]:
-    
-
+) -> list[float]:
     if adapter:
         adapter.metrics["smoothing"] = smoothing
 
     n_layers = len(bi_scores)
 
-    L = n_layers
+    # L = n_layers
     epsilon = smoothing
 
     s = torch.tensor(bi_scores).to(dtype_p)
@@ -114,7 +108,9 @@ def allocate_global_sparsity(
     softmax_weights = softmax(-s / epsilon, dim=0)
     sparsities = softmax_weights * total_budget
 
-    logger.info(f"Max Layer Sparsity: {sparsities.max().item()}, Avg = {sparsities.mean().item()}")
+    logger.info(
+        f"Max Layer Sparsity: {sparsities.max().item()}, Avg = {sparsities.mean().item()}"
+    )
     if adapter:
         adapter.metrics["max_layer_sparsity"] = sparsities.max().item()
 
@@ -130,6 +126,8 @@ def allocate_global_sparsity(
         free = ~clamped
         if free.any():
             # Redistribute proportionally among the non-capped experts
-            sparsities[free] += excess * (softmax_weights[free] / softmax_weights[free].sum())
+            sparsities[free] += excess * (
+                softmax_weights[free] / softmax_weights[free].sum()
+            )
 
     return (1 - sparsities).tolist()

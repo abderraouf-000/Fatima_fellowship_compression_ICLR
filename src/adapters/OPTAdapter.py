@@ -1,19 +1,24 @@
-from .model_adapter import ModelAdapter, MLPComponents, MLPTensors, AttentionComponents, VOComponents, VOTensors, QKComponents, QKTensors
+from .model_adapter import (
+    ModelAdapter,
+    MLPComponents,
+    MLPTensors,
+    AttentionComponents,
+    VOComponents,
+    VOTensors,
+    QKComponents,
+    QKTensors,
+)
 
 import torch
 import torch.nn as nn
-from abc import ABC, abstractmethod
-from typing import List, Tuple, Dict, Any, Union, Optional
-from dataclasses import dataclass
-import logging
+from typing import List, Tuple, Optional
 from torch import Tensor
 
-from transformers.configuration_utils import PretrainedConfig
 
-from src.model_utils import dtype_p, calib_device
+from src.model_utils import calib_device
+
 
 class OPTAdapter(ModelAdapter):
-
     @property
     def arch(self) -> str:
         return "opt"
@@ -24,21 +29,36 @@ class OPTAdapter(ModelAdapter):
     # def get_n_inner(self, block) -> int:
     #     return block.fc1.out_features
     def get_n_inner(self) -> int:
-        return self.model_config.ffn_dim;
+        return self.model_config.ffn_dim
 
     def register_hooks(
-        self, layer_idx, block, cov_mlp_list, cov_q_list, cov_k_list, cov_x_list,mlp_activations:List[List[torch.Tensor]], handles, logger
+        self,
+        layer_idx,
+        block,
+        cov_mlp_list,
+        cov_q_list,
+        cov_k_list,
+        cov_x_list,
+        mlp_activations: List[List[torch.Tensor]],
+        handles,
+        logger,
     ):
-
         ### type of mlp_activations
         print(f"mlp_activations type Register_hooks: {type(mlp_activations)}")
-        print(f"mlp_activations[layer_idx] type Register_hooks: {type(mlp_activations[layer_idx])}")
+        print(
+            f"mlp_activations[layer_idx] type Register_hooks: {type(mlp_activations[layer_idx])}"
+        )
         ### Let's register an activation hook for the MLP layer
 
-        handles.append(block.fc1.register_forward_hook(self._make_fc_hook_activations(layer_idx, mlp_activations)));
-        
-        handles.append(block.fc1.register_forward_hook(self._make_fc_hook(layer_idx, cov_mlp_list)));
+        handles.append(
+            block.fc1.register_forward_hook(
+                self._make_fc_hook_activations(layer_idx, mlp_activations)
+            )
+        )
 
+        handles.append(
+            block.fc1.register_forward_hook(self._make_fc_hook(layer_idx, cov_mlp_list))
+        )
 
         handles.append(
             block.self_attn.q_proj.register_forward_hook(
@@ -46,7 +66,7 @@ class OPTAdapter(ModelAdapter):
                     layer_idx, cov_q_list, self.n_heads, self.head_dim, self.d_model
                 )
             )
-        );
+        )
 
         handles.append(
             block.self_attn.k_proj.register_forward_hook(
@@ -56,21 +76,18 @@ class OPTAdapter(ModelAdapter):
             )
         )
 
-
-
     def on_batch_end_step(self, layer_idx, x_in, cov_x_list):
-        cov_x_list[layer_idx] += torch.sum(x_in.mT @ x_in, dim=0).to(device=calib_device)
+        cov_x_list[layer_idx] += torch.sum(x_in.mT @ x_in, dim=0).to(
+            device=calib_device
+        )
 
     def get_mlp_components(self, layer_idx: int) -> MLPComponents:
         block = self.get_transformer_blocks()[layer_idx]
         return MLPComponents(block=block, up_proj=block.fc1, down_proj=block.fc2)
 
-
-
-
-
-
-    def get_mlp_tensors(self, layer_idx: int, expert_idx: int | None = None) -> MLPTensors:
+    def get_mlp_tensors(
+        self, layer_idx: int, expert_idx: int | None = None
+    ) -> MLPTensors:
         block = self.get_transformer_blocks()[layer_idx]
         return MLPTensors(
             up_proj=block.fc1.weight,
@@ -78,7 +95,9 @@ class OPTAdapter(ModelAdapter):
             gate_proj=None,
         )
 
-    def get_vo_components(self, layer_idx: int, expert_idx: int | None = None) -> VOComponents:
+    def get_vo_components(
+        self, layer_idx: int, expert_idx: int | None = None
+    ) -> VOComponents:
         block = self.get_transformer_blocks()[layer_idx]
         return VOComponents(
             block=block,
@@ -86,14 +105,18 @@ class OPTAdapter(ModelAdapter):
             o_proj=block.self_attn.out_proj,
         )
 
-    def get_vo_tensors(self, layer_idx: int, expert_idx: int | None = None) -> VOTensors:
+    def get_vo_tensors(
+        self, layer_idx: int, expert_idx: int | None = None
+    ) -> VOTensors:
         block = self.get_transformer_blocks()[layer_idx]
         return VOTensors(
             v_proj=block.self_attn.v_proj.weight,
             o_proj=block.self_attn.out_proj.weight,
         )
 
-    def get_qk_components(self, layer_idx: int, expert_idx: int | None = None) -> QKComponents:
+    def get_qk_components(
+        self, layer_idx: int, expert_idx: int | None = None
+    ) -> QKComponents:
         block = self.get_transformer_blocks()[layer_idx]
         return QKComponents(
             block=block,
@@ -101,7 +124,9 @@ class OPTAdapter(ModelAdapter):
             key_proj=block.self_attn.k_proj,
         )
 
-    def get_qk_tensors(self, layer_idx: int, expert_idx: int | None = None) -> QKTensors:
+    def get_qk_tensors(
+        self, layer_idx: int, expert_idx: int | None = None
+    ) -> QKTensors:
         block = self.get_transformer_blocks()[layer_idx]
         return QKTensors(
             query_proj=block.self_attn.q_proj.weight,
@@ -148,22 +173,11 @@ class OPTAdapter(ModelAdapter):
         if new_o is not None:
             block.self_attn.out_proj = new_o
 
-
-
-
-
-
-
     def get_qk_weights(self, layer_idx: int) -> Tuple[torch.Tensor, torch.Tensor]:
         block = self.get_transformer_blocks()[layer_idx]
         W_q = block.self_attn.q_proj.weight
         W_k = block.self_attn.k_proj.weight
         return W_q, W_k
-
-
-
-
-
 
     def get_vo_weights(self, layer_idx: int) -> Tuple[torch.Tensor, torch.Tensor]:
         block = self.get_transformer_blocks()[layer_idx]
@@ -171,18 +185,16 @@ class OPTAdapter(ModelAdapter):
         W_o = block.self_attn.out_proj.weight
         return W_v, W_o
 
-
-
-
-
     def calibrate_model(
-        self, n_samples: int, batch_size: int, target_layers: list[int], dataset="wikitext"
+        self,
+        n_samples: int,
+        batch_size: int,
+        target_layers: list[int],
+        dataset="wikitext",
     ):
         raise NotImplementedError("custom calibrate model not impl for OPT")
 
-
-
-
-    def compute_layer_energy(self, layer_idx: int, Ca: Tensor | None = None) -> MLPTensors:
-        raise NotImplementedError("compute_layer_energy not imp for OPT");
-
+    def compute_layer_energy(
+        self, layer_idx: int, Ca: Tensor | None = None
+    ) -> MLPTensors:
+        raise NotImplementedError("compute_layer_energy not imp for OPT")

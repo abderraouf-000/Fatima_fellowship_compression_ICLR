@@ -161,10 +161,8 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
                 frequent_experts_per_calibration = pickle.load(f)['pruning_sets']
 
-
-            print(frequent_experts_per_calibration);
-
             for layer_idx in range(n_layers):
+
                 experts_to_prune = set(
                     frequent_experts_per_calibration[layer_idx]
                 )
@@ -260,6 +258,9 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         dataset=adapter.config.dataset,
     )
 
+
+
+
     for layer in layers_to_save:
         if stats_config["save_activations"]:
             activation_path = os.path.join(
@@ -349,10 +350,20 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
     for dataset in calibration_datasets:
 
+
+
+
         loaded_activations[dataset] = {}
         loaded_router_probabilities[dataset] = {}
         loaded_router_correlations[dataset] = {}
         loaded_attention_activations[dataset] = {}
+
+
+
+
+
+
+
 
         for layer in layers_to_save:
             # 1. Load Expert Activations
@@ -425,6 +436,9 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     # =============================================================================
     # Pairwise comparison
     # =============================================================================
+
+
+
     print(f"Loaded activations {loaded_activations}")
     all_activation_distances = {}
     all_attention_distances = {}
@@ -481,6 +495,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                     if logits_a.shape == logits_b.shape:
                         if torch.isnan(logits_a).any() or torch.isnan(logits_b).any():
                             print(f"Skipping layer {layer}: NaNs in raw logits")
+
                         else:
                             # Convert logits -> probabilities
                             p = torch.softmax(logits_a, dim=-1)
@@ -561,6 +576,10 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
                     del att_a, att_b, att_distance
             print(log_str.strip(" | "))
+
+
+
+
 
         # Store results for this pair
         if stats_config["save_activations"]:

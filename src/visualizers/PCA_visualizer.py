@@ -2,14 +2,11 @@ from sklearn.decomposition import PCA
 import matplotlib.pyplot as plt
 import numpy as np
 
-import numpy as np
-import matplotlib.pyplot as plt
-from sklearn.decomposition import PCA
 import torch
 
 
-plt.rcParams['pdf.fonttype'] = 42
-plt.rcParams['ps.fonttype'] = 42
+plt.rcParams["pdf.fonttype"] = 42
+plt.rcParams["ps.fonttype"] = 42
 
 
 class PCAVisualizer:
@@ -25,7 +22,8 @@ class PCAVisualizer:
             "c4": "tab:orange",
             "alpaca": "tab:green",
             "GSM8K": "tab:red",
-            "alpaca_reformulated_80": "tab:purple",}
+            "alpaca_reformulated_80": "tab:purple",
+        }
 
     def filter_bad_neurons(self, layer_activations, layer_idx):
         """
@@ -35,27 +33,30 @@ class PCAVisualizer:
 
         valid_finite_mask = np.isfinite(layer_activations).all(axis=0)
 
-        feature_stds = np.std(layer_activations, axis=0);
+        feature_stds = np.std(layer_activations, axis=0)
 
-        print(f"Layer {layer_idx}: Feature stds min: {feature_stds.min()}, max: {feature_stds.max()}, mean: {feature_stds.mean()}")
+        print(
+            f"Layer {layer_idx}: Feature stds min: {feature_stds.min()}, max: {feature_stds.max()}, mean: {feature_stds.mean()}"
+        )
 
         non_zero_var_mask = feature_stds > 1e-12
         good_neurons_mask = valid_finite_mask & non_zero_var_mask
-        
+
         n_good = np.sum(good_neurons_mask)
         n_bad = n_features - n_good
 
         if n_bad > 0:
-            print(f"Layer {layer_idx}: Filtered out {n_bad}/{n_features} bad/dead neurons. "
-                  f"Keeping {n_good} active features.")
+            print(
+                f"Layer {layer_idx}: Filtered out {n_bad}/{n_features} bad/dead neurons. "
+                f"Keeping {n_good} active features."
+            )
 
         if n_good == 0:
-            raise ValueError(f"Layer {layer_idx} has NO active neurons! All 3072 features are dead or invalid.")
+            raise ValueError(
+                f"Layer {layer_idx} has NO active neurons! All 3072 features are dead or invalid."
+            )
 
         return layer_activations[:, good_neurons_mask]
-
-
-
 
     def visualize(self, layer_idx, n_components=2):
         if layer_idx < 0 or layer_idx >= len(self.activations):
@@ -69,9 +70,11 @@ class PCAVisualizer:
 
         pca = PCA(n_components=n_components)
         reduced_activations = pca.fit_transform(clean_activations)
-        
+
         explained_var = pca.explained_variance_ratio_
-        print(f"Layer {layer_idx} PCA done -> PC1: {explained_var[0]*100:.2f}%, PC2: {explained_var[1]*100:.2f}% explained variance.")
+        print(
+            f"Layer {layer_idx} PCA done -> PC1: {explained_var[0] * 100:.2f}%, PC2: {explained_var[1] * 100:.2f}% explained variance."
+        )
 
         return reduced_activations, explained_var
 
@@ -79,24 +82,24 @@ class PCAVisualizer:
         reduced_activations, explained_var = self.visualize(layer_idx)
 
         plt.figure(figsize=(8, 6))
-        
+
         plt.scatter(
-            reduced_activations[:, 0], 
-            reduced_activations[:, 1], 
-            alpha=0.5, 
-            s=12, 
-            c=self.color_map.get(self.dataset_name, "tab:blue"), 
-            edgecolors="none"
+            reduced_activations[:, 0],
+            reduced_activations[:, 1],
+            alpha=0.5,
+            s=12,
+            c=self.color_map.get(self.dataset_name, "tab:blue"),
+            edgecolors="none",
         )
 
-        plt.xlabel(f"PCA Dimension 1")
-        plt.ylabel(f"PCA Dimension 2")
+        plt.xlabel("PCA Dimension 1")
+        plt.ylabel("PCA Dimension 2")
 
         plt.grid(True, linestyle="--", alpha=0.5)
-        
+
         if save_path is None:
             save_path = f"pca_layer_{layer_idx}_{self.dataset_name}_MoE.png"
-            
+
         plt.savefig(save_path, dpi=300, bbox_inches="tight")
         plt.close()
         print(f"Saved visualization to {save_path}\n")

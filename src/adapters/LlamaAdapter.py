@@ -12,30 +12,23 @@ from .model_adapter import (
 import torch
 import torch.nn as nn
 from torch import Tensor
-from abc import ABC, abstractmethod
-from typing import List, Tuple, Dict, Any, Union, Optional
-from dataclasses import dataclass
-import logging
+from typing import Tuple, Optional
 
-from transformers.configuration_utils import PretrainedConfig
 
 from src.model_utils import dtype_p, calib_device
 
 import copy
 
-from transformers.models.llama.modeling_llama import apply_rotary_pos_emb, eager_attention_forward
+from transformers.models.llama.modeling_llama import (
+    apply_rotary_pos_emb,
+    eager_attention_forward,
+)
 
 from transformers.cache_utils import Cache
 
 from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS
 
 from collections.abc import Callable
-
-
-import types
-
-
-
 
 
 class LlamaAdapter(ModelAdapter):
@@ -45,6 +38,7 @@ class LlamaAdapter(ModelAdapter):
 
     def get_transformer_blocks(self) -> nn.ModuleList:
         return self.model.model.layers
+
     # def get_n_inner(self, block) -> int:
     #     return block.mlp.gate_proj.out_features
 
@@ -58,29 +52,31 @@ class LlamaAdapter(ModelAdapter):
             query_states = module.patched_q_states
             key_states = module.patched_k_states
             q = query_states.transpose(1, 2).reshape(-1, n_q_heads, head_dims)
-            q = q.permute(1, 0, 2).to(dtype=dtype_p, device="cuda")  # [n_q_heads, B*T, head_dims]
+            q = q.permute(1, 0, 2).to(
+                dtype=dtype_p, device="cuda"
+            )  # [n_q_heads, B*T, head_dims]
             C_q = torch.bmm(q.transpose(1, 2), q).to(calib_device)
             cov_q_list[layer_idx] += C_q
             k = key_states.transpose(1, 2).reshape(-1, n_kv_heads, head_dims)
-            k = k.permute(1, 0, 2).to(dtype=dtype_p, device="cuda")  # [n_kv_heads, B*T, head_dims]
+            k = k.permute(1, 0, 2).to(
+                dtype=dtype_p, device="cuda"
+            )  # [n_kv_heads, B*T, head_dims]
             C_k = torch.bmm(k.transpose(1, 2), k).to(calib_device)
             cov_k_list[layer_idx] += C_k
             return None
-        
+
         return hook
 
-
-
-
-
-
-
-
-
-
-
     def register_hooks(
-        self, layer_idx, block, cov_mlp_list, cov_q_list, cov_k_list, cov_x_list, handles, logger
+        self,
+        layer_idx,
+        block,
+        cov_mlp_list,
+        cov_q_list,
+        cov_k_list,
+        cov_x_list,
+        handles,
+        logger,
     ):
         handles.append(
             block.mlp.down_proj.register_forward_pre_hook(
@@ -88,7 +84,9 @@ class LlamaAdapter(ModelAdapter):
             )
         )
         handles.append(
-            block.input_layernorm.register_forward_hook(self._input_hook(layer_idx, cov_x_list))
+            block.input_layernorm.register_forward_hook(
+                self._input_hook(layer_idx, cov_x_list)
+            )
         )
 
         # using the states with pos emb applied actually performed worse overall
@@ -101,39 +99,37 @@ class LlamaAdapter(ModelAdapter):
         # )
         handles.append(
             block.self_attn.k_proj.register_forward_hook(
-                self._make_proj_hook(layer_idx, cov_k_list, self.n_kv_heads, self.head_dim, block)
+                self._make_proj_hook(
+                    layer_idx, cov_k_list, self.n_kv_heads, self.head_dim, block
+                )
             )
         )
         handles.append(
             block.self_attn.q_proj.register_forward_hook(
-                self._make_proj_hook(layer_idx, cov_q_list, self.n_heads, self.head_dim, block)
+                self._make_proj_hook(
+                    layer_idx, cov_q_list, self.n_heads, self.head_dim, block
+                )
             )
         )
 
-
-
-
-
-
-
-    def compute_layer_energy(self, layer_idx: int, Ca: Tensor | None = None) -> MLPTensors:
-        raise NotImplementedError("compute_layer_energy not imp for llama");
-
-
-
+    def compute_layer_energy(
+        self, layer_idx: int, Ca: Tensor | None = None
+    ) -> MLPTensors:
+        raise NotImplementedError("compute_layer_energy not imp for llama")
 
     def calibrate_model(
-        self, n_samples: int, batch_size: int, target_layers: list[int], dataset="wikitext"
+        self,
+        n_samples: int,
+        batch_size: int,
+        target_layers: list[int],
+        dataset="wikitext",
     ):
         raise NotImplementedError("custom calibrate model not impl for llama")
-
-
 
     """
     For all the hooks we compute the matmul in f32 then cast up when acc to f64
     Hopefully not missing any detail because it makes it faster for large models.
     """
-
 
     @staticmethod
     def _make_proj_hook(layer_idx, cov_list, n_heads, head_dim, d_model):
@@ -142,11 +138,12 @@ class LlamaAdapter(ModelAdapter):
             proj_out = out.detach().to(dtype=torch.float64, device="cuda")
             proj = proj_out.view(-1, n_heads, head_dim)
             proj = proj.permute(1, 0, 2)  # [n_heads, B*T, head_dim]
-            C_proj = torch.bmm(proj.transpose(1, 2), proj).to(dtype=dtype_p, device=calib_device)
+            C_proj = torch.bmm(proj.transpose(1, 2), proj).to(
+                dtype=dtype_p, device=calib_device
+            )
             cov_list[layer_idx] += C_proj
-        return hook
-    
 
+        return hook
 
     @staticmethod
     def _llama_pre_gate_hook(layer_idx, cov_mlp_list):
@@ -159,8 +156,6 @@ class LlamaAdapter(ModelAdapter):
 
         return hook
 
-
-
     @staticmethod
     def _input_hook(layer_idx, cov_list):
         @torch.no_grad()
@@ -172,9 +167,9 @@ class LlamaAdapter(ModelAdapter):
 
         return hook
 
-
-
-    def get_mlp_components(self, layer_idx: int, expert_idx: int | None = None) -> MLPComponents:
+    def get_mlp_components(
+        self, layer_idx: int, expert_idx: int | None = None
+    ) -> MLPComponents:
         block = self.get_transformer_blocks()[layer_idx]
         return MLPComponents(
             block=block,
@@ -183,10 +178,9 @@ class LlamaAdapter(ModelAdapter):
             gate_proj=block.mlp.gate_proj,
         )
 
-
-
-
-    def get_mlp_tensors(self, layer_idx: int, expert_idx: int | None = None) -> MLPTensors:
+    def get_mlp_tensors(
+        self, layer_idx: int, expert_idx: int | None = None
+    ) -> MLPTensors:
         block = self.get_transformer_blocks()[layer_idx]
         return MLPTensors(
             up_proj=block.mlp.up_proj.weight,
@@ -194,7 +188,9 @@ class LlamaAdapter(ModelAdapter):
             gate_proj=block.mlp.gate_proj.weight,
         )
 
-    def get_vo_components(self, layer_idx: int, expert_idx: int | None = None) -> VOComponents:
+    def get_vo_components(
+        self, layer_idx: int, expert_idx: int | None = None
+    ) -> VOComponents:
         block = self.get_transformer_blocks()[layer_idx]
         return VOComponents(
             block=block,
@@ -202,14 +198,18 @@ class LlamaAdapter(ModelAdapter):
             o_proj=block.self_attn.o_proj,
         )
 
-    def get_vo_tensors(self, layer_idx: int, expert_idx: int | None = None) -> VOTensors:
+    def get_vo_tensors(
+        self, layer_idx: int, expert_idx: int | None = None
+    ) -> VOTensors:
         block = self.get_transformer_blocks()[layer_idx]
         return VOTensors(
             v_proj=block.self_attn.v_proj.weight,
             o_proj=block.self_attn.o_proj.weight,
         )
 
-    def get_qk_components(self, layer_idx: int, expert_idx: int | None = None) -> QKComponents:
+    def get_qk_components(
+        self, layer_idx: int, expert_idx: int | None = None
+    ) -> QKComponents:
         block = self.get_transformer_blocks()[layer_idx]
         return QKComponents(
             block=block,
@@ -217,7 +217,9 @@ class LlamaAdapter(ModelAdapter):
             key_proj=block.self_attn.k_proj,
         )
 
-    def get_qk_tensors(self, layer_idx: int, expert_idx: int | None = None) -> QKTensors:
+    def get_qk_tensors(
+        self, layer_idx: int, expert_idx: int | None = None
+    ) -> QKTensors:
         block = self.get_transformer_blocks()[layer_idx]
         return QKTensors(
             query_proj=block.self_attn.q_proj.weight,
@@ -266,7 +268,6 @@ class LlamaAdapter(ModelAdapter):
         if new_o is not None:
             block.self_attn.o_proj = new_o
 
-
     def get_qk_weights(self, layer_idx: int) -> Tuple[torch.Tensor, torch.Tensor]:
         block = self.get_transformer_blocks()[layer_idx]
         W_q = block.self_attn.q_proj.weight
@@ -278,8 +279,6 @@ class LlamaAdapter(ModelAdapter):
         W_v = block.self_attn.v_proj.weight
         W_o = block.self_attn.o_proj.weight
         return W_v, W_o
-
-
 
     def patch_config(self):
         model = self.model
@@ -336,10 +335,6 @@ class LlamaAdapter(ModelAdapter):
         return og_config
 
 
-
-
-
-
 def patched_attn_forward(
     self,
     hidden_states: torch.Tensor,
@@ -370,7 +365,9 @@ def patched_attn_forward(
 
     attention_interface: Callable = eager_attention_forward
     if self.config._attn_implementation != "eager":
-        attention_interface: Callable = ALL_ATTENTION_FUNCTIONS[self.config._attn_implementation]
+        attention_interface: Callable = ALL_ATTENTION_FUNCTIONS[
+            self.config._attn_implementation
+        ]
 
     attn_output, attn_weights = attention_interface(
         self,

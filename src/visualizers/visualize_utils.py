@@ -5,9 +5,6 @@ import torch
 import matplotlib.pyplot as plt
 
 
-
-
-
 def load_reap_statistics(reap_dir, layer_idx):
     """Returns (reap_scores, reap_norms) for one layer."""
     path = Path(reap_dir) / f"expert_reap_statistics_{layer_idx}.pt"
@@ -22,10 +19,6 @@ def load_gate_logits(gate_logits_dir, layer_idx):
     return gate_logits
 
 
-
-
-
-
 def load_pairwise_cosine_scores(pairwise_cosine_dir, layer_idx):
     """Load selected / unselected / mixed pairwise cosine similarity scores for one layer.
 
@@ -35,8 +28,10 @@ def load_pairwise_cosine_scores(pairwise_cosine_dir, layer_idx):
     pairwise_cosine_dir = Path(pairwise_cosine_dir)
 
     paths = {
-        "selected": pairwise_cosine_dir / f"expert_selected_pairwise_cosine_{layer_idx}.pt",
-        "unselected": pairwise_cosine_dir / f"expert_unselected_pairwise_cosine_{layer_idx}.pt",
+        "selected": pairwise_cosine_dir
+        / f"expert_selected_pairwise_cosine_{layer_idx}.pt",
+        "unselected": pairwise_cosine_dir
+        / f"expert_unselected_pairwise_cosine_{layer_idx}.pt",
         "mixed": pairwise_cosine_dir / f"expert_mixed_pairwise_cosine_{layer_idx}.pt",
     }
 
@@ -44,13 +39,10 @@ def load_pairwise_cosine_scores(pairwise_cosine_dir, layer_idx):
     if missing:
         return None, missing
 
-    scores = {name: torch.load(p, map_location="cpu").float() for name, p in paths.items()}
+    scores = {
+        name: torch.load(p, map_location="cpu").float() for name, p in paths.items()
+    }
     return scores, []
-
-
-
-
-
 
 
 def load_explainability_scores(statistics_dir, layer_idx, rank):
@@ -63,9 +55,12 @@ def load_explainability_scores(statistics_dir, layer_idx, rank):
     statistics_dir = Path(statistics_dir)
 
     paths = {
-        "selected": statistics_dir / f"expert_explainability_selected_{layer_idx}_rank{rank}.pt",
-        "weighted_selected": statistics_dir / f"expert_explainability_weighted_selected_{layer_idx}_rank{rank}.pt",
-        "unselected": statistics_dir / f"expert_explainability_unselected_{layer_idx}_rank{rank}.pt",
+        "selected": statistics_dir
+        / f"expert_explainability_selected_{layer_idx}_rank{rank}.pt",
+        "weighted_selected": statistics_dir
+        / f"expert_explainability_weighted_selected_{layer_idx}_rank{rank}.pt",
+        "unselected": statistics_dir
+        / f"expert_explainability_unselected_{layer_idx}_rank{rank}.pt",
         "all": statistics_dir / f"expert_explainability_all_{layer_idx}_rank{rank}.pt",
     }
 
@@ -73,7 +68,9 @@ def load_explainability_scores(statistics_dir, layer_idx, rank):
     if missing:
         return None, missing
 
-    scores = {name: torch.load(p, map_location="cpu").float() for name, p in paths.items()}
+    scores = {
+        name: torch.load(p, map_location="cpu").float() for name, p in paths.items()
+    }
     return scores, []
 
 
@@ -87,7 +84,8 @@ def load_expert_norms(experts_activations_dir, layer_idx):
 
     paths = {
         "selected": experts_activations_dir / f"expert_selected_norms_{layer_idx}.pt",
-        "unselected": experts_activations_dir / f"expert_unselected_norms_{layer_idx}.pt",
+        "unselected": experts_activations_dir
+        / f"expert_unselected_norms_{layer_idx}.pt",
         "all": experts_activations_dir / f"expert_all_norms_{layer_idx}.pt",
     }
 
@@ -95,20 +93,10 @@ def load_expert_norms(experts_activations_dir, layer_idx):
     if missing:
         return None, missing
 
-    norms = {name: torch.load(p, map_location="cpu").float() for name, p in paths.items()}
+    norms = {
+        name: torch.load(p, map_location="cpu").float() for name, p in paths.items()
+    }
     return norms, []
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 def normalize(x):
@@ -119,10 +107,12 @@ def normalize(x):
 
 def compute_expert_norms(reap_norms):
     """Mean output norm for each expert, from a list of per-expert tensors."""
-    return torch.tensor([
-        norms.float().mean().item() if norms.numel() > 0 else 0.0
-        for norms in reap_norms
-    ])
+    return torch.tensor(
+        [
+            norms.float().mean().item() if norms.numel() > 0 else 0.0
+            for norms in reap_norms
+        ]
+    )
 
 
 def compute_routing_score(gate_logits):
@@ -150,7 +140,9 @@ def top_k_expert_mask(selection_frequency, num_experts, k=8):
     return mask, top_experts
 
 
-def combined_conventional_importance(normalized_frequency, normalized_routing_score, normalized_norm):
+def combined_conventional_importance(
+    normalized_frequency, normalized_routing_score, normalized_norm
+):
     """Simple average of the three normalized conventional importance signals."""
     return (normalized_frequency + normalized_routing_score + normalized_norm) / 3.0
 
@@ -174,10 +166,6 @@ def pearson_correlation(x, y):
         return float("nan")
 
     return (x_centered @ y_centered / denom).item()
-
-
-
-
 
 
 def scatter_with_highlighted_experts(
@@ -295,8 +283,6 @@ def line_plot_across_layers(
     return save_path
 
 
-
-
 from matplotlib.colors import LinearSegmentedColormap
 
 
@@ -311,8 +297,8 @@ ORANGE_WHITE_BLUE = LinearSegmentedColormap.from_list(
     ["#2166AC", "#F7F7F7", "#E66101"],  # blue, white, orange
     N=256,
 )
- 
- 
+
+
 def plot_pairwise_cosine_heatmaps(
     cosine_scores,
     layer_idx,
@@ -331,7 +317,7 @@ def plot_pairwise_cosine_heatmaps(
     unselected, and mixed expert pairs, styled for inclusion in a
     NeurIPS-style paper (serif fonts, orange/white/blue diverging
     colormap, vector PDF output alongside a high-res PNG).
- 
+
     Parameters
     ----------
     cosine_scores : dict
@@ -339,60 +325,60 @@ def plot_pairwise_cosine_heatmaps(
             - "selected"
             - "unselected"
             - "mixed"
- 
+
         Each value should be a 2D tensor/array containing pairwise
         cosine similarities.
- 
+
     layer_idx : int
         MoE layer index.
- 
+
     save_dir : Path or str
         Directory where heatmaps will be saved.
- 
+
     title_prefix : str
         Prefix used in plot titles.
- 
+
     cmap : str or Colormap
         Colormap used for the heatmap. Defaults to a custom diverging
         map: orange for positive similarity, white at 0, blue for
         negative similarity.
- 
+
     vmin, vmax : float, optional
         Fixed color scale limits. If left as None (default), the scale
         is set automatically per group from the data itself (see
         `robust_percentile`), which uses the full colormap range even
         when similarities are concentrated near 0. Pass e.g. -1.0/1.0
         to force the traditional fixed cosine range instead.
- 
+
     robust_percentile : float
         When vmin/vmax are None, the color range is set to
         [-p, p] where p is this percentile of the off-diagonal absolute
         values, so a few outliers don't compress the color range that
         most cells actually use. Use 100 for the true min/max.
- 
+
     max_ticks : int
         Max number of tick labels shown per axis before thinning them
         out, so large expert counts don't produce unreadable, overlapping
         ticks.
- 
+
     annot_threshold : int
         If the matrix side length is <= this value, cell values are
         annotated directly on the heatmap.
- 
+
     save_pdf : bool
         If True, also save a vector PDF (in addition to the PNG), which
         renders crisply at any size when embedded in a LaTeX paper.
     """
- 
+
     save_dir = Path(save_dir)
     save_dir.mkdir(parents=True, exist_ok=True)
- 
+
     group_titles = {
         "selected": "Selected Experts",
         "unselected": "Unselected Experts",
         "mixed": "Mixed Expert Pairs",
     }
- 
+
     # Publication-style rc settings: serif fonts (matches NeurIPS/LaTeX
     # body text), modest sizes, no chart junk.
     rc = {
@@ -407,15 +393,14 @@ def plot_pairwise_cosine_heatmaps(
         "axes.linewidth": 0.8,
         "figure.dpi": 150,
     }
- 
+
     for group, scores in cosine_scores.items():
- 
         # Convert torch tensor -> numpy
         if torch is not None and torch.is_tensor(scores):
             scores = scores.detach().cpu().numpy()
         scores = np.asarray(scores, dtype=float)
         n = scores.shape[0]
- 
+
         # Auto-scale the color range to the data unless the caller fixed
         # it, so near-zero clustered values actually use the full
         # colormap instead of collapsing to one shade.
@@ -427,14 +412,14 @@ def plot_pairwise_cosine_heatmaps(
             group_vmax = span if vmax is None else vmax
         else:
             group_vmin, group_vmax = vmin, vmax
- 
+
         # Thin out tick labels for large matrices so they stay legible.
         step = max(1, n // max_ticks)
         ticks = np.arange(0, n, step)
- 
+
         with plt.rc_context(rc):
             fig, ax = plt.subplots(figsize=(6.2, 5.2))
- 
+
             sns.heatmap(
                 scores,
                 ax=ax,
@@ -450,12 +435,12 @@ def plot_pairwise_cosine_heatmaps(
                 linecolor="white",
                 cbar_kws={"label": "Cosine similarity", "shrink": 0.85},
             )
- 
+
             ax.set_xticks(ticks + 0.5)
             ax.set_xticklabels(ticks, rotation=90, fontsize=8)
             ax.set_yticks(ticks + 0.5)
             ax.set_yticklabels(ticks, rotation=0, fontsize=8)
- 
+
             mean_val = np.nanmean(off_diag) if n > 1 else np.nan
             ax.set_title(
                 f"{title_prefix}\n"
@@ -463,35 +448,28 @@ def plot_pairwise_cosine_heatmaps(
                 f"(mean = {mean_val:.3f}, scale = ±{group_vmax:.2f})",
                 pad=10,
             )
- 
+
             ax.set_xlabel("Expert index")
             ax.set_ylabel("Expert index")
- 
+
             fig.tight_layout()
- 
+
             stem = f"pairwise_cosine_{group}_heatmap_layer_{layer_idx}"
             png_path = save_dir / f"{stem}.png"
             fig.savefig(png_path, dpi=300, bbox_inches="tight")
- 
+
             if save_pdf:
                 pdf_path = save_dir / f"{stem}.pdf"
                 fig.savefig(pdf_path, bbox_inches="tight")
- 
+
             plt.close(fig)
- 
+
         print(f"Saved cosine similarity heatmap: {png_path}")
 
 
-
-
-
-
-
-
-def analyze_layer(layer_idx, dirs, num_experts_per_token, explainability_ranks, top_k=8):
-
-
-
+def analyze_layer(
+    layer_idx, dirs, num_experts_per_token, explainability_ranks, top_k=8
+):
     """Run the full REAP + explainability analysis for one MoE layer:
 
       1. REAP saliency vs frequency / routing score / expert norm / combined.
@@ -503,8 +481,6 @@ def analyze_layer(layer_idx, dirs, num_experts_per_token, explainability_ranks, 
     this layer (rank-16 explainability only, matching the cross-layer plots).
     """
 
-
-
     plots_dir = dirs["plots"]
 
     # ---- 1. Load REAP statistics + gate logits -------------------------
@@ -514,11 +490,11 @@ def analyze_layer(layer_idx, dirs, num_experts_per_token, explainability_ranks, 
 
     num_experts = gate_logits.shape[-1]
 
-    expert_norms = compute_expert_norms(reap_norms);
+    expert_norms = compute_expert_norms(reap_norms)
 
     normalized_norm = normalize(expert_norms)
 
-    routing_score = compute_routing_score(gate_logits);
+    routing_score = compute_routing_score(gate_logits)
 
     normalized_routing_score = normalize(routing_score)
 
@@ -527,20 +503,33 @@ def analyze_layer(layer_idx, dirs, num_experts_per_token, explainability_ranks, 
     )
     normalized_frequency = normalize(selection_frequency)
 
-    top_expert_mask, top_experts = top_k_expert_mask(selection_frequency, num_experts, k=top_k)
-    print(f"Layer {layer_idx} | Top-{len(top_experts)} frequent experts: {top_experts.tolist()}")
+    top_expert_mask, top_experts = top_k_expert_mask(
+        selection_frequency, num_experts, k=top_k
+    )
+    print(
+        f"Layer {layer_idx} | Top-{len(top_experts)} frequent experts: {top_experts.tolist()}"
+    )
 
     # ---- 2. REAP vs conventional-importance signals ---------------------
     reap_plot_specs = [
-        (normalized_frequency, "Normalized Selection Frequency",
-         f"reap_vs_normalized_frequency_layer_{layer_idx}.png",
-         f"Layer {layer_idx}: Selection Frequency vs REAP Saliency"),
-        (normalized_routing_score, "Normalized Average Routing Score",
-         f"reap_vs_routing_score_layer_{layer_idx}.png",
-         f"Layer {layer_idx}: Routing Score vs REAP Saliency"),
-        (normalized_norm, "Normalized Mean Expert Output Norm",
-         f"reap_vs_normalized_norm_layer_{layer_idx}.png",
-         f"Layer {layer_idx}: Expert Norm vs REAP Saliency"),
+        (
+            normalized_frequency,
+            "Normalized Selection Frequency",
+            f"reap_vs_normalized_frequency_layer_{layer_idx}.png",
+            f"Layer {layer_idx}: Selection Frequency vs REAP Saliency",
+        ),
+        (
+            normalized_routing_score,
+            "Normalized Average Routing Score",
+            f"reap_vs_routing_score_layer_{layer_idx}.png",
+            f"Layer {layer_idx}: Routing Score vs REAP Saliency",
+        ),
+        (
+            normalized_norm,
+            "Normalized Mean Expert Output Norm",
+            f"reap_vs_normalized_norm_layer_{layer_idx}.png",
+            f"Layer {layer_idx}: Expert Norm vs REAP Saliency",
+        ),
     ]
 
     for x, x_label, filename, title in reap_plot_specs:
@@ -557,8 +546,7 @@ def analyze_layer(layer_idx, dirs, num_experts_per_token, explainability_ranks, 
 
     conventional_importance = combined_conventional_importance(
         normalized_frequency, normalized_routing_score, normalized_norm
-    );
-
+    )
 
     scatter_with_highlighted_experts(
         x=conventional_importance,
@@ -566,14 +554,11 @@ def analyze_layer(layer_idx, dirs, num_experts_per_token, explainability_ranks, 
         x_label="Combined Conventional Importance\n(Frequency + Routing + Norm)",
         y_label="REAP Saliency",
         title=f"Layer {layer_idx}: Conventional Importance vs REAP Saliency",
-        save_path=plots_dir / f"reap_vs_combined_conventional_importance_layer_{layer_idx}.png",
+        save_path=plots_dir
+        / f"reap_vs_combined_conventional_importance_layer_{layer_idx}.png",
         top_expert_mask=top_expert_mask,
         top_label=f"Top-{len(top_experts)} most frequent",
     )
-
-
-
-
 
     cosine_scores, missing_cosine = load_pairwise_cosine_scores(
         dirs["cosine_statistics"],
@@ -591,23 +576,6 @@ def analyze_layer(layer_idx, dirs, num_experts_per_token, explainability_ranks, 
             layer_idx=layer_idx,
             save_dir=plots_dir,
         )
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     # ---- 3. Explainability plots, per rank -------------------------------
     layer_correlations = {"frequency": {}, "routing": {}}
@@ -643,15 +611,15 @@ def analyze_layer(layer_idx, dirs, num_experts_per_token, explainability_ranks, 
                     normalized_routing_score, explainability[signal]
                 )
 
-    layer_correlations["frequency"]["reap"] = pearson_correlation(normalized_frequency, reap_scores)
-    layer_correlations["routing"]["reap"] = pearson_correlation(normalized_routing_score, reap_scores)
+    layer_correlations["frequency"]["reap"] = pearson_correlation(
+        normalized_frequency, reap_scores
+    )
+    layer_correlations["routing"]["reap"] = pearson_correlation(
+        normalized_routing_score, reap_scores
+    )
 
     print(f"✅ Finished layer {layer_idx}")
-    return layer_correlations;
-
-
-
-
+    return layer_correlations
 
 
 def _validate_shapes(explainability, norms, num_experts):
@@ -665,47 +633,44 @@ def _validate_shapes(explainability, norms, num_experts):
         "all_norms": norms["all"],
     }
     for name, scores in all_scores.items():
-        assert scores.ndim == 1, f"{name} must have shape [num_experts], got {scores.shape}"
+        assert scores.ndim == 1, (
+            f"{name} must have shape [num_experts], got {scores.shape}"
+        )
         assert len(scores) == num_experts, (
             f"Expert count mismatch for {name}: "
             f"num_experts={num_experts}, {name}={len(scores)}"
         )
 
 
-
-
-
-
-
-
-
-
 def _plot_explainability_vs_norms_and_baselines(
     layer_idx, rank, explainability, norms, top_expert_mask, plots_dir
 ):
-
-    
     plot_specs = {
         "selected_norms_vs_selected_explainability": (
-            norms["selected"], explainability["selected"],
-            "Selected-token norms", "Selected-token explainability",
+            norms["selected"],
+            explainability["selected"],
+            "Selected-token norms",
+            "Selected-token explainability",
         ),
         "unselected_norms_vs_unselected_explainability": (
-            norms["unselected"], explainability["unselected"],
-            "Unselected-token norms", "Unselected-token explainability",
+            norms["unselected"],
+            explainability["unselected"],
+            "Unselected-token norms",
+            "Unselected-token explainability",
         ),
         "all_norms_vs_all_explainability": (
-            norms["all"], explainability["all"],
-            "All-token norms", "All-token explainability",
+            norms["all"],
+            explainability["all"],
+            "All-token norms",
+            "All-token explainability",
         ),
         "weighted_selected_explainability_vs_selected_explainability": (
-            explainability["weighted_selected"], explainability["selected"],
-            "Weighted selected-token explainability", "Selected-token explainability",
+            explainability["weighted_selected"],
+            explainability["selected"],
+            "Weighted selected-token explainability",
+            "Selected-token explainability",
         ),
     }
-
-
-
 
     for plot_name, (x_scores, y_scores, x_label, y_label) in plot_specs.items():
         scatter_with_highlighted_experts(
@@ -722,28 +687,27 @@ def _plot_explainability_vs_norms_and_baselines(
         print(f"✅ {plot_name.replace('_', ' ').capitalize()} plot saved.")
 
 
-
-
-
-
-
 LABELS = {
     "reap": "REAP",
     "selected": "Selected explainability (rank 16)",
     "unselected": "Unselected explainability (rank 16)",
     "all": "All-token explainability (rank 16)",
 }
- 
+
 PLOT_SPECS = [
-    ("frequency",
-     "frequency_correlation_REAP_vs_explainability_across_layers_rank16.png",
-     "Frequency Correlation Across Layers: REAP vs Explainability"),
-    ("routing",
-     "routing_correlation_REAP_vs_explainability_across_layers_rank16.png",
-     "Routing Correlation Across Layers: REAP vs Explainability"),
+    (
+        "frequency",
+        "frequency_correlation_REAP_vs_explainability_across_layers_rank16.png",
+        "Frequency Correlation Across Layers: REAP vs Explainability",
+    ),
+    (
+        "routing",
+        "routing_correlation_REAP_vs_explainability_across_layers_rank16.png",
+        "Routing Correlation Across Layers: REAP vs Explainability",
+    ),
 ]
- 
- 
+
+
 def plot_correlation_trends(layers, correlations, plots_dir):
     """`correlations` is {"frequency": {signal: [value_per_layer, ...]},
     "routing": {...}}, as aggregated across layers by `main.run_visualizations`.
@@ -754,7 +718,7 @@ def plot_correlation_trends(layers, correlations, plots_dir):
             for signal, values in correlations[metric].items()
             if values
         }
- 
+
         line_plot_across_layers(
             layers=layers,
             series=series,
@@ -763,20 +727,8 @@ def plot_correlation_trends(layers, correlations, plots_dir):
             save_path=plots_dir / filename,
         )
         print(f"✅ Saved {metric} correlation comparison.")
- 
 
 
-
-
-
-
-
-
-
-
-
-
- 
 def run_visualizations(
     plot_layers,
     subspace_explainability_dirs,
@@ -784,15 +736,12 @@ def run_visualizations(
     explainability_ranks,
     top_k=8,
 ):
-
-    
     correlations = {
         "frequency": {"reap": [], "selected": [], "unselected": [], "all": []},
         "routing": {"reap": [], "selected": [], "unselected": [], "all": []},
     }
- 
-    for layer_idx in plot_layers:
 
+    for layer_idx in plot_layers:
         layer_result = analyze_layer(
             layer_idx=layer_idx,
             dirs=subspace_explainability_dirs,
@@ -800,21 +749,20 @@ def run_visualizations(
             explainability_ranks=explainability_ranks,
             top_k=top_k,
         )
- 
+
         for metric in ("frequency", "routing"):
             for signal, value in layer_result[metric].items():
-                correlations[metric].setdefault(signal, []).append(value);
+                correlations[metric].setdefault(signal, []).append(value)
 
-    
- 
     plot_correlation_trends(
         layers=list(range(len(list(plot_layers)))),
         correlations=correlations,
         plots_dir=subspace_explainability_dirs["plots"],
     )
- 
+
     print(
-        "\n" + "=" * 70
+        "\n"
+        + "=" * 70
         + "\n✅ Finished generating all routing/explainability plots.\n"
         + "=" * 70
     )

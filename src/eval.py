@@ -1,19 +1,21 @@
 import logging
 import math
 
+
 import numpy as np
 import torch
 from datasets import load_dataset, concatenate_datasets
 
 
+
 import random
 
-logger = logging.getLogger("MoDeGPT")
+logger = logging.getLogger("UnluckyExpert")
 
 
 def load_c4(tokenizer, texts, n_samples):
     random.seed(1234)
-    seqlen = 2048
+    seqlen = 1028
     calib_samples = []
     while len(calib_samples) < n_samples:
         while True:
@@ -39,14 +41,12 @@ def load_calibration_texts(
     ## MATHEMATICAL REASONING
 
     if dataset == "GSM8K":
-        return load_prose_gsm8k_texts(
+        return load_GMS8K_texts(
             calib_size=calib_size,
             model=model,
             tokenizer=tokenizer,
             batch_size=batch_size,
             include_answers=include_answers,
-            answer_field="mathematical_answer",
-            include_question=include_question,
         )
 
     elif dataset == "alpaca":
@@ -159,7 +159,7 @@ def load_GMS8K_prose_reformulated_texts(
             ) + tokenizer.eos_token
 
     dataset = load_dataset("openai/gsm8k", "main", split="train")
-    max_length = min(2056, model.config.max_position_embeddings)
+    max_length = min(1028, model.config.max_position_embeddings)
     dataset = dataset.shuffle(seed=seed)
 
     n_tokens = max_length * calib_size
@@ -201,6 +201,8 @@ def load_prose_gsm8k_texts(
     answer_field="prose_answer",
     include_question=True,
 ):
+
+
     def format_sample(sample, answer_field="prose_answer"):
         if tokenizer.chat_template is not None:
             messages = [
@@ -244,6 +246,8 @@ def load_prose_gsm8k_texts(
                 f"### Response:\n"
             ) + tokenizer.eos_token
 
+
+    
     dataset = load_dataset(
         "json",
         data_files={
@@ -252,7 +256,7 @@ def load_prose_gsm8k_texts(
         split="train",
     )
 
-    max_length = min(2056, model.config.max_position_embeddings)
+    max_length = min(1028, model.config.max_position_embeddings);
 
     dataset = dataset.shuffle(seed=seed)
 
@@ -277,6 +281,18 @@ def load_prose_gsm8k_texts(
 
     tokens = torch.tensor(tokens, dtype=torch.long)
 
+    required_tokens = calib_size * max_length
+
+    if tokens.numel() < required_tokens:
+        raise ValueError(
+            f"Not enough calibration tokens!\n"
+            f"Requested: {required_tokens:,} "
+            f"({calib_size} × {max_length})\n"
+            f"Available: {tokens.numel():,}\n"
+            f"Complete samples available: {tokens.numel() // max_length}"
+        )
+
+
     tokens = tokens.view(calib_size, max_length)
 
     batches = []
@@ -287,6 +303,9 @@ def load_prose_gsm8k_texts(
     # batched_tokens = tokens.view(-1, batch_size, max_length).to(device="cuda")
 
     return batches
+
+
+
 
 
 def load_GMS8K_texts(
@@ -325,7 +344,7 @@ def load_GMS8K_texts(
             ) + tokenizer.eos_token
 
     dataset = load_dataset("openai/gsm8k", "main", split="train")
-    max_length = min(2056, model.config.max_position_embeddings)
+    max_length = min(1028, model.config.max_position_embeddings)
     dataset = dataset.shuffle(seed=seed)
 
     n_tokens = max_length * calib_size
@@ -398,7 +417,7 @@ def load_alpaca_reformulated_texts(
         repeats = math.ceil(1000 / len(dataset))
         dataset = concatenate_datasets([dataset] * repeats)
         dataset = dataset.select(range(1000))
-    max_length = min(256, model.config.max_position_embeddings)
+    max_length = min(1028, model.config.max_position_embeddings)
     print(f"max_length: {max_length}")
     n_tokens = max_length * calib_size
     print(f"n_tokens: {n_tokens}")
@@ -491,7 +510,7 @@ def load_alpaca_texts(
         )
         output_field = "prose_output"
 
-    max_length = min(2056, model.config.max_position_embeddings)
+    max_length = min(1028, model.config.max_position_embeddings)
 
     dataset = dataset.shuffle(seed=seed)
 
@@ -532,7 +551,7 @@ def chunk_text(model, tokenizer, long_texts: str, min_threshold):
         long_texts, truncation=False, return_tensors="pt", add_special_tokens=False
     )["input_ids"]
 
-    max_length = min(256, model.config.max_position_embeddings)
+    max_length = min(1028, model.config.max_position_embeddings)
 
     n_chunks = input_ids[0].size(0) // max_length
     chunked = input_ids[0][: n_chunks * max_length].view(-1, max_length)
@@ -586,9 +605,9 @@ def chunk_text(model, tokenizer, long_texts: str, min_threshold):
 
 #     testenc = testenc.input_ids
 
-#     seqlen = 256
+#     seqlen = 1028
 
-#     nsamples = min(testenc.numel() // seqlen, 256)
+#     nsamples = min(testenc.numel() // seqlen, 1028)
 
 #     nlls = []
 #     total_tokens_processed = 0
@@ -707,7 +726,7 @@ def evaluate_perplexity_alpaca(model, tokenizer, device="cuda"):
     total_loss = 0.0
     total_tokens = 0
 
-    max_length = 256
+    max_length = 1028
 
     print(f"Evaluating Perplexity on {len(texts)} samples...")
 
