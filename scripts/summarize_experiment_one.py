@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 from collections import defaultdict
 from pathlib import Path
@@ -247,6 +248,24 @@ def main() -> None:
     }
     (RESULTS / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     (RESULTS / "REPORT.md").write_text(render_report(summary))
+    artifacts = []
+    for path in sorted(RESULTS.rglob("*")):
+        if not path.is_file() or path.name == "MANIFEST.json":
+            continue
+        artifacts.append(
+            {
+                "path": str(path.relative_to(RESULTS)),
+                "bytes": path.stat().st_size,
+                "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            }
+        )
+    manifest = {
+        "format_version": 1,
+        "root": "results/experiment-one",
+        "artifact_count": len(artifacts),
+        "artifacts": artifacts,
+    }
+    (RESULTS / "MANIFEST.json").write_text(json.dumps(manifest, indent=2) + "\n")
     print(json.dumps(summary, indent=2))
 
 
