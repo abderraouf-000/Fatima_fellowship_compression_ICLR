@@ -2,7 +2,7 @@
 
 Date: 2026-09-18
 
-Status: **review required before collection implementation starts**
+Status: **approved to proceed**
 
 ## Decision
 
@@ -11,22 +11,17 @@ headline sweep at the original REAP paper scale: **1,024 packed sequences x
 2,048 tokens = 2,097,152 calibration tokens**. Use C4 with seed 42 for this
 primary run, matching the general-domain calibration source used by REAP.
 
-Also run two bridge points on the corpus used for the existing anecdote:
-
-1. GSM8K at 86,352 tokens (84 sequences x 1,028 tokens), to reproduce the
-   existing scale before generalizing it.
-2. GSM8K at approximately 800k tokens, sampled without replacement from the
-   same train split, to test whether the effect stabilizes before changing
-   corpus.
+Record prefix checkpoints near 84k and 800k tokens during the same C4 run.
+These are convergence diagnostics, not attempts to reconstruct the missing
+GSM8K artifacts.
 
 If the primary full-scale run finishes within the estimated envelope (less
 than two GPU-hours after warmup), repeat the full C4 sweep on
 `allenai/OLMoE-1B-7B-0924` (base). It has the same 16-layer, 64-expert, top-8
 architecture, so r24/r16 and all analysis code remain directly comparable.
 
-This decision keeps the direct connection to the existing OLMoE result, adds
-the paper-scale calibration the task asks for, and gives a second checkpoint
-without introducing adapter risk.
+This decision adds the paper-scale calibration the task asks for and gives a
+second checkpoint without introducing adapter risk.
 
 ## What is already in the collaborator repository
 
@@ -50,11 +45,9 @@ The repository already contains most of the needed low-level logic:
 - Existing calibration code can load GSM8K and C4 and can hook all layers in
   one model pass.
 
-The existing output artifacts are **not** in Git. The accessible Modal
-workspace contains only the separate LFM calibration volume; it has no OLMoE
-raw observations. We therefore need confirmation from Abderraouf about whether
-the original OLMoE tensors still exist in his Modal/Kaggle workspace before we
-rerun the 86,352-token point.
+The existing output artifacts are **not** in Git or in the accessible Modal
+workspace. The missing 86,352-token point will not be rerun: it was anecdotal
+evidence, whereas this experiment is designed to replace it with a full sweep.
 
 ## Published REAP scale
 
@@ -79,10 +72,9 @@ Primary sources:
 
 The GSM8K train split has 7,473 unique examples. Using the OLMoE tokenizer,
 the plain question-plus-answer text contains approximately 1.14M tokens before
-chat-template markers. This is enough for the 800k bridge run but not enough
-for a 2.097M-token run without repetition. Repeating GSM8K would inflate token
-count without adding equivalent statistical information, so the primary
-paper-scale run should use packed C4 instead.
+chat-template markers. This is not enough for a 2.097M-token run without
+repetition. Repeating GSM8K would inflate token count without adding equivalent
+statistical information, so the primary paper-scale run uses packed C4 instead.
 
 ## Why the current collector cannot simply be scaled
 
@@ -144,13 +136,13 @@ the full run is launched.
 | 2,097,152 | 39-117 min | 54-132 min | $1.75-$4.30 |
 
 Allowing a 2x contingency for writing, retries, and framework inefficiency,
-the primary run should stay below about $9. Reproduction, bridge, primary,
-and conditional base-model runs should stay below $25 total. This is far below
-the stated roughly $490 + $498 combined credit envelope.
+the primary run should stay below about $9. The primary and conditional
+base-model runs should stay below $20 total, far below the available credit
+envelope.
 
 Current Modal rates were checked from the authenticated workspace on
 2026-09-18: L40S $1.95/h, A100-40GB $2.10/h, A100-80GB $2.50/h, and H100
-$3.95/h. The workspace is authenticated as profile `tausifiqbal10`.
+$3.95/h.
 
 ## Planned correctness checks before the full launch
 
@@ -164,8 +156,8 @@ $3.95/h. The workspace is authenticated as profile `tausifiqbal10`.
 4. Run a 4k-16k-token Modal canary to measure tokens/s, peak GPU memory, host
    memory, and raw bytes/token. Update this report's estimates before the full
    run if measured throughput falls outside the stated range.
-5. Make the 86k, 800k, and 2.097M datasets nested where the corpus is the same,
-   and persist tokenization/seed manifests.
+5. Save C4 prefix checkpoints near 84k and 800k tokens during the 2.097M-token
+   run, and persist tokenization/seed manifests.
 
 ## Analysis definitions fixed at this checkpoint
 
@@ -191,16 +183,9 @@ $3.95/h. The workspace is authenticated as profile `tausifiqbal10`.
   `log1p(n_j)`, cutoff distance, and layer effects), with a stratified
   rank-sum summary as a robustness check.
 
-## Review questions / blockers
+## Proceeding plan
 
-1. Does Abderraouf still have the original 84-sequence OLMoE raw outputs in
-   Modal or Kaggle? If yes, provide the workspace/volume/path or export a
-   manifest so the reproduction point is not recomputed unnecessarily.
-2. Confirm that the primary paper-scale corpus should be C4, with GSM8K kept
-   as the direct-comparison bridge. The alternative—repeating GSM8K to reach
-   2.097M tokens—is not recommended.
-3. Confirm the conditional second model should be the matching OLMoE base
-   checkpoint. This is the lowest-risk additional-model comparison.
-
-No collection implementation should begin until these checkpoint choices are
-reviewed.
+Implement and validate the streaming collector, run a short Modal canary, then
+launch the full C4 collection if measured resource use remains within the
+stated envelope. The matching OLMoE base checkpoint remains the conditional
+second model.

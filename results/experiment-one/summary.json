@@ -1,0 +1,394 @@
+{
+  "experiment": "normal experiment one",
+  "status": "complete",
+  "models": {
+    "instruction_tuned": {
+      "model": "OLMoE-1B-7B-0924-Instruct",
+      "tokens": 2097152,
+      "elapsed_seconds": 482.64547356400004,
+      "tokens_per_second": 4345.11896385145,
+      "max_gpu_gib": 12.978759765625,
+      "headline": "0.49% of experts across all layers show REAP-vs-marginal-product rank disagreement of at least 16 places.",
+      "kendall_tau": {
+        "marginal_product": 0.9219873821924602,
+        "average_marginals": 0.6633907646208433
+      },
+      "thresholds": {
+        "num_experts_per_layer": 64,
+        "thresholds": {
+          "10_percent": 7,
+          "25_percent": 16
+        },
+        "marginal_product": {
+          "10_percent": {
+            "rank_places": 7,
+            "count": 41,
+            "total": 1024,
+            "percent": 4.00390625
+          },
+          "25_percent": {
+            "rank_places": 16,
+            "count": 5,
+            "total": 1024,
+            "percent": 0.48828125
+          },
+          "top_or_bottom_decile_crossing": {
+            "count": 42,
+            "total": 1024,
+            "percent": 4.1015625
+          },
+          "top_or_bottom_quartile_crossing": {
+            "count": 72,
+            "total": 1024,
+            "percent": 7.03125
+          }
+        },
+        "average_marginals": {
+          "10_percent": {
+            "rank_places": 7,
+            "count": 458,
+            "total": 1024,
+            "percent": 44.7265625
+          },
+          "25_percent": {
+            "rank_places": 16,
+            "count": 126,
+            "total": 1024,
+            "percent": 12.3046875
+          },
+          "top_or_bottom_decile_crossing": {
+            "count": 187,
+            "total": 1024,
+            "percent": 18.26171875
+          },
+          "top_or_bottom_quartile_crossing": {
+            "count": 258,
+            "total": 1024,
+            "percent": 25.1953125
+          }
+        }
+      },
+      "boundary": {
+        "r24_marginal_product": {
+          "mean_jaccard": 0.922264957275,
+          "layers_with_any_flip": 11,
+          "total_membership_disagreements": 32,
+          "one_sided_expert_swaps": 16
+        },
+        "r24_average_marginals": {
+          "mean_jaccard": 0.6322947796,
+          "layers_with_any_flip": 16,
+          "total_membership_disagreements": 179,
+          "one_sided_expert_swaps": 90
+        },
+        "r16_marginal_product": {
+          "mean_jaccard": 0.8535001720125,
+          "layers_with_any_flip": 13,
+          "total_membership_disagreements": 42,
+          "one_sided_expert_swaps": 21
+        },
+        "r16_average_marginals": {
+          "mean_jaccard": 0.5583392667125,
+          "layers_with_any_flip": 16,
+          "total_membership_disagreements": 147,
+          "one_sided_expert_swaps": 74
+        }
+      },
+      "predictions": [
+        {
+          "keep": 24,
+          "flip_count": 32,
+          "prediction_1_margin": {
+            "disagree_mean": 0.031159955851211764,
+            "agree_mean": 0.1351961579475669,
+            "mann_whitney_u": 3715.5,
+            "p_value_one_sided": 7.781200484579818e-14,
+            "cliffs_delta_disagree_vs_agree": -0.7659085181451613
+          },
+          "prediction_2_counts_unadjusted": {
+            "disagree_mean_n": 280164.8125,
+            "agree_mean_n": 261562.68346774194,
+            "mann_whitney_u": 18378.0,
+            "p_value_one_sided": 0.9360178160197348,
+            "cliffs_delta_disagree_vs_agree": 0.1578881048387097
+          },
+          "prediction_2_adjusted_glm": {
+            "log_n_coefficient": -0.7917839764124617,
+            "log_n_odds_ratio": 0.453035868640217,
+            "log_n_p_value": 0.255741909834759,
+            "margin_coefficient": -33.390797756295036,
+            "margin_p_value": 2.386381110326542e-07
+          }
+        },
+        {
+          "keep": 16,
+          "flip_count": 42,
+          "prediction_1_margin": {
+            "disagree_mean": 0.0612229150666913,
+            "agree_mean": 0.15690600010547232,
+            "mann_whitney_u": 6789.5,
+            "p_value_one_sided": 8.567728115661688e-14,
+            "cliffs_delta_disagree_vs_agree": -0.6707642323731937
+          },
+          "prediction_2_counts_unadjusted": {
+            "disagree_mean_n": 277044.2380952381,
+            "agree_mean_n": 261506.71894093687,
+            "mann_whitney_u": 23360.0,
+            "p_value_one_sided": 0.927720107172861,
+            "cliffs_delta_disagree_vs_agree": 0.1327708272718456
+          },
+          "prediction_2_adjusted_glm": {
+            "log_n_coefficient": -0.8293698795324946,
+            "log_n_odds_ratio": 0.4363241364869511,
+            "log_n_p_value": 0.16028409591263026,
+            "margin_coefficient": -13.310030936033446,
+            "margin_p_value": 1.6308519777392206e-06
+          }
+        }
+      ],
+      "illustrative_experts": [
+        {
+          "layer": 10,
+          "expert": 4,
+          "n_j": 261436,
+          "mean_gate": 0.13702426198755593,
+          "mean_norm": 3.2734560259350562,
+          "reap_score": 0.7880565090358809,
+          "marginal_product": 0.44854289610246884,
+          "rank_reap": 4.0,
+          "rank_marginal_product": 51.0,
+          "rank_delta_product": 47.0
+        },
+        {
+          "layer": 13,
+          "expert": 2,
+          "n_j": 67107,
+          "mean_gate": 0.195202126323393,
+          "mean_norm": 5.979539888569977,
+          "reap_score": 0.7442035270021329,
+          "marginal_product": 1.167218900684404,
+          "rank_reap": 59.0,
+          "rank_marginal_product": 13.0,
+          "rank_delta_product": 46.0
+        }
+      ],
+      "convergence": [
+        {
+          "tokens": 83968,
+          "mean_layer_kendall_tau": 0.9208209325396826,
+          "pooled_within_layer_kendall_tau": 0.9289028397665408,
+          "at_least_7_rank_places_percent": 4.39453125,
+          "at_least_16_rank_places_percent": 0.68359375
+        },
+        {
+          "tokens": 819200,
+          "mean_layer_kendall_tau": 0.9207589285714286,
+          "pooled_within_layer_kendall_tau": 0.9289649651535129,
+          "at_least_7_rank_places_percent": 4.4921875,
+          "at_least_16_rank_places_percent": 0.68359375
+        },
+        {
+          "tokens": 2097152,
+          "mean_layer_kendall_tau": 0.9246031746031746,
+          "pooled_within_layer_kendall_tau": 0.9334617617978939,
+          "at_least_7_rank_places_percent": 4.00390625,
+          "at_least_16_rank_places_percent": 0.48828125
+        }
+      ]
+    },
+    "base": {
+      "model": "OLMoE-1B-7B-0924",
+      "tokens": 2097152,
+      "elapsed_seconds": 488.097309373,
+      "tokens_per_second": 4296.585864597286,
+      "max_gpu_gib": 12.977854251861572,
+      "headline": "0.78% of experts across all layers show REAP-vs-marginal-product rank disagreement of at least 16 places.",
+      "kendall_tau": {
+        "marginal_product": 0.9095458984375,
+        "average_marginals": 0.6781869771377071
+      },
+      "thresholds": {
+        "num_experts_per_layer": 64,
+        "thresholds": {
+          "10_percent": 7,
+          "25_percent": 16
+        },
+        "marginal_product": {
+          "10_percent": {
+            "rank_places": 7,
+            "count": 51,
+            "total": 1024,
+            "percent": 4.98046875
+          },
+          "25_percent": {
+            "rank_places": 16,
+            "count": 8,
+            "total": 1024,
+            "percent": 0.78125
+          },
+          "top_or_bottom_decile_crossing": {
+            "count": 60,
+            "total": 1024,
+            "percent": 5.859375
+          },
+          "top_or_bottom_quartile_crossing": {
+            "count": 72,
+            "total": 1024,
+            "percent": 7.03125
+          }
+        },
+        "average_marginals": {
+          "10_percent": {
+            "rank_places": 7,
+            "count": 449,
+            "total": 1024,
+            "percent": 43.84765625
+          },
+          "25_percent": {
+            "rank_places": 16,
+            "count": 110,
+            "total": 1024,
+            "percent": 10.7421875
+          },
+          "top_or_bottom_decile_crossing": {
+            "count": 178,
+            "total": 1024,
+            "percent": 17.3828125
+          },
+          "top_or_bottom_quartile_crossing": {
+            "count": 258,
+            "total": 1024,
+            "percent": 25.1953125
+          }
+        }
+      },
+      "boundary": {
+        "r24_marginal_product": {
+          "mean_jaccard": 0.8976923077125,
+          "layers_with_any_flip": 14,
+          "total_membership_disagreements": 42,
+          "one_sided_expert_swaps": 21
+        },
+        "r24_average_marginals": {
+          "mean_jaccard": 0.66285736356875,
+          "layers_with_any_flip": 16,
+          "total_membership_disagreements": 159,
+          "one_sided_expert_swaps": 79
+        },
+        "r16_marginal_product": {
+          "mean_jaccard": 0.878267973875,
+          "layers_with_any_flip": 13,
+          "total_membership_disagreements": 34,
+          "one_sided_expert_swaps": 17
+        },
+        "r16_average_marginals": {
+          "mean_jaccard": 0.5680773078875,
+          "layers_with_any_flip": 16,
+          "total_membership_disagreements": 142,
+          "one_sided_expert_swaps": 72
+        }
+      },
+      "predictions": [
+        {
+          "keep": 24,
+          "flip_count": 42,
+          "prediction_1_margin": {
+            "disagree_mean": 0.053835022970800596,
+            "agree_mean": 0.13562099932289712,
+            "mann_whitney_u": 7023.0,
+            "p_value_one_sided": 2.161732431927407e-13,
+            "cliffs_delta_disagree_vs_agree": -0.6594413732906604
+          },
+          "prediction_2_counts_unadjusted": {
+            "disagree_mean_n": 272188.40476190473,
+            "agree_mean_n": 261714.40224032587,
+            "mann_whitney_u": 22738.0,
+            "p_value_one_sided": 0.8702618695393021,
+            "cliffs_delta_disagree_vs_agree": 0.10260886431965861
+          },
+          "prediction_2_adjusted_glm": {
+            "log_n_coefficient": -0.5653571064820839,
+            "log_n_odds_ratio": 0.5681572179007368,
+            "log_n_p_value": 0.2942981420814944,
+            "margin_coefficient": -14.110491979742031,
+            "margin_p_value": 1.0976057676973938e-05
+          }
+        },
+        {
+          "keep": 16,
+          "flip_count": 34,
+          "prediction_1_margin": {
+            "disagree_mean": 0.07207201430041124,
+            "agree_mean": 0.15645958938326363,
+            "mann_whitney_u": 6559.0,
+            "p_value_one_sided": 6.930290509490333e-10,
+            "cliffs_delta_disagree_vs_agree": -0.6102792632204397
+          },
+          "prediction_2_counts_unadjusted": {
+            "disagree_mean_n": 290826.4411764706,
+            "agree_mean_n": 261158.94646464646,
+            "mann_whitney_u": 21088.0,
+            "p_value_one_sided": 0.9939885537028404,
+            "cliffs_delta_disagree_vs_agree": 0.2530005941770648
+          },
+          "prediction_2_adjusted_glm": {
+            "log_n_coefficient": 0.07354794551720736,
+            "log_n_odds_ratio": 1.0763201401606046,
+            "log_n_p_value": 0.9140609705867935,
+            "margin_coefficient": -9.319792428194411,
+            "margin_p_value": 0.0004246412798207497
+          }
+        }
+      ],
+      "illustrative_experts": [
+        {
+          "layer": 10,
+          "expert": 4,
+          "n_j": 201101,
+          "mean_gate": 0.13251107344587393,
+          "mean_norm": 3.486851946619282,
+          "reap_score": 0.8450561594242654,
+          "marginal_product": 0.4620464943933562,
+          "rank_reap": 4.0,
+          "rank_marginal_product": 49.0,
+          "rank_delta_product": 45.0
+        },
+        {
+          "layer": 13,
+          "expert": 2,
+          "n_j": 64531,
+          "mean_gate": 0.20251916457571636,
+          "mean_norm": 5.952936135893673,
+          "reap_score": 0.7726578585419368,
+          "marginal_product": 1.2055836530137798,
+          "rank_reap": 56.0,
+          "rank_marginal_product": 16.0,
+          "rank_delta_product": 40.0
+        }
+      ],
+      "convergence": [
+        {
+          "tokens": 83968,
+          "mean_layer_kendall_tau": 0.9113343253968254,
+          "pooled_within_layer_kendall_tau": 0.9198642232076286,
+          "at_least_7_rank_places_percent": 4.1015625,
+          "at_least_16_rank_places_percent": 0.68359375
+        },
+        {
+          "tokens": 819200,
+          "mean_layer_kendall_tau": 0.9110863095238095,
+          "pooled_within_layer_kendall_tau": 0.9199748805353586,
+          "at_least_7_rank_places_percent": 4.6875,
+          "at_least_16_rank_places_percent": 0.78125
+        },
+        {
+          "tokens": 2097152,
+          "mean_layer_kendall_tau": 0.9122023809523809,
+          "pooled_within_layer_kendall_tau": 0.9211419174684409,
+          "at_least_7_rank_places_percent": 4.98046875,
+          "at_least_16_rank_places_percent": 0.78125
+        }
+      ]
+    }
+  }
+}

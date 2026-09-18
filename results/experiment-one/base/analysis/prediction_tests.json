@@ -1,0 +1,52 @@
+[
+  {
+    "keep": 24,
+    "flip_count": 42,
+    "prediction_1_margin": {
+      "disagree_mean": 0.053835022970800596,
+      "agree_mean": 0.13562099932289712,
+      "mann_whitney_u": 7023.0,
+      "p_value_one_sided": 2.161732431927407e-13,
+      "cliffs_delta_disagree_vs_agree": -0.6594413732906604
+    },
+    "prediction_2_counts_unadjusted": {
+      "disagree_mean_n": 272188.40476190473,
+      "agree_mean_n": 261714.40224032587,
+      "mann_whitney_u": 22738.0,
+      "p_value_one_sided": 0.8702618695393021,
+      "cliffs_delta_disagree_vs_agree": 0.10260886431965861
+    },
+    "prediction_2_adjusted_glm": {
+      "log_n_coefficient": -0.5653571064820839,
+      "log_n_odds_ratio": 0.5681572179007368,
+      "log_n_p_value": 0.2942981420814944,
+      "margin_coefficient": -14.110491979742031,
+      "margin_p_value": 1.0976057676973938e-05
+    }
+  },
+  {
+    "keep": 16,
+    "flip_count": 34,
+    "prediction_1_margin": {
+      "disagree_mean": 0.07207201430041124,
+      "agree_mean": 0.15645958938326363,
+      "mann_whitney_u": 6559.0,
+      "p_value_one_sided": 6.930290509490333e-10,
+      "cliffs_delta_disagree_vs_agree": -0.6102792632204397
+    },
+    "prediction_2_counts_unadjusted": {
+      "disagree_mean_n": 290826.4411764706,
+      "agree_mean_n": 261158.94646464646,
+      "mann_whitney_u": 21088.0,
+      "p_value_one_sided": 0.9939885537028404,
+      "cliffs_delta_disagree_vs_agree": 0.2530005941770648
+    },
+    "prediction_2_adjusted_glm": {
+      "log_n_coefficient": 0.07354794551720736,
+      "log_n_odds_ratio": 1.0763201401606046,
+      "log_n_p_value": 0.9140609705867935,
+      "margin_coefficient": -9.319792428194411,
+      "margin_p_value": 0.0004246412798207497
+    }
+  }
+]

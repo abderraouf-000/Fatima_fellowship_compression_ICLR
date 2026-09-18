@@ -1,0 +1,160 @@
+{
+  "headline": "0.78% of experts across all layers show REAP-vs-marginal-product rank disagreement of at least 16 places.",
+  "thresholds": {
+    "num_experts_per_layer": 64,
+    "thresholds": {
+      "10_percent": 7,
+      "25_percent": 16
+    },
+    "marginal_product": {
+      "10_percent": {
+        "rank_places": 7,
+        "count": 51,
+        "total": 1024,
+        "percent": 4.98046875
+      },
+      "25_percent": {
+        "rank_places": 16,
+        "count": 8,
+        "total": 1024,
+        "percent": 0.78125
+      },
+      "top_or_bottom_decile_crossing": {
+        "count": 60,
+        "total": 1024,
+        "percent": 5.859375
+      },
+      "top_or_bottom_quartile_crossing": {
+        "count": 72,
+        "total": 1024,
+        "percent": 7.03125
+      }
+    },
+    "average_marginals": {
+      "10_percent": {
+        "rank_places": 7,
+        "count": 449,
+        "total": 1024,
+        "percent": 43.84765625
+      },
+      "25_percent": {
+        "rank_places": 16,
+        "count": 110,
+        "total": 1024,
+        "percent": 10.7421875
+      },
+      "top_or_bottom_decile_crossing": {
+        "count": 178,
+        "total": 1024,
+        "percent": 17.3828125
+      },
+      "top_or_bottom_quartile_crossing": {
+        "count": 258,
+        "total": 1024,
+        "percent": 25.1953125
+      }
+    }
+  },
+  "prediction_tests": [
+    {
+      "keep": 24,
+      "flip_count": 42,
+      "prediction_1_margin": {
+        "disagree_mean": 0.053835022970800596,
+        "agree_mean": 0.13562099932289712,
+        "mann_whitney_u": 7023.0,
+        "p_value_one_sided": 2.161732431927407e-13,
+        "cliffs_delta_disagree_vs_agree": -0.6594413732906604
+      },
+      "prediction_2_counts_unadjusted": {
+        "disagree_mean_n": 272188.40476190473,
+        "agree_mean_n": 261714.40224032587,
+        "mann_whitney_u": 22738.0,
+        "p_value_one_sided": 0.8702618695393021,
+        "cliffs_delta_disagree_vs_agree": 0.10260886431965861
+      },
+      "prediction_2_adjusted_glm": {
+        "log_n_coefficient": -0.5653571064820839,
+        "log_n_odds_ratio": 0.5681572179007368,
+        "log_n_p_value": 0.2942981420814944,
+        "margin_coefficient": -14.110491979742031,
+        "margin_p_value": 1.0976057676973938e-05
+      }
+    },
+    {
+      "keep": 16,
+      "flip_count": 34,
+      "prediction_1_margin": {
+        "disagree_mean": 0.07207201430041124,
+        "agree_mean": 0.15645958938326363,
+        "mann_whitney_u": 6559.0,
+        "p_value_one_sided": 6.930290509490333e-10,
+        "cliffs_delta_disagree_vs_agree": -0.6102792632204397
+      },
+      "prediction_2_counts_unadjusted": {
+        "disagree_mean_n": 290826.4411764706,
+        "agree_mean_n": 261158.94646464646,
+        "mann_whitney_u": 21088.0,
+        "p_value_one_sided": 0.9939885537028404,
+        "cliffs_delta_disagree_vs_agree": 0.2530005941770648
+      },
+      "prediction_2_adjusted_glm": {
+        "log_n_coefficient": 0.07354794551720736,
+        "log_n_odds_ratio": 1.0763201401606046,
+        "log_n_p_value": 0.9140609705867935,
+        "margin_coefficient": -9.319792428194411,
+        "margin_p_value": 0.0004246412798207497
+      }
+    }
+  ],
+  "illustrative_experts": [
+    {
+      "layer": 10,
+      "expert": 4,
+      "n_j": 201101,
+      "mean_gate": 0.13251107344587393,
+      "mean_norm": 3.486851946619282,
+      "reap_score": 0.8450561594242654,
+      "marginal_product": 0.4620464943933562,
+      "rank_reap": 4.0,
+      "rank_marginal_product": 49.0,
+      "rank_delta_product": 45.0
+    },
+    {
+      "layer": 13,
+      "expert": 2,
+      "n_j": 64531,
+      "mean_gate": 0.20251916457571636,
+      "mean_norm": 5.952936135893673,
+      "reap_score": 0.7726578585419368,
+      "marginal_product": 1.2055836530137798,
+      "rank_reap": 56.0,
+      "rank_marginal_product": 16.0,
+      "rank_delta_product": 40.0
+    },
+    {
+      "layer": 3,
+      "expert": 39,
+      "n_j": 189197,
+      "mean_gate": 0.12217550518232063,
+      "mean_norm": 1.05927010698316,
+      "reap_score": 0.4226082199047623,
+      "marginal_product": 0.1294168604451984,
+      "rank_reap": 1.0,
+      "rank_marginal_product": 35.0,
+      "rank_delta_product": 34.0
+    },
+    {
+      "layer": 6,
+      "expert": 9,
+      "n_j": 198806,
+      "mean_gate": 0.12148280155425445,
+      "mean_norm": 1.9901219430594377,
+      "reap_score": 0.33549288320657783,
+      "marginal_product": 0.24176558907745693,
+      "rank_reap": 5.0,
+      "rank_marginal_product": 28.0,
+      "rank_delta_product": 23.0
+    }
+  ]
+}
