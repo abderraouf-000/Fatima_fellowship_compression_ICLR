@@ -533,6 +533,7 @@ def analyze_layer(
     ]
 
     for x, x_label, filename, title in reap_plot_specs:
+        
         scatter_with_highlighted_experts(
             x=x,
             y=reap_scores,
@@ -597,8 +598,12 @@ def analyze_layer(
 
         _validate_shapes(explainability, norms, num_experts)
 
+
+        average_routing_score = normalized_routing_score.mean().item()
+
+
         _plot_explainability_vs_norms_and_baselines(
-            layer_idx, rank, explainability, norms, top_expert_mask, plots_dir
+            layer_idx, rank, explainability, norms, normalized_routing_score, top_expert_mask, plots_dir
         )
 
         # Rank-16 explainability feeds the cross-layer correlation trend plots.
@@ -642,15 +647,37 @@ def _validate_shapes(explainability, norms, num_experts):
         )
 
 
+
+
+
+
+
+
+
+
+
+
+
 def _plot_explainability_vs_norms_and_baselines(
-    layer_idx, rank, explainability, norms, top_expert_mask, plots_dir
+    layer_idx, rank, explainability, norms, normalized_routing_score, top_expert_mask, plots_dir
 ):
+
+    print(normalized_routing_score.shape);
+    
     plot_specs = {
         "selected_norms_vs_selected_explainability": (
             norms["selected"],
             explainability["selected"],
             "Selected-token norms",
             "Selected-token explainability",
+        ),
+
+
+        "selected_norms_vs_routed_selected_explainability": (
+            norms["selected"],
+            explainability["selected"] * normalized_routing_score,
+            "Selected-token norms",
+            "Selected-token routed explainability",
         ),
         "unselected_norms_vs_unselected_explainability": (
             norms["unselected"],

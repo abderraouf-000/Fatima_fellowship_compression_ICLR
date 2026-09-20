@@ -107,9 +107,6 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
     layers_per_step = LAYERS_PER_STEP
 
-    # `candidate_layer_idx_to_prune` was previously undefined here, which
-    # raised a NameError whenever config.layer_idx_to_prune was not set.
-    # Default to the last layer, matching the original intent below.
     layer_idx_to_prune = (
         config.layer_idx_to_prune
         if config.layer_idx_to_prune is not None
@@ -137,13 +134,17 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         pruning_strategy=config.pruning_strategy,
         calibration_size=config.calib_size,
         normalize_explainability_scores=config.normalize_explainability_scores,
+        explainability_calculation_method=config.explainability_calculation_method,
         explainability_type=config.explainability_type,
         save_directory=(
             subspace_explainability_dirs["metrics_pruned"]
             if config.prune_experts
             else subspace_explainability_dirs["metrics_original"]
         ),
-    )
+    );
+
+
+
 
     if config.extrinsic_eval:
         ### Display previous evaluation results, they are json files, just extract the key "results"
@@ -156,8 +157,11 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                     print(f"Previous evaluation results for {file}:")
                     print(json.dumps(results.get("results", {}), indent=4))
 
-    ## In the case of subspace explainability calculation, we evaluate before customizing the model.
+
+
+
     if config.extrinsic_eval and config.subspace_explainability_calculation:
+
         print(
             f"✅ Starting extrinsic evaluation for calibration: {adapter.config.dataset}, "
         )
@@ -182,6 +186,8 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             f"layer: {layer_idx_to_prune}"
         )
 
+
+
     if config.subspace_explainability_calculation:
         for layer_idx in range(n_layers):
             moe_block = model.model.layers[layer_idx].mlp
@@ -189,7 +195,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             moe_block.__class__ = CustomSparseMoEBlock
 
             adapter.replace_OMoEExperts(
-                layer_idx, saving_path=subspace_explainability_dirs
+                layer_idx, saving_path=subspace_explainability_dirs, explainability_calculation_method=config.explainability_calculation_method
             )
 
             print(f"Replacing OMoE experts is Done, layer: {layer_idx}")
@@ -220,10 +226,33 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             gate_logits = torch.load(
                 gate_path,
                 map_location="cpu",
+            ).float();
+
+
+            selected_experts_norms = torch.load(
+                subspace_explainability_dirs["experts_activations"]
+                / f"expert_selected_norms_{pruned_layer_idx}.pt",
+                map_location="cpu",
             ).float()
 
-            num_experts = gate_logits.shape[-1]
 
+
+            print(
+                f"✅ Loaded gate logits and selected experts norms for layer {pruned_layer_idx}, SHAPE {selected_experts_norms.shape} and {gate_logits.shape}"
+            )
+
+            unselected_experts_norms = torch.load(
+                subspace_explainability_dirs["experts_activations"]
+                / f"expert_unselected_norms_{pruned_layer_idx}.pt",
+                map_location="cpu",
+            ).float();
+
+            
+            print(
+                f"✅ Loaded unselected experts norms for layer {pruned_layer_idx}, SHAPE {unselected_experts_norms.shape}"
+            )
+
+            num_experts = gate_logits.shape[-1]
             assert num_experts == adapter.n_experts, (
                 f"Number of experts mismatch at layer "
                 f"{pruned_layer_idx}: "
@@ -231,33 +260,14 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 f"adapter has {adapter.n_experts}"
             )
 
-            # ========================================================
-            # 2. Routing probabilities
-            # ========================================================
-
             routing_probs = torch.softmax(
                 gate_logits,
                 dim=-1,
             )
 
-            # [num_tokens, num_experts]
-
-            # ========================================================
-            # 3. Average routing score
-            #
-            # This measures the average router probability assigned
-            # to each expert across all calibration tokens.
-            # ========================================================
 
             avg_routing_score = routing_probs.mean(dim=0)
 
-            # [num_experts]
-
-            # ========================================================
-            # 4. Actual expert selection frequency
-            #
-            # OLMoE uses top-8 routing.
-            # ========================================================
 
             top_k_indices = torch.topk(
                 gate_logits,
@@ -265,18 +275,12 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 dim=-1,
             ).indices
 
-            # [num_tokens, 8]
 
             selection_frequency = torch.bincount(
                 top_k_indices.reshape(-1),
                 minlength=num_experts,
             ).float()
 
-            # [num_experts]
-
-            # ========================================================
-            # 5. Normalized versions
-            # ========================================================
 
             if avg_routing_score.max() > 0:
                 normalized_routing_score = avg_routing_score / avg_routing_score.max()
@@ -305,17 +309,32 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
                 continue
 
+
             reap_scores = torch.load(
                 reap_statistics_path,
                 map_location="cpu",
             )["scores"].float()
 
-            assert reap_scores.shape == avg_routing_score.shape, (
+            new_reap_scores = torch.load(
+                reap_statistics_path,
+                map_location="cpu",
+            )["new_scores"].float()
+
+
+            assert reap_scores.shape == normalized_routing_score.shape, (
                 f"Shape mismatch at layer "
                 f"{pruned_layer_idx}: "
-                f"routing={avg_routing_score.shape}, "
+                f"routing={normalized_routing_score.shape}, "
                 f"REAP={reap_scores.shape}"
             )
+
+            assert new_reap_scores.shape == normalized_routing_score.shape, (
+                f"Shape mismatch at layer "
+                f"{pruned_layer_idx}: "
+                f"routing={normalized_routing_score.shape}, "
+                f"New REAP={new_reap_scores.shape}"
+            )
+
 
             # ========================================================
             # 6. Load expert explainability scores
@@ -324,7 +343,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             unselected_contribution_path = (
                 subspace_explainability_dirs["final_subspace_explanation_statistics"]
                 / f"expert_explainability_unselected_"
-                f"{pruned_layer_idx}_rank16.pt"
+                f"{pruned_layer_idx}_rank16_{config.explainability_calculation_method}.pt"
             )
 
             if not unselected_contribution_path.exists():
@@ -336,25 +355,11 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
                 continue
 
-            all_contribution_path = (
-                subspace_explainability_dirs["final_subspace_explanation_statistics"]
-                / f"expert_explainability_all_"
-                f"{pruned_layer_idx}_rank16.pt"
-            )
-
-            if not all_contribution_path.exists():
-                print(
-                    f"⚠️ Explainability scores not found for "
-                    f"layer {pruned_layer_idx}:\n"
-                    f"   {all_contribution_path}"
-                )
-
-                continue
 
             selected_contribution_path = (
                 subspace_explainability_dirs["final_subspace_explanation_statistics"]
                 / f"expert_explainability_selected_"
-                f"{pruned_layer_idx}_rank16.pt"
+                f"{pruned_layer_idx}_rank16_{config.explainability_calculation_method}.pt"
             )
 
             if not selected_contribution_path.exists():
@@ -369,7 +374,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             weighted_selected_contribution_path = (
                 subspace_explainability_dirs["final_subspace_explanation_statistics"]
                 / f"expert_explainability_weighted_selected_"
-                f"{pruned_layer_idx}_rank16.pt"
+                f"{pruned_layer_idx}_rank16_{config.explainability_calculation_method}.pt"
             )
 
             if not weighted_selected_contribution_path.exists():
@@ -381,25 +386,31 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
                 continue
 
+
+
+
             selected_contribution_score = torch.load(
                 selected_contribution_path,
                 map_location="cpu",
             ).float()
+
+
 
             weighted_selected_explainability = torch.load(
                 weighted_selected_contribution_path,
                 map_location="cpu",
             ).float()
 
+
+
             unselected_contribution_score = torch.load(
                 unselected_contribution_path,
                 map_location="cpu",
             ).float()
 
-            all_contribution_score = torch.load(
-                all_contribution_path,
-                map_location="cpu",
-            ).float()
+
+
+
 
             if config.explainability_type == "selected":
                 contribution_score = selected_contribution_score.clone()
@@ -415,13 +426,11 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             elif config.explainability_type == "unselected":
                 contribution_score = unselected_contribution_score.clone()
 
-            elif config.explainability_type == "all":
-                contribution_score = all_contribution_score.clone()
 
             else:
                 raise ValueError(
                     f"Unknown explainability_type: {config.explainability_type!r}. "
-                    "Expected one of 'selected', 'unselected', 'all'."
+                    "Expected one of 'selected', 'unselected'."
                 )
 
             assert contribution_score.shape == avg_routing_score.shape, (
@@ -442,8 +451,17 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
             if config.pruning_strategy == "explainability_and_routing_score_multiply":
                 experts_scores = normalized_routing_score * contribution_score
-
                 score_description = "normalized_routing_score × explainability"
+
+            elif config.pruning_strategy == "explainability_and_routing_score_and_norm_multiply":
+                experts_scores = (
+                    normalized_routing_score * contribution_score * selected_experts_norms
+                )
+                score_description = (
+                    "normalized_routing_score × explainability × selected_experts_norms"
+                )
+
+
 
             elif config.pruning_strategy == "weighted_selected":
                 experts_scores = contribution_score
@@ -453,6 +471,8 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 experts_scores = normalized_routing_score + contribution_score
 
                 score_description = "normalized_routing_score + explainability"
+
+
 
             elif config.pruning_strategy == "routing_and_inverse_explainability":
                 experts_scores = normalized_routing_score * (1.0 - contribution_score)
@@ -479,9 +499,13 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 experts_scores = reap_scores
                 score_description = "reap_score"
 
+            elif config.pruning_strategy == "new_reap_score":
+                experts_scores = new_reap_scores
+                score_description = "new_reap_score"
+
             elif config.pruning_strategy == "most_frequent_routing_score":
                 experts_scores = -normalized_routing_score
-                score_description = "normalized_selection_frequency"
+                score_description = "negative_normalized_routing_score"
 
             elif config.pruning_strategy == "least_routing_score":
                 experts_scores = normalized_routing_score
@@ -514,15 +538,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
                 continue
 
-            # ========================================================
-            # 10. Select lowest-scoring experts
-            # ========================================================
-
-            _, sorted_expert_indices = torch.sort(experts_scores, descending=False)
-
-            # ========================================================
-            # 11. Safety check: protect top-8 frequent experts
-            # ========================================================
+            _, sorted_expert_indices = torch.sort(experts_scores, descending=False);
 
             most_frequent_experts = torch.topk(
                 selection_frequency,
@@ -544,6 +560,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             experts_to_prune = set()
 
             for expert_idx in sorted_expert_indices.tolist():
+
                 if expert_idx in protected_experts:
                     continue
 
@@ -559,9 +576,6 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                     f"{protected_experts}"
                 )
 
-            # ========================================================
-            # 12. Perform pruning
-            # ========================================================
 
             adapter.replace_router(
                 experts_to_prune,
@@ -716,19 +730,15 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 ]
 
                 # Track the last rank's paths for the summary log below.
-                selected_statistics_path = unselected_statistics_path = (
-                    all_statistics_path
-                ) = None
+                selected_statistics_path = unselected_statistics_path = None
 
                 for rank in EXPLAINABILITY_RANKS:
                     (
                         selected_explainability,
                         weighted_selected_explainability,
                         unselected_explainability,
-                        all_explainability,
                         selected_norms,
                         unselected_norms,
-                        all_norms,
                         selected_pairwise_cosine,
                         unselected_pairwise_cosine,
                         mixed_pairwise_cosine,
@@ -739,22 +749,17 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
                     selected_statistics_path = (
                         statistics_dir
-                        / f"expert_explainability_selected_{layer_idx}_rank{rank}.pt"
+                        / f"expert_explainability_selected_{layer_idx}_rank{rank}_{config.explainability_calculation_method}.pt"
                     )
 
                     unselected_statistics_path = (
                         statistics_dir
-                        / f"expert_explainability_unselected_{layer_idx}_rank{rank}.pt"
-                    )
-
-                    all_statistics_path = (
-                        statistics_dir
-                        / f"expert_explainability_all_{layer_idx}_rank{rank}.pt"
+                        / f"expert_explainability_unselected_{layer_idx}_rank{rank}_{config.explainability_calculation_method}.pt"
                     )
 
                     weighted_selected_statistics_path = (
                         statistics_dir
-                        / f"expert_explainability_weighted_selected_{layer_idx}_rank{rank}.pt"
+                        / f"expert_explainability_weighted_selected_{layer_idx}_rank{rank}_{config.explainability_calculation_method}.pt"
                     )
 
                     selected_norms_path = (
@@ -767,9 +772,6 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                         / f"expert_unselected_norms_{layer_idx}.pt"
                     )
 
-                    all_norms_path = (
-                        experts_activations_dir / f"expert_all_norms_{layer_idx}.pt"
-                    )
 
                     selected_pairwise_cosine_path = (
                         cosine_statistics_dir
@@ -798,10 +800,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                         weighted_selected_statistics_path,
                     )
 
-                    torch.save(
-                        all_explainability,
-                        all_statistics_path,
-                    )
+
 
                     torch.save(
                         selected_norms,
@@ -811,10 +810,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                         unselected_norms,
                         unselected_norms_path,
                     )
-                    torch.save(
-                        all_norms,
-                        all_norms_path,
-                    )
+
 
                     torch.save(
                         selected_pairwise_cosine,
@@ -828,6 +824,8 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                         mixed_pairwise_cosine,
                         mixed_pairwise_cosine_path,
                     )
+
+
 
                 # ========================================================
                 # Compute and save REAP statistics
@@ -843,6 +841,8 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 print(
                     f"reap_statistics['norms'] length: {len(reap_statistics['norms'])}"
                 )
+                print(f"reap_statistics['scores'].shape: {reap_statistics['scores'].shape}")
+                print(f"reap_statistics['new_scores'].shape: {reap_statistics['new_scores'].shape}")
 
                 reap_statistics_path = (
                     reap_statistics_dir / f"expert_reap_statistics_{layer_idx}.pt"
@@ -858,6 +858,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 # ========================================================
 
                 reap_scores = reap_statistics["scores"]
+                new_reap_scores = reap_statistics["new_scores"]
                 reap_token_count = reap_statistics["token_count"]
 
                 active_experts = (reap_token_count > 0).sum().item()
@@ -866,22 +867,30 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                     f"✅ Expert statistics saved:\n"
                     f"   Selected explainability:   {selected_statistics_path}\n"
                     f"   Unselected explainability: {unselected_statistics_path}\n"
-                    f"   All explainability:        {all_statistics_path}\n"
                     f"   REAP statistics:           {reap_statistics_path}\n"
                     f"\n"
                     f"   REAP active experts: {active_experts}/{experts.num_experts}\n"
                     f"   REAP min: {reap_scores.min().item():.6e}\n"
                     f"   REAP max: {reap_scores.max().item():.6e}\n"
-                    f"   REAP mean: {reap_scores.mean().item():.6e}"
-                )
-                # Optional sanity check
+                    f"   REAP mean: {reap_scores.mean().item():.6e}\n"
+                    f"   New REAP min: {new_reap_scores.min().item():.6e}\n"
+                    f"   New REAP max: {new_reap_scores.max().item():.6e}\n"
+                    f"   New REAP mean: {new_reap_scores.mean().item():.6e}"
+                );
+
+
                 print(
                     f"   REAP range: "
                     f"[{reap_scores.min().item():.6e}, "
                     f"{reap_scores.max().item():.6e}]"
-                )
+                );
+                print(
+                    f"   New REAP range: "
+                    f"[{new_reap_scores.min().item():.6e}, "
+                    f"{new_reap_scores.max().item():.6e}]"
+                );
 
-    visualize_plots = True
+    visualize_plots = False
 
     if visualize_plots:
         run_visualizations(
