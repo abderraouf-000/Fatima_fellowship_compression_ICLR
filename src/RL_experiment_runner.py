@@ -2,8 +2,8 @@ import json
 import logging
 import os
 
-from src.adapters.OLMoEAdapter import CustomSparseMoEBlock
-from src.main_utilities import create_experiment_directories
+from src.adapters.OLMoEAdapter import CustomSparseMoEBlock, drop_experts_in_layer
+from src.main_utilities import create_experiment_directories, get_verification_batch
 
 import torch
 
@@ -79,6 +79,8 @@ LAYERS_PER_STEP = 48
 
 # Ranks used when computing subspace-explainability scores for each expert.
 EXPLAINABILITY_RANKS = [16]
+
+PARAMETRIC_PRUNING = False
 
 # Layers to generate routing/explainability scatter plots for.
 PLOT_LAYERS = list(range(16))
@@ -200,8 +202,22 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
             print(f"Replacing OMoE experts is Done, layer: {layer_idx}")
 
+
+
+
     if config.prune_experts:
-        print("\n" + "=" * 70 + "\n" + "Starting expert pruning" + "\n" + "=" * 70)
+
+        # print("\n" + "=" * 70 + "\n" + "Starting expert pruning" + "\n" + "=" * 70)
+
+        # test_input_ids = get_verification_batch(
+        #     vocab_size=adapter.model.config.vocab_size,
+        #     num_samples=8,
+        #     seq_len=128,
+        #     device=adapter.model.device,
+        # );
+
+
+
 
         for pruned_layer_idx in range(n_layers):
             ### LOAD ACTIVATIONS
@@ -229,30 +245,11 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             ).float();
 
 
-            selected_experts_norms = torch.load(
-                subspace_explainability_dirs["experts_activations"]
-                / f"expert_selected_norms_{pruned_layer_idx}.pt",
-                map_location="cpu",
-            ).float()
 
-
-
-            print(
-                f"✅ Loaded gate logits and selected experts norms for layer {pruned_layer_idx}, SHAPE {selected_experts_norms.shape} and {gate_logits.shape}"
-            )
-
-            unselected_experts_norms = torch.load(
-                subspace_explainability_dirs["experts_activations"]
-                / f"expert_unselected_norms_{pruned_layer_idx}.pt",
-                map_location="cpu",
-            ).float();
-
-            
-            print(
-                f"✅ Loaded unselected experts norms for layer {pruned_layer_idx}, SHAPE {unselected_experts_norms.shape}"
-            )
 
             num_experts = gate_logits.shape[-1]
+
+
             assert num_experts == adapter.n_experts, (
                 f"Number of experts mismatch at layer "
                 f"{pruned_layer_idx}: "
@@ -320,6 +317,28 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 map_location="cpu",
             )["new_scores"].float()
 
+            new_reap_scores_add = torch.load(
+                reap_statistics_path,
+                map_location="cpu",
+            )["new_scores_add"].float()
+
+            new_reap_scores_add_squarednorm_invertcosine = torch.load(
+                reap_statistics_path,
+                map_location="cpu",
+            )["new_score_add_squarednorm_invertcosine"].float()
+
+            new_reap_scores_dot_product = torch.load(
+                reap_statistics_path,
+                map_location="cpu",
+            )["new_scores_dot_product"].float()
+
+            assert new_reap_scores_dot_product.shape == normalized_routing_score.shape, (
+                f"Shape mismatch at layer "
+                f"{pruned_layer_idx}: "
+                f"routing={normalized_routing_score.shape}, "
+                f"New REAP (dot product)={new_reap_scores_dot_product.shape}"
+            )
+
 
             assert reap_scores.shape == normalized_routing_score.shape, (
                 f"Shape mismatch at layer "
@@ -335,159 +354,21 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 f"New REAP={new_reap_scores.shape}"
             )
 
-
-            # ========================================================
-            # 6. Load expert explainability scores
-            # ========================================================
-
-            unselected_contribution_path = (
-                subspace_explainability_dirs["final_subspace_explanation_statistics"]
-                / f"expert_explainability_unselected_"
-                f"{pruned_layer_idx}_rank16_{config.explainability_calculation_method}.pt"
-            )
-
-            if not unselected_contribution_path.exists():
-                print(
-                    f"⚠️ Explainability scores not found for "
-                    f"layer {pruned_layer_idx}:\n"
-                    f"   {unselected_contribution_path}"
-                )
-
-                continue
-
-
-            selected_contribution_path = (
-                subspace_explainability_dirs["final_subspace_explanation_statistics"]
-                / f"expert_explainability_selected_"
-                f"{pruned_layer_idx}_rank16_{config.explainability_calculation_method}.pt"
-            )
-
-            if not selected_contribution_path.exists():
-                print(
-                    f"⚠️ Explainability scores not found for "
-                    f"layer {pruned_layer_idx}:\n"
-                    f"   {selected_contribution_path}"
-                )
-
-                continue
-
-            weighted_selected_contribution_path = (
-                subspace_explainability_dirs["final_subspace_explanation_statistics"]
-                / f"expert_explainability_weighted_selected_"
-                f"{pruned_layer_idx}_rank16_{config.explainability_calculation_method}.pt"
-            )
-
-            if not weighted_selected_contribution_path.exists():
-                print(
-                    f"⚠️ Explainability scores not found for "
-                    f"layer {pruned_layer_idx}:\n"
-                    f"   {weighted_selected_contribution_path}"
-                )
-
-                continue
-
-
-
-
-            selected_contribution_score = torch.load(
-                selected_contribution_path,
-                map_location="cpu",
-            ).float()
-
-
-
-            weighted_selected_explainability = torch.load(
-                weighted_selected_contribution_path,
-                map_location="cpu",
-            ).float()
-
-
-
-            unselected_contribution_score = torch.load(
-                unselected_contribution_path,
-                map_location="cpu",
-            ).float()
-
-
-
-
-
-            if config.explainability_type == "selected":
-                contribution_score = selected_contribution_score.clone()
-
-            elif config.explainability_type == "weighted_selected":
-                contribution_score = weighted_selected_explainability.clone()
-
-            elif config.explainability_type == "selected_and_unselected":
-                contribution_score = (
-                    selected_contribution_score + (1 - unselected_contribution_score)
-                ).clone()
-
-            elif config.explainability_type == "unselected":
-                contribution_score = unselected_contribution_score.clone()
-
-
-            else:
-                raise ValueError(
-                    f"Unknown explainability_type: {config.explainability_type!r}. "
-                    "Expected one of 'selected', 'unselected'."
-                )
-
-            assert contribution_score.shape == avg_routing_score.shape, (
+            assert new_reap_scores_add_squarednorm_invertcosine.shape == normalized_routing_score.shape, (
                 f"Shape mismatch at layer "
                 f"{pruned_layer_idx}: "
-                f"routing={avg_routing_score.shape}, "
-                f"explainability="
-                f"{contribution_score.shape}"
+                f"routing={normalized_routing_score.shape}, "
+                f"New REAP (add squared norm invert cosine)={new_reap_scores_add_squarednorm_invertcosine.shape}"
             )
 
-            config.normalize_explainability_scores = True
+            assert new_reap_scores_add.shape == normalized_routing_score.shape, (
+                f"Shape mismatch at layer "
+                f"{pruned_layer_idx}: "
+                f"routing={normalized_routing_score.shape}, "
+                f"New REAP (add)={new_reap_scores_add.shape}"
+            )
 
-            if config.normalize_explainability_scores:
-                if contribution_score.max() > 0:
-                    contribution_score_normalized = (
-                        contribution_score / contribution_score.max()
-                    )
-
-            if config.pruning_strategy == "explainability_and_routing_score_multiply":
-                experts_scores = normalized_routing_score * contribution_score
-                score_description = "normalized_routing_score × explainability"
-
-            elif config.pruning_strategy == "explainability_and_routing_score_and_norm_multiply":
-                experts_scores = (
-                    normalized_routing_score * contribution_score * selected_experts_norms
-                )
-                score_description = (
-                    "normalized_routing_score × explainability × selected_experts_norms"
-                )
-
-
-
-            elif config.pruning_strategy == "weighted_selected":
-                experts_scores = contribution_score
-                score_description = "Weighted_explainability"
-
-            elif config.pruning_strategy == "explainability_and_routing_score_add":
-                experts_scores = normalized_routing_score + contribution_score
-
-                score_description = "normalized_routing_score + explainability"
-
-
-
-            elif config.pruning_strategy == "routing_and_inverse_explainability":
-                experts_scores = normalized_routing_score * (1.0 - contribution_score)
-
-                score_description = "normalized_routing_score × (1 - explainability)"
-
-            elif config.pruning_strategy == "inverse_explainability_only":
-                experts_scores = 1.0 - contribution_score
-                score_description = "(1 - explainability)"
-
-            elif config.pruning_strategy == "explainability_only":
-                experts_scores = contribution_score
-                score_description = "explainability"
-
-            elif config.pruning_strategy == "least_frequency":
+            if config.pruning_strategy == "least_frequency":
                 experts_scores = normalized_frequency
                 score_description = "normalized_selection_frequency"
 
@@ -502,6 +383,19 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             elif config.pruning_strategy == "new_reap_score":
                 experts_scores = new_reap_scores
                 score_description = "new_reap_score"
+
+            elif config.pruning_strategy == "new_reap_score_add":
+                experts_scores = new_reap_scores_add
+                score_description = "new_reap_score_add"
+
+            elif config.pruning_strategy == "new_reap_score_add_squarednorm_invertcosine":
+                experts_scores = new_reap_scores_add_squarednorm_invertcosine
+                score_description = "new_reap_score_add_squarednorm_invertcosine"
+
+
+            elif config.pruning_strategy == "new_reap_score_dot_product":
+                experts_scores = new_reap_scores_dot_product
+                score_description = "new_reap_score_dot_product"
 
             elif config.pruning_strategy == "most_frequent_routing_score":
                 experts_scores = -normalized_routing_score
@@ -520,11 +414,11 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
                 score_description = "normalized_routing_score"
 
-            # ========================================================
-            # 9. Number of experts to prune
-            # ========================================================
 
-            n_experts_to_prune = int(adapter.n_experts * config.compression_ratio)
+
+
+            n_experts_to_prune = int(adapter.n_experts * config.compression_ratio);
+
 
             if n_experts_to_prune <= 0 or n_experts_to_prune >= adapter.n_experts - 8:
                 print(
@@ -576,11 +470,27 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                     f"{protected_experts}"
                 )
 
+            moe_block = adapter.model.model.layers[pruned_layer_idx].mlp
 
-            adapter.replace_router(
-                experts_to_prune,
-                pruned_layer_idx,
-            )
+
+            if PARAMETRIC_PRUNING:
+                drop_experts_in_layer(moe_block, experts_to_prune);
+            else:
+                print("⚠️ Parametric pruning is disabled. Only router weights will be updated.")
+                print(f"Pruning experts {experts_to_prune} in layer {pruned_layer_idx} using strategy {config.pruning_strategy} with score {score_description}.")
+                adapter.replace_router(
+                    experts_to_prune,
+                    pruned_layer_idx,
+                );
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+
+
+
+
+
+
+
 
     else:
         print(f"⚠️ Pruning skipped for calibration: {adapter.config.dataset}")
@@ -682,6 +592,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             # ============================================================
 
             for layer_idx in target_layers:
+
                 gate_path = (
                     subspace_explainability_dirs["gate_logits"]
                     / f"layer_{layer_idx}_gate_logits.pt"
@@ -718,118 +629,11 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                     f"{layer_mlp_activations.shape}"
                 )
 
-                statistics_dir = subspace_explainability_dirs[
-                    "final_subspace_explanation_statistics"
-                ]
-                cosine_statistics_dir = subspace_explainability_dirs[
-                    "cosine_statistics"
-                ]
-
-                experts_activations_dir = subspace_explainability_dirs[
-                    "experts_activations"
-                ]
 
                 # Track the last rank's paths for the summary log below.
                 selected_statistics_path = unselected_statistics_path = None
 
-                for rank in EXPLAINABILITY_RANKS:
-                    (
-                        selected_explainability,
-                        weighted_selected_explainability,
-                        unselected_explainability,
-                        selected_norms,
-                        unselected_norms,
-                        selected_pairwise_cosine,
-                        unselected_pairwise_cosine,
-                        mixed_pairwise_cosine,
-                    ) = experts.compute_expert_contribution_scores(
-                        mlp_activations=layer_mlp_activations,
-                        rank=rank,
-                    )
 
-                    selected_statistics_path = (
-                        statistics_dir
-                        / f"expert_explainability_selected_{layer_idx}_rank{rank}_{config.explainability_calculation_method}.pt"
-                    )
-
-                    unselected_statistics_path = (
-                        statistics_dir
-                        / f"expert_explainability_unselected_{layer_idx}_rank{rank}_{config.explainability_calculation_method}.pt"
-                    )
-
-                    weighted_selected_statistics_path = (
-                        statistics_dir
-                        / f"expert_explainability_weighted_selected_{layer_idx}_rank{rank}_{config.explainability_calculation_method}.pt"
-                    )
-
-                    selected_norms_path = (
-                        experts_activations_dir
-                        / f"expert_selected_norms_{layer_idx}.pt"
-                    )
-
-                    unselected_norms_path = (
-                        experts_activations_dir
-                        / f"expert_unselected_norms_{layer_idx}.pt"
-                    )
-
-
-                    selected_pairwise_cosine_path = (
-                        cosine_statistics_dir
-                        / f"expert_selected_pairwise_cosine_{layer_idx}.pt"
-                    )
-                    unselected_pairwise_cosine_path = (
-                        cosine_statistics_dir
-                        / f"expert_unselected_pairwise_cosine_{layer_idx}.pt"
-                    )
-                    mixed_pairwise_cosine_path = (
-                        cosine_statistics_dir
-                        / f"expert_mixed_pairwise_cosine_{layer_idx}.pt"
-                    )
-
-                    torch.save(
-                        selected_explainability,
-                        selected_statistics_path,
-                    )
-
-                    torch.save(
-                        unselected_explainability,
-                        unselected_statistics_path,
-                    )
-                    torch.save(
-                        weighted_selected_explainability,
-                        weighted_selected_statistics_path,
-                    )
-
-
-
-                    torch.save(
-                        selected_norms,
-                        selected_norms_path,
-                    )
-                    torch.save(
-                        unselected_norms,
-                        unselected_norms_path,
-                    )
-
-
-                    torch.save(
-                        selected_pairwise_cosine,
-                        selected_pairwise_cosine_path,
-                    )
-                    torch.save(
-                        unselected_pairwise_cosine,
-                        unselected_pairwise_cosine_path,
-                    )
-                    torch.save(
-                        mixed_pairwise_cosine,
-                        mixed_pairwise_cosine_path,
-                    )
-
-
-
-                # ========================================================
-                # Compute and save REAP statistics
-                # ========================================================
 
                 reap_statistics_dir = subspace_explainability_dirs["reap_statistics"]
 
@@ -843,6 +647,9 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 )
                 print(f"reap_statistics['scores'].shape: {reap_statistics['scores'].shape}")
                 print(f"reap_statistics['new_scores'].shape: {reap_statistics['new_scores'].shape}")
+                print(f"reap_statistics['new_scores_add'].shape: {reap_statistics['new_scores_add'].shape}")
+                print(f"reap_statistics['new_score_add_squarednorm_invertcosine'].shape: {reap_statistics['new_score_add_squarednorm_invertcosine'].shape}")
+                print(f"reap_statistics['new_scores_dot_product'].shape: {reap_statistics['new_scores_dot_product'].shape}")
 
                 reap_statistics_path = (
                     reap_statistics_dir / f"expert_reap_statistics_{layer_idx}.pt"
@@ -858,7 +665,13 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 # ========================================================
 
                 reap_scores = reap_statistics["scores"]
-                new_reap_scores = reap_statistics["new_scores"]
+
+                new_reap_scores = reap_statistics["new_scores"];
+
+                new_reap_scores_add = reap_statistics["new_scores_add"]
+
+                new_reap_scores_add_squarednorm_invertcosine = reap_statistics["new_score_add_squarednorm_invertcosine"]
+
                 reap_token_count = reap_statistics["token_count"]
 
                 active_experts = (reap_token_count > 0).sum().item()
@@ -874,8 +687,21 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                     f"   REAP max: {reap_scores.max().item():.6e}\n"
                     f"   REAP mean: {reap_scores.mean().item():.6e}\n"
                     f"   New REAP min: {new_reap_scores.min().item():.6e}\n"
+
                     f"   New REAP max: {new_reap_scores.max().item():.6e}\n"
                     f"   New REAP mean: {new_reap_scores.mean().item():.6e}"
+
+                    f"   New REAP (add) min: {new_reap_scores_add.min().item():.6e}\n"
+                    f"   New REAP (add) max: {new_reap_scores_add.max().item():.6e}\n"
+                    f"   New REAP (add) mean: {new_reap_scores_add.mean().item():.6e}"
+
+                    f"   New REAP (add squared norm invert cosine) min: {new_reap_scores_add_squarednorm_invertcosine.min().item():.6e}\n"
+                    f"   New REAP (add squared norm invert cosine) max: {new_reap_scores_add_squarednorm_invertcosine.max().item():.6e}\n"
+                    f"   New REAP (add squared norm invert cosine) mean: {new_reap_scores_add_squarednorm_invertcosine.mean().item():.6e}\n"
+
+                    f"   New REAP (dot product) min: {reap_statistics['new_scores_dot_product'].min().item():.6e}\n"
+                    f"   New REAP (dot product) max: {reap_statistics['new_scores_dot_product'].max().item():.6e}\n"
+                    f"   New REAP (dot product) mean: {reap_statistics['new_scores_dot_product'].mean().item():.6e}\n"
                 );
 
 
@@ -884,12 +710,28 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                     f"[{reap_scores.min().item():.6e}, "
                     f"{reap_scores.max().item():.6e}]"
                 );
+
                 print(
                     f"   New REAP range: "
                     f"[{new_reap_scores.min().item():.6e}, "
                     f"{new_reap_scores.max().item():.6e}]"
                 );
-
+                print(
+                    f"   New REAP (add) range: "
+                    f"[{new_reap_scores_add.min().item():.6e}, "
+                    f"{new_reap_scores_add.max().item():.6e}]"
+                );
+                print(
+                    f"   New REAP (add squared norm invert cosine) range: "
+                    f"[{new_reap_scores_add_squarednorm_invertcosine.min().item():.6e}, "
+                    f"{new_reap_scores_add_squarednorm_invertcosine.max().item():.6e}]"
+                );
+                print(
+                    f"   New REAP (dot product) range: "
+                    f"[{reap_statistics['new_scores_dot_product'].min().item():.6e}, "
+                    f"{reap_statistics['new_scores_dot_product'].max().item():.6e}]"
+                );
+    
     visualize_plots = False
 
     if visualize_plots:

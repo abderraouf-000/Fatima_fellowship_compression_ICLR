@@ -73,7 +73,7 @@ OUTPUT_DIR = "/outputs/OLMoE_saving"
 
 @app.function(
     image=image,
-    gpu="L4",
+    gpu="T4",
     secrets=[modal.Secret.from_name("huggingface")],
     timeout=60 * 60 * 6,  # 6 hours
     volumes={
@@ -88,13 +88,9 @@ def run_olmoe():
 
     # import shutil
     # from pathlib import Path
-
-    # # ============================================================
-    # # Delete previous plots
-    # # ============================================================
     # plots_dir = Path(
     #     "/outputs/OLMoE_saving/GSM8K/"
-    #     "MLP_subspace_explainability_metric_validation/plots"
+    #     "Theoretical_formulation_of_subspace_explainability_reap_score"
     # )
 
     # if plots_dir.exists():
@@ -103,65 +99,61 @@ def run_olmoe():
     #     print("✔ Directory deleted")
     # else:
     #     print(f"Directory does not exist: {plots_dir}")
-    # 
+    
+
+
 
     EXPERIMENTS = [
+
+
         # {
         #     "Description": "Pruning Validation of explainability assumption",
         #     "prune_experts": False,
-        #     "experiment_name": "MLP_subspace_explainability_metric_validation_5",
+        #     "experiment_name": "Theoretical_formulation_of_subspace_explainability_reap_score_2",
         #     "extrinsic_eval": False,
         #     "subspace_explainability_calculation": True,
-        #     "explainability_calculation_method": "cosine_similarity",
         #     "layer_idx_to_prune": 0,
-        #     "pruning_strategy": "least_routing_score",
-        #     "explainability_type": "all",
+        #     "pruning_strategy": "new_reap_score",
+        #     "explainability_calculation_method": "subspace_explainability",
+        #     "explainability_type": "selected",
+        #     "normalize_explainability_scores": False,
         #     "compression_ratio": 0.25,
-        #     "exclude_hitters": False,
+        #     "exclude_hitters":False,
         #     "calibrate": True,
         # },
+
+
         # {
         #     "Description": "Pruning Validation of explainability assumption",
         #     "prune_experts": True,
-        #     "experiment_name": "MLP_subspace_explainability_metric_validation_2",
+        #     "experiment_name": "Theoretical_formulation_of_subspace_explainability_reap_score",
         #     "extrinsic_eval": True,
         #     "subspace_explainability_calculation": False,
         #     "layer_idx_to_prune": 0,
-        #     "pruning_strategy": "least_routing_score",
-        #     "explainability_type": "all",
+        #     "pruning_strategy": "new_reap_score_dot_product",
+        #     "explainability_calculation_method": "subspace_explainability",
+        #     "explainability_type": "selected",
+        #     "normalize_explainability_scores": False,
+        #     "compression_ratio": 0.25,
+        #     "exclude_hitters":False,
+        #     "calibrate": False,
+        # },
+
+
+        # {
+        #     "Description": "Pruning Validation of explainability assumption",
+        #     "prune_experts": True,
+        #     "experiment_name": "Theoretical_formulation_of_subspace_explainability_reap_score",
+        #     "extrinsic_eval": True,
+        #     "subspace_explainability_calculation": False,
+        #     "layer_idx_to_prune": 0,
+        #     "pruning_strategy": "new_reap_score_add_squarednorm_invertcosine",
+        #     "explainability_calculation_method": "subspace_explainability",
+        #     "explainability_type": "selected",
+        #     "normalize_explainability_scores": False,
         #     "compression_ratio": 0.5,
         #     "exclude_hitters":False,
         #     "calibrate": False,
-        #     },
-        # {
-        #     "Description": "Pruning Validation of explainability assumption",
-        #     "prune_experts": True,
-        #     "explainability_calculation_method": "cosine_similarity",
-        #     "experiment_name": "MLP_subspace_explainability_metric_validation_5",
-        #     "extrinsic_eval": True,
-        #     "subspace_explainability_calculation": False,
-        #     "layer_idx_to_prune": 0,
-        #     "pruning_strategy": "explainability_and_routing_score_and_norm_multiply",
-        #     "explainability_type": "selected",
-        #     "normalize_explainability_scores": False,
-        #     "compression_ratio": 0.25,
-        #     "exclude_hitters":False,
-        #     "calibrate": False,
-        # },
-        # {
-        #     "Description": "Pruning Validation of explainability assumption",
-        #     "prune_experts": True,
-        #     "experiment_name": "MLP_subspace_explainability_metric_validation_5",
-        #     "extrinsic_eval": True,
-        #     "subspace_explainability_calculation": False,
-        #     "layer_idx_to_prune": 0,
-        #     "pruning_strategy": "explainability_and_routing_score_multiply",
-        #     "explainability_type": "selected",
-        #     "explainability_calculation_method": "cosine_similarity",
-        #     "normalize_explainability_scores": False,
-        #     "compression_ratio": 0.25,
-        #     "exclude_hitters":False,
-        #     "calibrate": False,
         # },
 
         # {
@@ -170,88 +162,73 @@ def run_olmoe():
         #     "experiment_name": "Theoretical_formulation_of_subspace_explainability_reap_score",
         #     "extrinsic_eval": True,
         #     "subspace_explainability_calculation": False,
-        #     "explainability_calculation_method": "subspace_explainability",
         #     "layer_idx_to_prune": 0,
         #     "pruning_strategy": "new_reap_score",
-        #     "explainability_type": "selected",
-        #     "normalize_explainability_scores": False,
-        #     "compression_ratio": 0.25,
-        #     "exclude_hitters":False,
-        #     "calibrate": False,
-        # },
-        # {
-        #     "Description": "Pruning Validation of explainability assumption",
-        #     "prune_experts": True,
-        #     "experiment_name": "Theoretical_formulation_of_subspace_explainability_reap_score",
-        #     "extrinsic_eval": True,
-        #     "subspace_explainability_calculation": False,
         #     "explainability_calculation_method": "subspace_explainability",
-        #     "layer_idx_to_prune": 0,
-        #     "pruning_strategy": "reap_score",
         #     "explainability_type": "selected",
         #     "normalize_explainability_scores": False,
         #     "compression_ratio": 0.25,
         #     "exclude_hitters":False,
         #     "calibrate": False,
         # },
-
-        # {
-        #     "Description": "Pruning Validation of explainability assumption",
-        #     "prune_experts": True,
-        #     "experiment_name": "Theoretical_formulation_of_subspace_explainability_reap_score",
-        #     "extrinsic_eval": True,
-        #     "subspace_explainability_calculation": False,
-        #     "explainability_calculation_method": "subspace_explainability",
-        #     "layer_idx_to_prune": 0,
-        #     "pruning_strategy": "explainability_and_routing_score_multiply",
-        #     "explainability_type": "selected",
-        #     "normalize_explainability_scores": False,
-        #     "compression_ratio": 0.25,
-        #     "exclude_hitters":False,
-        #     "calibrate": False,
-        # },
-
 
         {
             "Description": "Pruning Validation of explainability assumption",
-            "prune_experts": False,
-            "experiment_name": "Theoretical_formulation_of_subspace_explainability_reap_score_1",
-            "extrinsic_eval": False,
-            "subspace_explainability_calculation": True,
+            "prune_experts": True,
+            "experiment_name": "Theoretical_formulation_of_subspace_explainability_reap_score_2",
+            "extrinsic_eval": True,
+            "subspace_explainability_calculation": False,
+            "layer_idx_to_prune": 0,
+            "pruning_strategy": "new_reap_score_add_squarednorm_invertcosine",
+            "explainability_calculation_method": "subspace_explainability",
+            "explainability_type": "selected",
+            "normalize_explainability_scores": False,
+            "compression_ratio": 0.03,
+            "exclude_hitters":False,
+            "calibrate": False,
+        },
+        {
+            "Description": "Pruning Validation of explainability assumption",
+            "prune_experts": True,
+            "experiment_name": "Theoretical_formulation_of_subspace_explainability_reap_score_2",
+            "extrinsic_eval": True,
+            "subspace_explainability_calculation": False,
             "layer_idx_to_prune": 0,
             "pruning_strategy": "least_frequency",
             "explainability_calculation_method": "subspace_explainability",
             "explainability_type": "selected",
             "normalize_explainability_scores": False,
-            "compression_ratio": 0.25,
+            "compression_ratio": 0.03,
             "exclude_hitters":False,
-            "calibrate": True,
+            "calibrate": False,
         },
 
         # {
         #     "Description": "Pruning Validation of explainability assumption",
         #     "prune_experts": True,
-        #     "experiment_name": "MLP_subspace_explainability_metric_validation_5",
+        #     "experiment_name": "Theoretical_formulation_of_subspace_explainability_reap_score_2",
+        #     "extrinsic_eval": True,
+        #     "subspace_explainability_calculation": False,
+        #     "layer_idx_to_prune": 0,
+        #     "pruning_strategy": "reap_score",
+        #     "explainability_calculation_method": "subspace_explainability",
+        #     "explainability_type": "selected",
+        #     "normalize_explainability_scores": False,
+        #     "compression_ratio": 0.25,
+        #     "exclude_hitters":False,
+        #     "calibrate": False,
+        # },
+
+
+        # {
+        #     "Description": "Pruning Validation of explainability assumption",
+        #     "prune_experts": True,
+        #     "experiment_name": "Theoretical_formulation_of_subspace_explainability_reap_score",
         #     "extrinsic_eval": True,
         #     "subspace_explainability_calculation": False,
         #     "layer_idx_to_prune": 0,
         #     "pruning_strategy": "least_frequency",
-        #     "explainability_calculation_method": "cosine_similarity",
-        #     "explainability_type": "selected",
-        #     "normalize_explainability_scores": False,
-        #     "compression_ratio": 0.5,
-        #     "exclude_hitters":False,
-        #     "calibrate": False,
-        # },
-        # {
-        #     "Description": "Pruning Validation of explainability assumption",
-        #     "prune_experts": True,
-        #     "experiment_name": "MLP_subspace_explainability_metric_validation_5",
-        #     "extrinsic_eval": True,
-        #     "subspace_explainability_calculation": False,
-        #     "layer_idx_to_prune": 0,
-        #     "pruning_strategy": "reap_score",
-        #     "explainability_calculation_method": "cosine_similarity",
+        #     "explainability_calculation_method": "subspace_explainability",
         #     "explainability_type": "selected",
         #     "normalize_explainability_scores": False,
         #     "compression_ratio": 0.5,
@@ -261,124 +238,6 @@ def run_olmoe():
 
 
 
-        # {
-        #     "Description": "Pruning Validation of explainability assumption",
-        #     "prune_experts": True,
-        #     "experiment_name": "MLP_subspace_explainability_metric_validation_5",
-        #     "extrinsic_eval": True,
-        #     "subspace_explainability_calculation": False,
-        #     "layer_idx_to_prune": 0,
-        #     "pruning_strategy": "explainability_and_routing_score_and_norm_multiply",
-        #     "explainability_calculation_method": "cosine_similarity",
-        #     "explainability_type": "selected",
-        #     "normalize_explainability_scores": False,
-        #     "compression_ratio": 0.5,
-        #     "exclude_hitters":False,
-        #     "calibrate": False,
-        # },
-
-
-        # {
-        #     "Description": "Pruning Validation of explainability assumption",
-        #     "prune_experts": True,
-        #     "experiment_name": "MLP_subspace_explainability_metric_validation_5",
-        #     "extrinsic_eval": True,
-        #     "subspace_explainability_calculation": False,
-        #     "layer_idx_to_prune": 0,
-        #     "pruning_strategy": "explainability_and_routing_score_multiply",
-        #     "explainability_calculation_method": "cosine_similarity",
-        #     "explainability_type": "selected",
-        #     "normalize_explainability_scores": False,
-        #     "compression_ratio": 0.5,
-        #     "exclude_hitters":False,
-        #     "calibrate": False,
-        # },
-
-
-
-
-        # {
-        #     "Description": "Pruning Validation of explainability assumption",
-        #     "prune_experts": True,
-        #     "experiment_name": "MLP_subspace_explainability_metric_validation_2",
-        #     "extrinsic_eval": True,
-        #     "subspace_explainability_calculation": False,
-        #     "layer_idx_to_prune": 0,
-        #     "pruning_strategy": "reap_score",
-        #     "explainability_type": "all",
-        #     "normalize_explainability_scores": False,
-        #     "compression_ratio": 0.25,
-        #     "exclude_hitters":False,
-        #     "calibrate": False,
-        # },
-        # {
-        #     "Description": "Pruning Validation of explainability assumption",
-        #     "prune_experts": True,
-        #     "experiment_name": "MLP_subspace_explainability_metric_validation_2",
-        #     "extrinsic_eval": True,
-        #     "subspace_explainability_calculation": False,
-        #     "layer_idx_to_prune": 0,
-        #     "pruning_strategy": "reap_score",
-        #     "explainability_type": "all",
-        #     "normalize_explainability_scores": False,
-        #     "compression_ratio": 0.5,
-        #     "exclude_hitters":False,
-        #     "calibrate": False,
-        # },
-        # {
-        #     "Description": "Pruning Validation of explainability assumption",
-        #     "prune_experts": True,
-        #     "experiment_name": "MLP_subspace_explainability_metric_validation_2",
-        #     "extrinsic_eval": True,
-        #     "subspace_explainability_calculation": False,
-        #     "layer_idx_to_prune": 0,
-        #     "pruning_strategy": "routing_and_inverse_explainability",
-        #     "explainability_type": "unselected",
-        #     "normalize_explainability_scores": False,
-        #     "compression_ratio": 0.25,
-        #     "exclude_hitters":False,
-        #     "calibrate": False,
-        # },
-        # {
-        #     "Description": "Pruning Validation of explainability assumption",
-        #     "prune_experts": True,
-        #     "experiment_name": "MLP_subspace_explainability_metric_validation_2",
-        #     "extrinsic_eval": True,
-        #     "subspace_explainability_calculation": False,
-        #     "layer_idx_to_prune": 0,
-        #     "pruning_strategy": "routing_and_inverse_explainability",
-        #     "explainability_type": "unselected",
-        #     "normalize_explainability_scores": False,
-        #     "compression_ratio": 0.5,
-        #     "exclude_hitters":False,
-        #     "calibrate": False,
-        # },
-        # {
-        # "Description": "Pruning Validation of explainability assumption",
-        # "prune_experts": True,
-        # "experiment_name": "MLP_subspace_explainability_metric_validation_2",
-        # "extrinsic_eval": True,
-        # "subspace_explainability_calculation": False,
-        # "layer_idx_to_prune": 0,
-        # "pruning_strategy": "least_frequency",
-        # "explainability_type": "all",
-        # "compression_ratio": 0.25,
-        # "exclude_hitters":False,
-        # "calibrate": False,
-        # },
-        # {
-        # "Description": "Pruning Validation of explainability assumption",
-        # "prune_experts": True,
-        # "experiment_name": "MLP_subspace_explainability_metric_validation_2",
-        # "extrinsic_eval": True,
-        # "subspace_explainability_calculation": False,
-        # "layer_idx_to_prune": 0,
-        # "pruning_strategy": "least_frequency",
-        # "explainability_type": "all",
-        # "compression_ratio": 0.5,
-        # "exclude_hitters":False,
-        # "calibrate": False,
-        # },
     ]
 
     # calibration_datasets = ["GSM8K", "gsm8k_prose", "alpaca", "CodeAlpaca"];
@@ -392,7 +251,7 @@ def run_olmoe():
     task_eval_datasets = ["gsm8k"]
     # task_eval_datasets = ["humaneval"]
 
-    task_eval_limits = [0.15]
+    task_eval_limits = [0.1]
     # task_eval_limits = [None];
 
     for experiment in EXPERIMENTS:
@@ -406,7 +265,7 @@ def run_olmoe():
                 "--device",
                 "0",
                 "--calib_size",
-                "24",
+                "1056",
                 "--calibs_batch_size",
                 "1",
                 "--output_dir",

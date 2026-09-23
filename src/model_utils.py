@@ -118,8 +118,8 @@ def save_compressed_model(
     else:
         model.config.mask_path = None
 
-    model.config.torch_dtype = "bfloat16"
-    model.config.dtype = "bfloat16"
+    model.config.torch_dtype = "float16"
+    model.config.dtype = "float16"
 
     logger.info(f"params.dtype = {next(model.parameters()).dtype}")
     logger.info(f"model.config.dtype = {model.config.torch_dtype}")
@@ -165,7 +165,7 @@ def reload_compressed_model(
         trust_remote_code=True,
         # device_map="auto",
         # quantization_config = bnb_config,
-        torch_dtype="auto",  # low_cpu_mem_usage=True,
+        torch_dtype="float16",  # low_cpu_mem_usage=True,
     )
 
     if tokenizer.pad_token is None:
