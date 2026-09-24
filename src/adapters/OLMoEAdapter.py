@@ -120,24 +120,38 @@ class OlmoeAllExperts(OlmoeExperts):
         self.explainability_calculation_method = "cosine_similarity"  # or "subspace_explainability"
 
     @torch.no_grad()
+
+    def reset_reap_statistics(self):
+
+        self.reap_score_sum.zero_()
+        self.new_reap_score_sum.zero_()
+        self.reap_token_count.zero_()
+        self.reap_scores.zero_()
+        self.new_reap_scores.zero_()
+        self.new_reap_scores_add.zero_()
+        self.new_reap_scores_add_squarednorm_invertcosine.zero_()
+        self.new_reap_scores_dot_product.zero_()
+        self.new_reap_scores_add_squarednorm_invertcosine_sum.zero_()
+        self.new_reap_score_sum_add.zero_()
+        self.new_reap_score_dot_product_sum.zero_()
+        self.reap_norms = [[] for _ in range(self.num_experts)]
+
+    @torch.no_grad()
     def forward(
         self,
         hidden_states: torch.Tensor,
         top_k_index: torch.Tensor,
         all_experts_routing_weights: torch.Tensor,
     ) -> torch.Tensor:
-        # ============================================================
-        # Track input hidden states and top-k expert choices
-        # ============================================================
+
+
+
         self.mlp_input_history.append(hidden_states.detach().cpu())
 
         self.top_k_index_history.append(top_k_index.detach().cpu())
 
         self.routing_weights_history.append(all_experts_routing_weights.detach().cpu())
 
-        # ============================================================
-        # Output buffer
-        # ============================================================
         final_hidden_states = torch.zeros_like(hidden_states)
 
         # ============================================================
@@ -274,6 +288,7 @@ class OlmoeAllExperts(OlmoeExperts):
 
             new_reap_contribution = routing_weights * expert_output_norm * (cosine_alignment + 1)
             new_reap_contribution_add = routing_weights * expert_output_norm +  2*cosine_alignment
+            
             new_reap_contribution_add_squarednorm_invertcosine = routing_weights * expert_output_norm**2 - 2 * (1 - cosine_alignment)
 
             dot_product = torch.sum(
@@ -342,7 +357,7 @@ class OlmoeAllExperts(OlmoeExperts):
                 self.new_reap_scores_add[expert_idx] = self.new_reap_score_sum_add[
                     expert_idx
                 ] / count.to(torch.float64)
-                self.new_reap_scores_add_squarednorm_invertcosine[expert_idx] = self.new_reap_score_sum_add[expert_idx] / count.to(torch.float64)
+                self.new_reap_scores_add_squarednorm_invertcosine[expert_idx] = self.new_reap_scores_add_squarednorm_invertcosine_sum[expert_idx] / count.to(torch.float64)
                 self.new_reap_scores_dot_product[expert_idx] = self.new_reap_score_dot_product_sum[expert_idx] / count.to(torch.float64)
 
         return self.reap_scores, self.new_reap_scores, self.new_reap_scores_add, self.new_reap_scores_add_squarednorm_invertcosine, self.new_reap_scores_dot_product
@@ -419,12 +434,14 @@ class PrunableOlmoeTopKRouter(OlmoeTopKRouter):
     def set_experts_to_drop(self, experts_to_drop):
         """Call this instead of setting .experts_to_drop directly —
         precomputes the mask once instead of rebuilding it every forward."""
-        self.experts_to_drop = experts_to_drop
-        if experts_to_drop:
+        self.experts_to_drop = set(getattr(self, "experts_to_drop", None) or set()) | set(
+            experts_to_drop
+        )
+        if self.experts_to_drop:
             mask = torch.zeros(
                 self.weight.shape[0], dtype=torch.bool, device=self.weight.device
             )
-            mask[list(experts_to_drop)] = True
+            mask[list(self.experts_to_drop)] = True
             self._drop_mask = mask
         else:
             self._drop_mask = None
@@ -579,10 +596,6 @@ class CustomSparseMoEBlock(OlmoeSparseMoeBlock):
             hidden_states, top_k_index, all_probs
         ).reshape(batch_size, sequence_length, hidden_dim)
 
-        ## check if the final_hidden_states is None
-        print(f"CustomSparseMoEBlock: final_hidden_states shape: {final_hidden_states.shape}")
-        print(f"MEAN of final_hidden_states: {final_hidden_states.mean(dim=-1)}")
-        print(f"MEAN of final_hidden_states: {final_hidden_states.mean(dim=0)}")
 
 
         return final_hidden_states

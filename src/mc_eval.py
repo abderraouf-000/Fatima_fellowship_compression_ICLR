@@ -79,7 +79,7 @@ def evaluate_model(args, model=None, tokenizer=None):
         if args.pruned_layer is not None:
             results_path = (
                 args.save_directory
-                / f"{task}_results_pruned_layer_all_ratio{args.compression_ratio}_{args.pruning_strategy}_calibration{args.calibration_size}_{args.explainability_type if "explainability" in args.pruning_strategy else ''}_Hitters{'not-pruned' if args.exclude_hitters else 'pruned'}_{ 'normalized' if args.normalize_explainability_scores else 'not_normalized' }.json"
+                / f"{task}_results_pruned_layer_all_ratio{args.compression_ratio}_{args.pruning_strategy}_calibration{args.calibration_size}_{args.explainability_type if "explainability" in args.pruning_strategy else ''}_Hitters{'not-pruned' if args.exclude_hitters else 'pruned'}_{ 'normalized' if args.normalize_explainability_scores else 'not_normalized' }_{args.explainability_calculation_method}_{'Iterative' if args.iterative_pruning else 'Non-Iterative'}_{args.experts_per_iteration}.json"
             )
         else:
             results_path = args.save_directory / f"{task}_results_original.json"

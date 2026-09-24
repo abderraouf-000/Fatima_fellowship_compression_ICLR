@@ -20,9 +20,14 @@ class CompressionConfig:
     explainability_type: str = "selected"  ## "selected" or "all" (Decides which explainability score to use)
     prune_all_layers: bool = False
     prune_experts: bool = False  ## False or True (Decides to prune or not)
+    iterative_pruning: bool = False
+    experts_per_iteration: int = 1
+    resume_from_latest_iteration: bool = False
+    pruning_checkpoint_iteration: int = 15  ## Iteration number to load the pruning checkpoint from
     router_top_k: int = 8  ## Top-k experts to consider for pruning
     n_prune: int = 6  ## Number of experts to prune from the top-k experts
     exclude_hitters: bool = False  ## Whether to exclude hitters from the pruning set
+    explainability_calculation_method: str = "cosine_similarity"  ## "cosine_similarity" or "subspace_explainability"
     normalize_explainability_scores: bool = False  ## Whether to normalize explainability scores before pruning
     pruning_strategy: Optional[str] = (
         "most_frequent"  ## "most_frequent", "least_frequent", "random"

@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+from pathlib import Path
 
 from src.adapters.OLMoEAdapter import CustomSparseMoEBlock, drop_experts_in_layer
 from src.main_utilities import create_experiment_directories, get_verification_batch
@@ -86,6 +87,260 @@ PARAMETRIC_PRUNING = False
 PLOT_LAYERS = list(range(16))
 
 
+
+
+
+
+
+
+
+@torch.no_grad()
+def _iteratively_prune_experts(
+    adapter,
+    config,
+    subspace_explainability_dirs,
+):
+
+    
+    if config.experts_per_iteration <= 0:
+        raise ValueError("experts_per_iteration must be greater than zero")
+    if not 0 <= config.compression_ratio < 1:
+        raise ValueError("compression_ratio must be in the range [0, 1)")
+
+    original_experts = adapter.n_experts;
+
+    target_pruned = min(
+        int(original_experts * config.compression_ratio),
+        original_experts - NUM_EXPERTS_PER_TOKEN,
+    )
+    if target_pruned == 0:
+        print("Iterative pruning target is zero; skipping pruning.")
+        return
+
+    total_pruned = 0
+    iteration = 0
+    target_layers = list(range(adapter.n_layers))
+    iterative_pruning_dir = (
+        Path(subspace_explainability_dirs["pruning_statistics"])
+        / "iterative_pruning"
+    )
+    iterative_pruning_dir.mkdir(parents=True, exist_ok=True)
+    iteration_records = []
+
+    if config.resume_from_latest_iteration:
+        checkpoint_paths = sorted(
+            iterative_pruning_dir.glob(
+                f"iteration_*_{config.experts_per_iteration}_per_iteration.json"
+            )
+        )
+        if checkpoint_paths:
+            latest_checkpoint = checkpoint_paths[-1]
+            with open(latest_checkpoint, "r", encoding="utf-8") as manifest_file:
+                latest_record = json.load(manifest_file)
+
+            iteration = latest_record["iteration"]
+            cumulative_by_layer = latest_record[
+                "cumulative_experts_to_prune_by_layer"
+            ]
+            for layer_idx in target_layers:
+                experts_to_prune = set(
+                    cumulative_by_layer.get(str(layer_idx), [])
+                )
+                if experts_to_prune:
+                    adapter.replace_router(experts_to_prune, layer_idx)
+
+            cumulative_counts = {
+                len(cumulative_by_layer[str(layer_idx)])
+                for layer_idx in target_layers
+            }
+            if len(cumulative_counts) != 1:
+                raise ValueError(
+                    f"Invalid pruning checkpoint {latest_checkpoint}: "
+                    "layers have different cumulative pruning counts"
+                )
+            total_pruned = cumulative_counts.pop()
+            for path in checkpoint_paths:
+                if int(path.name.split("_")[1]) <= iteration:
+                    with open(path, "r", encoding="utf-8") as manifest_file:
+                        iteration_records.append(json.load(manifest_file))
+            print(
+                f"Resuming iterative pruning from completed iteration {iteration} "
+                f"({total_pruned}/{target_pruned} experts removed per layer)"
+            )
+
+    while total_pruned < target_pruned:
+        iteration += 1
+        experts_this_iteration = min(
+            config.experts_per_iteration,
+            target_pruned - total_pruned,
+        )
+        print(
+            f"Starting iterative pruning iteration {iteration}: "
+            f"pruning up to {experts_this_iteration} experts per layer"
+        )
+
+        for layer_idx in target_layers:
+            experts = adapter.model.model.layers[layer_idx].mlp.experts
+            experts.reset_reap_statistics()
+
+
+        gate_logits, _, _ = load_calibs(
+            adapter=adapter,
+            n_samples=config.calib_size,
+            batch_size=config.calibs_batch_size,
+            dataset=adapter.config.dataset,
+            target_layers=target_layers,
+            include_answers=adapter.config.include_answers,
+        )
+
+
+        pruned_by_layer = {}
+        for layer_idx in target_layers:
+            gate_logits_layer = torch.cat(gate_logits[layer_idx], dim=0).float()
+            routing_probs = torch.softmax(gate_logits_layer, dim=-1)
+            selection_frequency = torch.bincount(
+                torch.topk(
+                    gate_logits_layer,
+                    k=min(NUM_EXPERTS_PER_TOKEN, gate_logits_layer.shape[-1]),
+                    dim=-1,
+                ).indices.reshape(-1),
+                minlength=gate_logits_layer.shape[-1],
+            ).float()
+
+            statistics = (
+                adapter.model.model.layers[layer_idx].mlp.experts
+                .get_reap_statistics()
+            )
+            experts_scores = statistics[
+                "new_score_add_squarednorm_invertcosine"
+            ]
+            if config.pruning_strategy != "new_reap_score_add_squarednorm_invertcosine":
+                raise ValueError(
+                    "Iterative pruning requires pruning_strategy="
+                    "'new_reap_score_add_squarednorm_invertcosine'"
+                )
+
+            protected_experts = set()
+            router = adapter.model.model.layers[layer_idx].mlp.gate
+            already_pruned = set(getattr(router, "experts_to_drop", None) or set())
+
+
+            if config.exclude_hitters:
+                protected_experts = set(
+                    torch.topk(
+                        selection_frequency,
+                        k=min(NUM_EXPERTS_PER_TOKEN, len(selection_frequency)),
+                    ).indices.tolist()
+                )
+
+            available = [
+                expert_idx
+                for expert_idx in torch.argsort(experts_scores).tolist()
+                if expert_idx not in protected_experts
+                and expert_idx not in already_pruned
+            ];
+
+            experts_to_prune = set(available[:experts_this_iteration])
+            if not experts_to_prune:
+                continue
+
+            adapter.replace_router(experts_to_prune, layer_idx);
+
+            pruned_by_layer[str(layer_idx)] = sorted(experts_to_prune)
+
+
+            print(
+                f"Iteration {iteration}: layer {layer_idx} pruned "
+                f"{sorted(experts_to_prune)} using "
+                "new_reap_score_add_squarednorm_invertcosine"
+            )
+
+            torch.save(
+                {
+                    "gate_logits": gate_logits_layer,
+                    "reap_statistics": statistics,
+                    "experts_to_prune": sorted(experts_to_prune),
+                },
+                subspace_explainability_dirs["reap_statistics"]
+                / f"iter_{iteration}_layer_{layer_idx}_{config.experts_per_iteration}_per_iteration.pt",
+            )
+
+        if not pruned_by_layer:
+            raise RuntimeError(
+                "Iterative pruning made no progress; all candidate experts "
+                "may be protected by exclude_hitters."
+            )
+
+        counts = {len(experts) for experts in pruned_by_layer.values()}
+        if len(pruned_by_layer) != len(target_layers) or counts != {
+            experts_this_iteration
+        }:
+            raise RuntimeError(
+                "Iterative pruning did not prune the requested number of "
+                "experts in every layer: "
+                f"{pruned_by_layer}"
+            )
+
+        cumulative_by_layer = {}
+        for layer_idx in target_layers:
+            router = adapter.model.model.layers[layer_idx].mlp.gate
+            cumulative_by_layer[str(layer_idx)] = sorted(router.experts_to_drop)
+
+        iteration_record = {
+            "iteration": iteration,
+            "experts_requested_per_layer": experts_this_iteration,
+            "new_experts_to_prune_by_layer": pruned_by_layer,
+            "cumulative_experts_to_prune_by_layer": cumulative_by_layer,
+        }
+        iteration_records.append(iteration_record)
+        with open(
+            iterative_pruning_dir / f"iteration_{iteration:03d}_{config.experts_per_iteration}_per_iteration.json",
+            "w",
+            encoding="utf-8",
+        ) as manifest_file:
+            json.dump(iteration_record, manifest_file, indent=2)
+
+        total_pruned += experts_this_iteration
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+        print(
+            f"Completed iterative pruning iteration {iteration}: "
+            f"{total_pruned}/{target_pruned} experts removed per layer"
+        )
+
+    with open(
+        iterative_pruning_dir / "final_pruning_manifest.json",
+        "w",
+        encoding="utf-8",
+    ) as manifest_file:
+        json.dump(
+            {
+                "pruning_strategy": config.pruning_strategy,
+                "compression_ratio": config.compression_ratio,
+                "original_experts_per_layer": original_experts,
+                "target_pruned_per_layer": target_pruned,
+                "experts_per_iteration": config.experts_per_iteration,
+                "iterations": iteration_records,
+            },
+            manifest_file,
+            indent=2,
+        )
+    print(
+        f"Saved iterative pruning manifest to "
+        f"{iterative_pruning_dir / f'final_pruning_manifest_{config.experts_per_iteration}_per_iteration.json'}"
+    )
+
+
+
+
+
+
+
+
+
+
+
 @torch.no_grad()
 def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     gc.collect()
@@ -138,6 +393,8 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         normalize_explainability_scores=config.normalize_explainability_scores,
         explainability_calculation_method=config.explainability_calculation_method,
         explainability_type=config.explainability_type,
+        iterative_pruning=config.iterative_pruning,
+        experts_per_iteration=config.experts_per_iteration,
         save_directory=(
             subspace_explainability_dirs["metrics_pruned"]
             if config.prune_experts
@@ -190,7 +447,8 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
 
 
-    if config.subspace_explainability_calculation:
+    if config.subspace_explainability_calculation and config.iterative_pruning:
+        
         for layer_idx in range(n_layers):
             moe_block = model.model.layers[layer_idx].mlp
 
@@ -205,7 +463,54 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
 
 
-    if config.prune_experts:
+    if config.iterative_pruning and config.prune_experts:
+
+        for pruned_layer_idx in range(n_layers):
+            experts_to_prune = set()
+            manifest_path = (
+                subspace_explainability_dirs["pruning_statistics"]
+                / "iterative_pruning"
+                / f"iteration_{config.pruning_checkpoint_iteration:03d}_{config.experts_per_iteration}_per_iteration.json"
+            )
+            if not manifest_path.exists():
+                raise FileNotFoundError(
+                    f"Pruning checkpoint iteration {config.pruning_checkpoint_iteration} "
+                    f"not found at {manifest_path}"
+                )
+            with open(manifest_path, "r", encoding="utf-8") as f:
+                iteration_record = json.load(f)
+                experts_to_prune = set(
+                    iteration_record["cumulative_experts_to_prune_by_layer"].get(
+                        str(pruned_layer_idx), []
+                    )
+                )
+
+            print(f"Experts to prune for layer {pruned_layer_idx}: {experts_to_prune}")
+
+            if experts_to_prune:
+                print(f"Replacing router for layer {pruned_layer_idx} with experts: {experts_to_prune}")
+                adapter.replace_router(experts_to_prune, pruned_layer_idx);
+
+
+        
+
+
+    elif config.iterative_pruning:
+        _iteratively_prune_experts(
+            adapter=adapter,
+            config=config,
+            subspace_explainability_dirs=subspace_explainability_dirs,
+        )
+
+
+
+
+
+
+
+    elif config.prune_experts and not config.iterative_pruning and config.extrinsic_eval:
+
+        ### 
 
         # print("\n" + "=" * 70 + "\n" + "Starting expert pruning" + "\n" + "=" * 70)
 
