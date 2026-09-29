@@ -74,7 +74,10 @@ def evaluate_model(args, model=None, tokenizer=None):
             torch_random_seed=1234,
             limit=args.limit if args.limit is not None else None,
             confirm_run_unsafe_code=True,
-        )
+            # gen_kwargs={
+            #     "max_gen_toks": 2056,
+            # }        
+)
 
         if args.pruned_layer is not None:
             results_path = (

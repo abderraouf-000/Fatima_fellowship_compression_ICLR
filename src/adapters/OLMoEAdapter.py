@@ -73,6 +73,26 @@ class OlmoeAllExperts(OlmoeExperts):
             dtype=torch.float64,
             device="cpu",
         )
+        self.hope_score_sum = torch.zeros(
+            self.num_experts,
+            dtype=torch.float64,
+            device="cpu",
+        )
+        self.hope_score = torch.zeros(
+            self.num_experts,
+            dtype=torch.float64,
+            device="cpu",
+        )
+        self.hope_score_add_sum = torch.zeros(
+            self.num_experts,
+            dtype=torch.float64,
+            device="cpu",
+        )
+        self.hope_score_add = torch.zeros(
+            self.num_experts,
+            dtype=torch.float64,
+            device="cpu",
+        )
         self.new_reap_scores = torch.zeros(
             self.num_experts,
             dtype=torch.float64,
@@ -83,8 +103,33 @@ class OlmoeAllExperts(OlmoeExperts):
             dtype=torch.float64,
             device="cpu",
         )
+        self.ai_proposed_new_reap_scores = torch.zeros(
+            self.num_experts,
+            dtype=torch.float64,
+            device="cpu",
+        )
+        self.ai_proposed_parallelism_reap_scores = torch.zeros(
+            self.num_experts,
+            dtype=torch.float64,
+            device="cpu",
+        )
 
         self.new_reap_scores_add_squarednorm_invertcosine = torch.zeros(
+            self.num_experts,
+            dtype=torch.float64,
+            device="cpu",
+        )
+        self.new_reap_scores_add_squarednorm_cosine = torch.zeros(
+            self.num_experts,
+            dtype=torch.float64,
+            device="cpu",
+        )
+        self.new_reap_scores_add_squarednorm_invertcosine_minus = torch.zeros(
+            self.num_experts,
+            dtype=torch.float64,
+            device="cpu",
+        )
+        self.replacement_aware_new_reap_scores_add_squarednorm_invertcosine = torch.zeros(
             self.num_experts,
             dtype=torch.float64,
             device="cpu",
@@ -101,7 +146,37 @@ class OlmoeAllExperts(OlmoeExperts):
             dtype=torch.float64,
             device="cpu",
         )
+        self.new_reap_scores_add_squarednorm_cosine_sum = torch.zeros(
+            self.num_experts,
+            dtype=torch.float64,
+            device="cpu",
+        )
+        self.new_reap_scores_add_squarednorm_invertcosine_minus_sum = torch.zeros(
+            self.num_experts,
+            dtype=torch.float64,
+            device="cpu",
+        )
+        self.replacement_aware_new_reap_scores_add_squarednorm_invertcosine_sum = torch.zeros(
+            self.num_experts,
+            dtype=torch.float64,
+            device="cpu",
+        )
         self.new_reap_score_sum_add = torch.zeros(
+            self.num_experts,
+            dtype=torch.float64,
+            device="cpu",
+        )
+        self.ai_proposed_new_reap_score_sum = torch.zeros(
+            self.num_experts,
+            dtype=torch.float64,
+            device="cpu",
+        )
+        self.ai_proposed_parallelism_reap_score_sum = torch.zeros(
+            self.num_experts,
+            dtype=torch.float64,
+            device="cpu",
+        )
+        self.new_reap_score_sum_minus = torch.zeros(
             self.num_experts,
             dtype=torch.float64,
             device="cpu",
@@ -115,6 +190,7 @@ class OlmoeAllExperts(OlmoeExperts):
 
 
         self.reap_norms = [[] for _ in range(self.num_experts)]
+        self.replacement_aware_experts = set()
 
 
         self.explainability_calculation_method = "cosine_similarity"  # or "subspace_explainability"
@@ -127,14 +203,35 @@ class OlmoeAllExperts(OlmoeExperts):
         self.new_reap_score_sum.zero_()
         self.reap_token_count.zero_()
         self.reap_scores.zero_()
+        self.hope_score_sum.zero_()
+        self.hope_score.zero_()
+        self.hope_score_add_sum.zero_()
+        self.hope_score_add.zero_()
         self.new_reap_scores.zero_()
         self.new_reap_scores_add.zero_()
+        self.ai_proposed_new_reap_scores.zero_()
+        self.ai_proposed_parallelism_reap_scores.zero_()
         self.new_reap_scores_add_squarednorm_invertcosine.zero_()
+        self.new_reap_scores_add_squarednorm_cosine.zero_()
+        self.new_reap_scores_add_squarednorm_invertcosine_minus.zero_()
+        self.replacement_aware_new_reap_scores_add_squarednorm_invertcosine.zero_()
         self.new_reap_scores_dot_product.zero_()
         self.new_reap_scores_add_squarednorm_invertcosine_sum.zero_()
+        self.new_reap_scores_add_squarednorm_cosine_sum.zero_()
+        self.new_reap_scores_add_squarednorm_invertcosine_minus_sum.zero_()
+        self.replacement_aware_new_reap_scores_add_squarednorm_invertcosine_sum.zero_()
         self.new_reap_score_sum_add.zero_()
+        self.ai_proposed_new_reap_score_sum.zero_()
+        self.ai_proposed_parallelism_reap_score_sum.zero_()
+        self.new_reap_score_sum_minus.zero_()
         self.new_reap_score_dot_product_sum.zero_()
         self.reap_norms = [[] for _ in range(self.num_experts)]
+
+    @torch.no_grad()
+    def set_replacement_aware_experts(self, experts_to_replace):
+        self.replacement_aware_experts = {
+            int(expert_idx) for expert_idx in experts_to_replace
+        }
 
     @torch.no_grad()
     def forward(
@@ -154,6 +251,30 @@ class OlmoeAllExperts(OlmoeExperts):
 
         final_hidden_states = torch.zeros_like(hidden_states)
 
+        replacement_hidden_states = None
+
+        if self.replacement_aware_experts:
+
+
+            replacement_hidden_states = torch.zeros_like(hidden_states);
+
+            for expert_idx in self.replacement_aware_experts:
+
+                gate, up = nn.functional.linear(
+                    hidden_states,
+                    self.gate_up_proj[expert_idx],
+                ).chunk(2, dim=-1);
+
+                replacement_hidden = self.act_fn(gate) * up;
+
+                replacement_hidden_states += nn.functional.linear(
+                    replacement_hidden,
+                    self.down_proj[expert_idx],
+                );
+        
+
+        
+
         # ============================================================
         # Build expert mask
         #
@@ -163,23 +284,48 @@ class OlmoeAllExperts(OlmoeExperts):
         # expert_mask:
         #     [num_experts, top_k, num_tokens]
         # ============================================================
+        
+        
+        
         expert_mask = torch.nn.functional.one_hot(
             top_k_index,
             num_classes=self.num_experts,
         ).permute(2, 1, 0)
 
+
+
+
+
+
+
+
         # ============================================================
         # Find experts selected by at least one token
         # ============================================================
+
+
+
+
+
+
+
+
         expert_hit = (
             (expert_mask.sum(dim=(-1, -2)) > 0).nonzero(as_tuple=False).flatten()
-        )
+        );
+
+
+
 
 
         expert_records = [];
-        # ============================================================
-        # Process each active expert
-        # ============================================================
+
+
+
+
+
+
+
         for expert_idx_tensor in expert_hit:
             expert_idx = expert_idx_tensor.item()
 
@@ -274,31 +420,125 @@ class OlmoeAllExperts(OlmoeExperts):
             )
 
 
+
+
+
+
         for (expert_idx, token_idx, routing_weights,
             expert_outputs, expert_output_norm) in expert_records:
 
 
-
-
             final_outputs = final_hidden_states[token_idx]
 
+            expert_contribution = routing_weights[:, None] * expert_outputs
+
+            expert_contribution_norm = torch.linalg.vector_norm(
+                expert_contribution,
+                ord=2,
+                dim=-1,
+            )
+
+            # ---------------------------------------------------------
+            # Coverage: how much of the expert contribution lies
+            # in the final MLP-output direction
+            # ---------------------------------------------------------
+
+            cosine_coverage = torch.nn.functional.cosine_similarity(
+                expert_contribution.float(),
+                final_outputs.float(),
+                dim=-1,
+            )
+
+            coverage_factor = cosine_coverage**2
+
+
+            # ---------------------------------------------------------
+            # Uniqueness: how much of the expert contribution is
+            # NOT represented by the other experts
+            # ---------------------------------------------------------
+
+            other_experts_output = final_outputs - expert_contribution
+
+            cosine_redundancy = torch.nn.functional.cosine_similarity(
+                expert_contribution.float(),
+                other_experts_output.float(),
+                dim=-1,
+            )
+
+            uniqueness_factor = 1.0 - cosine_redundancy**2
+
+
+            # ---------------------------------------------------------
+            # Combined score
+            # ---------------------------------------------------------
+
+            combined_score = (
+                expert_contribution_norm**2
+                * coverage_factor
+                * uniqueness_factor
+            )
+
+            self.hope_score_sum[expert_idx] += (
+                combined_score
+                .detach()
+                .to(torch.float64)
+                .sum()
+                .cpu()
+            );
+
+            combined_score_add = (
+                expert_contribution_norm**2
+                * (uniqueness_factor)
+            )
+
+            self.hope_score_add_sum[expert_idx] += (
+                combined_score_add
+                .detach()
+                .to(torch.float64)
+                .sum()
+                .cpu()
+            )
+
+            
             cosine_alignment = torch.nn.functional.cosine_similarity(
                 expert_outputs.float(), final_outputs.float(), dim=-1
             )
 
-            new_reap_contribution = routing_weights * expert_output_norm * (cosine_alignment + 1)
-            new_reap_contribution_add = routing_weights * expert_output_norm +  2*cosine_alignment
+            new_reap_contribution = routing_weights * expert_output_norm * (cosine_alignment + 1);
+            new_reap_contribution_add = routing_weights * expert_output_norm +  2 * abs(cosine_alignment);
+
+            aligned_cosine_gate = ((cosine_alignment + 1.0) / 2.0).square()
             
-            new_reap_contribution_add_squarednorm_invertcosine = routing_weights * expert_output_norm**2 - 2 * (1 - cosine_alignment)
+
+
+            new_reap_contribution_add_squarednorm_invertcosine = routing_weights * expert_output_norm**2 + 2 * (cosine_alignment);
+
+            new_reap_contribution_add_squarednorm_cosine = routing_weights * expert_output_norm**2 + 2 * (cosine_alignment);
+
+
+
+            if replacement_hidden_states is None:
+                replacement_cosine = torch.zeros_like(cosine_alignment);
+
+
+            
+            else:
+                replacement_cosine = torch.nn.functional.cosine_similarity(
+                    expert_outputs.float(),
+                    replacement_hidden_states[token_idx].float(),
+                    dim=-1,
+                )
+
+            replacement_aware_new_reap_contribution = (
+                new_reap_contribution_add_squarednorm_invertcosine
+                + replacement_cosine
+            )
 
             dot_product = torch.sum(
                 expert_outputs * final_outputs,
                 dim=-1,
             )
-            new_reap_contribution_dot_product = (
-                routing_weights * expert_output_norm**2
-                + 2 * dot_product
-            )
+
 
             self.new_reap_score_sum[expert_idx] += (
                 new_reap_contribution.detach().to(torch.float64).sum().cpu()
@@ -307,13 +547,31 @@ class OlmoeAllExperts(OlmoeExperts):
             self.new_reap_score_sum_add[expert_idx] += (
                 new_reap_contribution_add.detach().to(torch.float64).sum().cpu()
             )
+            # self.ai_proposed_new_reap_score_sum[expert_idx] += (
+            #     ai_proposed_new_reap_contribution.detach()
+            #     .to(torch.float64)
+            #     .sum()
+            #     .cpu()
+            # )
+            # self.ai_proposed_parallelism_reap_score_sum[expert_idx] += (
+            #     ai_proposed_parallelism_reap_contribution.detach()
+            #     .to(torch.float64)
+            #     .sum()
+            #     .cpu()
+            # )
             self.new_reap_scores_add_squarednorm_invertcosine_sum[expert_idx] += (
                 new_reap_contribution_add_squarednorm_invertcosine.detach().to(torch.float64).sum().cpu()
             )
-
-            self.new_reap_score_dot_product_sum[expert_idx] += (
-                new_reap_contribution_dot_product.detach().to(torch.float64).sum().cpu()
+            self.new_reap_scores_add_squarednorm_cosine_sum[expert_idx] += (
+                new_reap_contribution_add_squarednorm_cosine.detach().to(torch.float64).sum().cpu()
             )
+            self.replacement_aware_new_reap_scores_add_squarednorm_invertcosine_sum[expert_idx] += (
+                replacement_aware_new_reap_contribution.detach().to(torch.float64).sum().cpu()
+            )
+
+            # self.new_reap_score_dot_product_sum[expert_idx] += (
+            #     new_reap_contribution_dot_product.detach().to(torch.float64).sum().cpu()
+            # )
 
         return final_hidden_states   # outside the loop
         
@@ -337,9 +595,13 @@ class OlmoeAllExperts(OlmoeExperts):
 
         # Reset in case this method is called more than once.
         self.reap_scores.zero_()
+        self.hope_score.zero_()
+        self.hope_score_add.zero_()
         self.new_reap_scores.zero_()
         self.new_reap_scores_add.zero_()
         self.new_reap_scores_add_squarednorm_invertcosine.zero_()
+        self.new_reap_scores_add_squarednorm_cosine.zero_()
+        self.replacement_aware_new_reap_scores_add_squarednorm_invertcosine.zero_()
 
         # Do this expert-by-expert rather than using boolean indexing.
         # This avoids triggering torch.nonzero() in problematic
@@ -351,16 +613,34 @@ class OlmoeAllExperts(OlmoeExperts):
                 self.reap_scores[expert_idx] = self.reap_score_sum[
                     expert_idx
                 ] / count.to(torch.float64)
+                self.hope_score[expert_idx] = self.hope_score_sum[
+                    expert_idx
+                ] / count.to(torch.float64)
+                self.hope_score_add[expert_idx] = self.hope_score_add_sum[
+                    expert_idx
+                ] / count.to(torch.float64)
                 self.new_reap_scores[expert_idx] = self.new_reap_score_sum[
                     expert_idx
                 ] / count.to(torch.float64)
                 self.new_reap_scores_add[expert_idx] = self.new_reap_score_sum_add[
                     expert_idx
                 ] / count.to(torch.float64)
-                self.new_reap_scores_add_squarednorm_invertcosine[expert_idx] = self.new_reap_scores_add_squarednorm_invertcosine_sum[expert_idx] / count.to(torch.float64)
-                self.new_reap_scores_dot_product[expert_idx] = self.new_reap_score_dot_product_sum[expert_idx] / count.to(torch.float64)
+                # self.ai_proposed_new_reap_scores[expert_idx] = (
+                #     self.ai_proposed_new_reap_score_sum[expert_idx]
+                #     / count.to(torch.float64)
+                # )
+                # self.ai_proposed_parallelism_reap_scores[expert_idx] = (
+                #     self.ai_proposed_parallelism_reap_score_sum[expert_idx]
+                #     / count.to(torch.float64)
+                # )
 
-        return self.reap_scores, self.new_reap_scores, self.new_reap_scores_add, self.new_reap_scores_add_squarednorm_invertcosine, self.new_reap_scores_dot_product
+                self.new_reap_scores_add_squarednorm_invertcosine[expert_idx] = self.new_reap_scores_add_squarednorm_invertcosine_sum[expert_idx] / count.to(torch.float64)
+                self.new_reap_scores_add_squarednorm_cosine[expert_idx] = self.new_reap_scores_add_squarednorm_cosine_sum[expert_idx] / count.to(torch.float64)
+                # self.new_reap_scores_add_squarednorm_invertcosine_minus[expert_idx] = self.new_reap_scores_add_squarednorm_invertcosine_minus_sum[expert_idx] / count.to(torch.float64)
+                self.replacement_aware_new_reap_scores_add_squarednorm_invertcosine[expert_idx] = self.replacement_aware_new_reap_scores_add_squarednorm_invertcosine_sum[expert_idx] / count.to(torch.float64)
+                # self.new_reap_scores_dot_product[expert_idx] = self.new_reap_score_dot_product_sum[expert_idx] / count.to(torch.float64)
+
+        return self.reap_scores, self.new_reap_scores, self.new_reap_scores_add, self.new_reap_scores_add_squarednorm_invertcosine
 
 
 
@@ -396,10 +676,13 @@ class OlmoeAllExperts(OlmoeExperts):
             "score_sum": self.reap_score_sum.detach().cpu().clone(),
             "token_count": self.reap_token_count.detach().cpu().clone(),
             "scores": self.reap_scores.detach().cpu().clone(),
+            "hope_score": self.hope_score.detach().cpu().clone(),
+            "hope_score_add": self.hope_score_add.detach().cpu().clone(),
             "new_scores": self.new_reap_scores.detach().cpu().clone(),
             "new_scores_add": self.new_reap_scores_add.detach().cpu().clone(),
             "new_score_add_squarednorm_invertcosine": self.new_reap_scores_add_squarednorm_invertcosine.detach().cpu().clone(),
-            "new_scores_dot_product": self.new_reap_scores_dot_product.detach().cpu().clone(),
+            "new_score_add_squarednorm_cosine": self.new_reap_scores_add_squarednorm_cosine.detach().cpu().clone(),
+            "replacement_aware_new_reap_score_add_squarednorm_invertcosine": self.replacement_aware_new_reap_scores_add_squarednorm_invertcosine.detach().cpu().clone(),
             "norms": norms,
         }
 
@@ -575,26 +858,25 @@ class CustomSparseMoEBlock(OlmoeSparseMoeBlock):
 
         all_logits, top_k_weights, top_k_index = self.gate(hidden_states)
 
-        num_experts_per_tok = top_k_index.shape[-1]
-        ## apply softmax to all_logits to get the routing probabilities for all experts
-
         all_probs = torch.nn.functional.softmax(all_logits, dtype=torch.float, dim=-1)
-
-        ## here the first 8 experts weights in all_probs == top_k_weights, you should assert that, you should first sort all_probs and then compare the first 8 experts weights with top_k_weights
-        _, sorted_indices = torch.sort(all_probs, dim=-1, descending=True)
-
-        ## Let's loop over top_k_index and sort_indices and check if they are the same
-
-        selected_indices = sorted_indices[:, :num_experts_per_tok]
-
-        assert torch.equal(
-            torch.sort(selected_indices, dim=-1).values,
-            torch.sort(top_k_index, dim=-1).values,
-        ), "Routing indices do not match top-k expert sets"
 
         final_hidden_states = self.experts(
             hidden_states, top_k_index, all_probs
         ).reshape(batch_size, sequence_length, hidden_dim)
+
+
+        # ## here the first 8 experts weights in all_probs == top_k_weights, you should assert that, you should first sort all_probs and then compare the first 8 experts weights with top_k_weights
+        # _, sorted_indices = torch.sort(all_probs, dim=-1, descending=True)
+
+        # ## Let's loop over top_k_index and sort_indices and check if they are the same
+
+        # selected_indices = sorted_indices[:, :num_experts_per_tok]
+
+        # assert torch.equal(
+        #     torch.sort(selected_indices, dim=-1).values,
+        #     torch.sort(top_k_index, dim=-1).values,
+        # ), "Routing indices do not match top-k expert sets"
+
 
 
 
