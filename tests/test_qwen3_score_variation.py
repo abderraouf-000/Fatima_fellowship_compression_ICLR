@@ -119,6 +119,32 @@ def test_hand_computed_score_family():
     assert first["signed_marginal_energy"] == 1.0
 
 
+def test_raw_collector_state_resumes_without_changing_scores():
+    collector = Qwen3ScoreCollector(num_layers=1, num_experts=2)
+    collector.add_tokens(0, 1)
+    collector.add_expert(
+        0,
+        0,
+        torch.tensor([0.5]),
+        torch.tensor([[2.0, 0.0]]),
+        torch.tensor([[1.0, 1.0]]),
+    )
+    state = collector.state_dict()
+    resumed = Qwen3ScoreCollector(num_layers=1, num_experts=2)
+    resumed.load_state_dict(state, torch.device("cpu"))
+    assert resumed.payload() == collector.payload()
+
+    resumed.add_tokens(0, 1)
+    resumed.add_expert(
+        0,
+        1,
+        torch.tensor([1.0]),
+        torch.tensor([[0.0, 1.0]]),
+        torch.tensor([[1.0, 1.0]]),
+    )
+    assert resumed.total_tokens_by_layer == [2]
+
+
 def test_instrumentation_preserves_expert_output():
     torch.manual_seed(7)
     experts = FakeExperts()

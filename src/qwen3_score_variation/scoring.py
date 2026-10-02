@@ -118,6 +118,40 @@ class Qwen3ScoreCollector:
     def add_tokens(self, layer_idx: int, token_count: int) -> None:
         self.total_tokens_by_layer[layer_idx] += token_count
 
+    def state_dict(self) -> dict[str, Any]:
+        """Return raw accumulator sums so calibration can resume exactly."""
+        return {
+            "format_version": 1,
+            "num_layers": self.num_layers,
+            "num_experts": self.num_experts,
+            "total_tokens_by_layer": self.total_tokens_by_layer,
+            "layers": {
+                layer_idx: {
+                    field: getattr(totals, field).detach().cpu()
+                    for field in _LayerTotals.__dataclass_fields__
+                }
+                for layer_idx, totals in self._layers.items()
+            },
+        }
+
+    def load_state_dict(self, state: dict[str, Any], device: torch.device) -> None:
+        if state["num_layers"] != self.num_layers:
+            raise ValueError("checkpoint/model layer count mismatch")
+        if state["num_experts"] != self.num_experts:
+            raise ValueError("checkpoint/model expert count mismatch")
+        self.total_tokens_by_layer = [
+            int(value) for value in state["total_tokens_by_layer"]
+        ]
+        self._layers = {
+            int(layer_idx): _LayerTotals(
+                **{
+                    field: tensors[field].to(device)
+                    for field in _LayerTotals.__dataclass_fields__
+                }
+            )
+            for layer_idx, tensors in state["layers"].items()
+        }
+
     def payload(self, metadata: dict[str, Any] | None = None) -> dict[str, Any]:
         layers = []
         for layer_idx in range(self.num_layers):

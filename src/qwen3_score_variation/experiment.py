@@ -44,6 +44,15 @@ def write_json(path: str | Path, payload: Any) -> Path:
     return path
 
 
+def write_torch_checkpoint(path: str | Path, payload: Any) -> Path:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    torch.save(payload, temporary)
+    temporary.replace(path)
+    return path
+
+
 def update_status(path: str | Path, **fields: Any) -> None:
     path = Path(path)
     current: dict[str, Any] = {}
@@ -180,6 +189,7 @@ def collect_scores(
     output_dir = Path(output_dir)
     status_path = output_dir / "status" / "calibration.json"
     scores_path = output_dir / "scores.json"
+    checkpoint_path = output_dir / "calibration_checkpoint.pt"
     if scores_path.exists() and not force:
         update_status(status_path, state="complete", resumed=True)
         return json.loads(scores_path.read_text())
@@ -213,11 +223,35 @@ def collect_scores(
     collector = Qwen3ScoreCollector(
         model.config.num_hidden_layers, model.config.num_experts
     )
+    resume_sequence = 0
+    if checkpoint_path.exists() and not force:
+        saved = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
+        expected = {
+            "model": MODEL_ID,
+            "sample_count": sample_count,
+            "sequence_length": sequence_length,
+        }
+        if saved.get("configuration") != expected:
+            raise ValueError(
+                "calibration checkpoint configuration does not match this run"
+            )
+        resume_sequence = int(saved["completed_sequences"])
+        collector.load_state_dict(saved["collector"], torch.device("cuda"))
+        update_status(
+            status_path,
+            state="resuming",
+            completed_sequences=resume_sequence,
+            total_sequences=sample_count,
+            progress=resume_sequence / sample_count,
+            resumed_from_checkpoint=True,
+        )
+        if checkpoint:
+            checkpoint()
     instrumentation = instrument_qwen3_moe(model, collector)
     total_batches = (sample_count + batch_size - 1) // batch_size
     update_status(status_path, state="running", total_batches=total_batches)
     try:
-        for start in range(0, sample_count, batch_size):
+        for start in range(resume_sequence, sample_count, batch_size):
             input_ids = calibration[start : start + batch_size].to("cuda")
             model_output = model.model(
                 input_ids=input_ids, use_cache=False, return_dict=True
@@ -243,6 +277,18 @@ def collect_scores(
                     elapsed_seconds=elapsed,
                     eta_seconds=(sample_count - completed) / rate if rate else None,
                     peak_gpu_gib=torch.cuda.max_memory_allocated() / 1024**3,
+                )
+                write_torch_checkpoint(
+                    checkpoint_path,
+                    {
+                        "configuration": {
+                            "model": MODEL_ID,
+                            "sample_count": sample_count,
+                            "sequence_length": sequence_length,
+                        },
+                        "completed_sequences": completed,
+                        "collector": collector.state_dict(),
+                    },
                 )
                 if checkpoint:
                     checkpoint()
