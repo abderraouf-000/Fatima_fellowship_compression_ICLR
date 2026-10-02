@@ -126,7 +126,7 @@ def test_router_mask_excludes_dropped_expert_and_restores():
     clear_router_masks(model)
     assert not hasattr(router, "_score_variation_dropped_experts")
     _, _, restored_indices = router(hidden)
-    assert restored_indices.tolist()[0] == 0
+    assert restored_indices.tolist()[0][0] == 0
     assert router.forward.__func__ == original_forward.__func__
 
 
