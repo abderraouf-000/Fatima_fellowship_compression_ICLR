@@ -14,6 +14,8 @@ APP_NAME = "qwen3-score-variation"
 RESULT_ROOT = Path("/results/qwen3_30b_a3b/gsm8k_1256x1028")
 CANARY_ROOT = Path("/results/qwen3_30b_a3b/canary")
 PROJECT_ROOT = "/root/project"
+if PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, PROJECT_ROOT)
 
 app = modal.App(APP_NAME)
 
