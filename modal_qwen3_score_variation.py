@@ -24,6 +24,7 @@ image = (
     )
     .uv_sync(".")
     .uv_pip_install("fastapi>=0.115", "pytest>=8.0")
+    .env({"PYTHONPATH": PROJECT_ROOT})
     .add_local_dir(
         ".",
         remote_path=PROJECT_ROOT,
@@ -38,7 +39,6 @@ image = (
             "results",
         ],
     )
-    .env({"PYTHONPATH": PROJECT_ROOT})
 )
 
 hf_cache = modal.Volume.from_name("qwen3-score-hf-cache", create_if_missing=True)
