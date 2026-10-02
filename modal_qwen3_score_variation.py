@@ -23,7 +23,7 @@ image = (
         add_python="3.12",
     )
     .uv_sync(".")
-    .pip_install("fastapi>=0.115", "pytest>=8.0")
+    .uv_pip_install("fastapi>=0.115", "pytest>=8.0")
     .add_local_dir(
         ".",
         remote_path=PROJECT_ROOT,
