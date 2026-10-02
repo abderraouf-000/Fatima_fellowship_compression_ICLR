@@ -108,7 +108,7 @@ def collect_gpu(
     timeout=24 * 60 * 60,
     volumes=volumes,
     secrets=[huggingface_secret],
-    max_containers=2,
+    max_containers=3,
 )
 def evaluate_gpu(
     strategy: str,

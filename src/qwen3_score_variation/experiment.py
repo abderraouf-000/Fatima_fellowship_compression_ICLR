@@ -49,6 +49,8 @@ def update_status(path: str | Path, **fields: Any) -> None:
     current: dict[str, Any] = {}
     if path.exists():
         current = json.loads(path.read_text())
+    if fields.get("state") not in ("failed", "partial_failure"):
+        current.pop("error", None)
     current.update(fields)
     current["updated_at"] = utc_now()
     write_json(path, current)
@@ -324,10 +326,11 @@ def evaluate_configuration(
                 raise FileNotFoundError(f"missing calibration artifact {sets_path}")
             selected = json.loads(sets_path.read_text())
             set_router_masks(model, selected[strategy])
+        evaluation_batch_size = 1 if limit is not None else 2
         lm = HFLM(
             pretrained=model,
             tokenizer=tokenizer,
-            batch_size=1,
+            batch_size=evaluation_batch_size,
             trust_remote_code=False,
         )
         outputs = {}
@@ -350,7 +353,7 @@ def evaluate_configuration(
                 model=lm,
                 tasks=[task],
                 num_fewshot=None,
-                batch_size=1,
+                batch_size=evaluation_batch_size,
                 random_seed=0,
                 numpy_random_seed=1234,
                 torch_random_seed=1234,
