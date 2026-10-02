@@ -38,6 +38,7 @@ image = (
             "results",
         ],
     )
+    .env({"PYTHONPATH": PROJECT_ROOT})
 )
 
 hf_cache = modal.Volume.from_name("qwen3-score-hf-cache", create_if_missing=True)
