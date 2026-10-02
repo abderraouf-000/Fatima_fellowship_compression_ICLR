@@ -59,8 +59,14 @@ def _commit() -> None:
     results_volume.commit()
 
 
+def _ensure_project_path() -> None:
+    if PROJECT_ROOT not in sys.path:
+        sys.path.insert(0, PROJECT_ROOT)
+
+
 @app.function(image=image, timeout=10 * 60)
 def unit_tests() -> None:
+    _ensure_project_path()
     subprocess.run(
         [sys.executable, "-m", "pytest", "-q", "tests/test_qwen3_score_variation.py"],
         cwd=PROJECT_ROOT,
@@ -79,6 +85,7 @@ def collect_gpu(
     canary: bool = False,
     force: bool = False,
 ) -> dict:
+    _ensure_project_path()
     from src.qwen3_score_variation.experiment import collect_scores
 
     root = CANARY_ROOT if canary else RESULT_ROOT
@@ -109,6 +116,7 @@ def evaluate_gpu(
     canary: bool = False,
     force: bool = False,
 ) -> dict:
+    _ensure_project_path()
     from src.qwen3_score_variation.experiment import evaluate_configuration
 
     root = CANARY_ROOT if canary else RESULT_ROOT
@@ -127,6 +135,7 @@ def evaluate_gpu(
 
 @app.function(image=image, timeout=24 * 60 * 60, volumes=volumes)
 def canary_pipeline(force: bool = False) -> dict:
+    _ensure_project_path()
     from src.qwen3_score_variation.experiment import update_status
 
     status = CANARY_ROOT / "status" / "pipeline.json"
@@ -153,6 +162,7 @@ def canary_pipeline(force: bool = False) -> dict:
 
 @app.function(image=image, timeout=24 * 60 * 60, volumes=volumes)
 def full_pipeline(force: bool = False) -> dict:
+    _ensure_project_path()
     from src.qwen3_score_variation.experiment import (
         build_summary,
         update_status,
