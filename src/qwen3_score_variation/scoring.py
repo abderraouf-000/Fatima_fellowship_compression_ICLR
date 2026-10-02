@@ -221,13 +221,68 @@ class Instrumentation:
 def instrument_qwen3_moe(
     model: nn.Module, collector: Qwen3ScoreCollector
 ) -> Instrumentation:
-    """Patch eager Qwen3-MoE experts while preserving their forward output."""
+    """Patch Qwen3-MoE blocks while preserving their forward output."""
     layers = model.model.layers
     if len(layers) != collector.num_layers:
         raise ValueError("collector/model layer count mismatch")
     patched = []
     for layer_idx, layer in enumerate(layers):
-        experts = layer.mlp.experts
+        moe = layer.mlp
+        experts = moe.experts
+        if isinstance(experts, nn.ModuleList):
+            original_forward = moe.forward
+
+            @torch.no_grad()
+            def legacy_forward(
+                self: nn.Module,
+                hidden_states: torch.Tensor,
+                _layer_idx: int = layer_idx,
+            ) -> tuple[torch.Tensor, torch.Tensor]:
+                batch_size, sequence_length, hidden_dim = hidden_states.shape
+                flat_states = hidden_states.reshape(-1, hidden_dim)
+                router_logits = self.gate(flat_states)
+                routing_weights = F.softmax(router_logits, dim=1, dtype=torch.float)
+                routing_weights, selected_experts = torch.topk(
+                    routing_weights, self.top_k, dim=-1
+                )
+                if self.norm_topk_prob:
+                    routing_weights /= routing_weights.sum(dim=-1, keepdim=True)
+                routing_weights = routing_weights.to(flat_states.dtype)
+                final = torch.zeros_like(flat_states)
+                expert_mask = F.one_hot(
+                    selected_experts, num_classes=self.num_experts
+                ).permute(2, 1, 0)
+                expert_hit = (
+                    expert_mask.sum(dim=(-1, -2)) > 0
+                ).nonzero(as_tuple=False).flatten()
+                records = []
+                for expert_tensor in expert_hit:
+                    expert_idx = int(expert_tensor)
+                    top_k_pos, token_idx = torch.where(expert_mask[expert_idx])
+                    outputs = self.experts[expert_idx](flat_states[token_idx])
+                    weights = routing_weights[token_idx, top_k_pos]
+                    final.index_add_(
+                        0,
+                        token_idx,
+                        (outputs * weights[:, None]).to(flat_states.dtype),
+                    )
+                    records.append((expert_idx, token_idx, weights, outputs))
+                for expert_idx, token_idx, weights, outputs in records:
+                    collector.add_expert(
+                        _layer_idx,
+                        expert_idx,
+                        weights,
+                        outputs,
+                        final[token_idx],
+                    )
+                collector.add_tokens(_layer_idx, flat_states.shape[0])
+                return final.reshape(batch_size, sequence_length, hidden_dim), router_logits
+
+            moe._score_variation_original_forward = original_forward
+            moe.forward = types.MethodType(legacy_forward, moe)
+            patched.append(moe)
+            continue
+
         required = ("gate_up_proj", "down_proj", "act_fn", "num_experts")
         if not all(hasattr(experts, name) for name in required):
             raise TypeError(
@@ -409,7 +464,21 @@ def _masked_router_forward(
 def _install_router_mask(router: nn.Module) -> None:
     if not hasattr(router, "_score_variation_original_forward"):
         router._score_variation_original_forward = router.forward
-        router.forward = types.MethodType(_masked_router_forward, router)
+        if isinstance(router, nn.Linear):
+            def masked_linear_forward(
+                self: nn.Linear, hidden_states: torch.Tensor
+            ) -> torch.Tensor:
+                router_logits = F.linear(hidden_states, self.weight, self.bias)
+                dropped = getattr(self, "_score_variation_dropped_experts", ())
+                if dropped:
+                    router_logits[..., list(dropped)] = torch.finfo(
+                        router_logits.dtype
+                    ).min
+                return router_logits
+
+            router.forward = types.MethodType(masked_linear_forward, router)
+        else:
+            router.forward = types.MethodType(_masked_router_forward, router)
 
 
 def set_router_masks(model: nn.Module, experts_by_layer: dict[str, list[int]]) -> None:

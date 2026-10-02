@@ -56,6 +56,33 @@ class FakeRouter(nn.Module):
         return logits, weights.to(logits.dtype), indices
 
 
+class FakeLegacyMoe(nn.Module):
+    def __init__(self) -> None:
+        super().__init__()
+        self.num_experts = 3
+        self.top_k = 2
+        self.norm_topk_prob = True
+        self.gate = nn.Linear(3, 3, bias=False)
+        self.experts = nn.ModuleList(
+            [nn.Sequential(nn.Linear(3, 2), nn.SiLU(), nn.Linear(2, 3)) for _ in range(3)]
+        )
+
+    def forward(self, hidden_states):
+        batch, sequence, hidden = hidden_states.shape
+        flat = hidden_states.reshape(-1, hidden)
+        logits = self.gate(flat)
+        weights = F.softmax(logits, dim=1, dtype=torch.float)
+        weights, selected = torch.topk(weights, self.top_k, dim=-1)
+        weights /= weights.sum(dim=-1, keepdim=True)
+        weights = weights.to(flat.dtype)
+        final = torch.zeros_like(flat)
+        for token in range(flat.shape[0]):
+            for position in range(self.top_k):
+                expert = int(selected[token, position])
+                final[token] += self.experts[expert](flat[token]) * weights[token, position]
+        return final.reshape(batch, sequence, hidden), logits
+
+
 def fake_model(experts=None, router=None):
     mlp = types.SimpleNamespace(
         experts=experts or FakeExperts(), gate=router or FakeRouter()
@@ -112,6 +139,25 @@ def test_instrumentation_preserves_expert_output():
     assert collector.total_tokens_by_layer == [5]
 
 
+def test_legacy_transformers_moe_block_preserves_output():
+    torch.manual_seed(11)
+    moe = FakeLegacyMoe()
+    model = types.SimpleNamespace(
+        model=types.SimpleNamespace(layers=[types.SimpleNamespace(mlp=moe)])
+    )
+    hidden = torch.randn(2, 4, 3)
+    expected_output, expected_logits = moe(hidden)
+    collector = Qwen3ScoreCollector(1, 3)
+
+    instrumentation = instrument_qwen3_moe(model, collector)
+    actual_output, actual_logits = moe(hidden)
+    instrumentation.restore()
+
+    torch.testing.assert_close(actual_output, expected_output)
+    torch.testing.assert_close(actual_logits, expected_logits)
+    assert collector.total_tokens_by_layer == [8]
+
+
 def test_router_mask_excludes_dropped_expert_and_restores():
     router = FakeRouter()
     model = fake_model(router=router)
@@ -128,6 +174,22 @@ def test_router_mask_excludes_dropped_expert_and_restores():
     _, _, restored_indices = router(hidden)
     assert restored_indices.tolist()[0][0] == 0
     assert router.forward.__func__ == original_forward.__func__
+
+
+def test_linear_router_mask_used_by_transformers_457():
+    moe = FakeLegacyMoe()
+    with torch.no_grad():
+        moe.gate.weight.copy_(torch.eye(3))
+    model = types.SimpleNamespace(
+        model=types.SimpleNamespace(layers=[types.SimpleNamespace(mlp=moe)])
+    )
+    hidden = torch.tensor([[[10.0, 9.0, 8.0]]])
+    set_router_masks(model, {"0": [0]})
+    _, logits = moe(hidden)
+    assert logits[0, 0] == torch.finfo(logits.dtype).min
+    clear_router_masks(model)
+    _, restored_logits = moe(hidden)
+    assert restored_logits[0, 0] == 10.0
 
 
 def test_variation_pruning_sets_and_overlap_are_complete():

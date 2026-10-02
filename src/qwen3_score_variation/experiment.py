@@ -200,6 +200,14 @@ def collect_scores(
         checkpoint()
     calibration = build_calibration_tokens(tokenizer, sample_count, sequence_length)
 
+    parity_reference = None
+    if sample_count <= 2:
+        parity_reference = model.model(
+            input_ids=calibration[:1].to("cuda"),
+            use_cache=False,
+            return_dict=True,
+        ).last_hidden_state
+
     collector = Qwen3ScoreCollector(
         model.config.num_hidden_layers, model.config.num_experts
     )
@@ -209,7 +217,17 @@ def collect_scores(
     try:
         for start in range(0, sample_count, batch_size):
             input_ids = calibration[start : start + batch_size].to("cuda")
-            model.model(input_ids=input_ids, use_cache=False, return_dict=True)
+            model_output = model.model(
+                input_ids=input_ids, use_cache=False, return_dict=True
+            )
+            if parity_reference is not None and start == 0:
+                torch.testing.assert_close(
+                    model_output.last_hidden_state,
+                    parity_reference,
+                    rtol=1e-3,
+                    atol=1e-3,
+                )
+                update_status(status_path, real_model_output_parity=True)
             completed = min(start + batch_size, sample_count)
             elapsed = time.monotonic() - started
             rate = completed / elapsed if elapsed else 0.0
