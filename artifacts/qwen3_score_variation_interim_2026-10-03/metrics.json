@@ -1,0 +1,55 @@
+{
+  "snapshot_date": "2026-10-03",
+  "status": "interim",
+  "completed_configurations": 3,
+  "total_configurations": 17,
+  "model": "Qwen/Qwen3-30B-A3B",
+  "calibration": {
+    "dataset": "openai/gsm8k:main:train",
+    "sequences": 1256,
+    "sequence_length": 1028,
+    "tokens": 1291168,
+    "seed": 1234
+  },
+  "benchmarks": {
+    "gsm8k": {"samples": 1319, "version": 3.0},
+    "mathqa": {"samples": 2985, "version": 1.0}
+  },
+  "configurations": [
+    {
+      "name": "unpruned",
+      "strategy": "unpruned",
+      "pruning_ratio": 0.0,
+      "metrics": {
+        "gsm8k_exact_match_strict": {"value": 0.8938589840788476, "stderr": 0.00848434694843458, "baseline_delta": 0.0},
+        "gsm8k_exact_match_flexible": {"value": 0.8567096285064443, "stderr": 0.009650895723357599, "baseline_delta": 0.0},
+        "mathqa_accuracy": {"value": 0.5852596314907873, "stderr": 0.009019096422638444, "baseline_delta": 0.0},
+        "mathqa_accuracy_normalized": {"value": 0.590284757118928, "stderr": 0.009002692899033509, "baseline_delta": 0.0}
+      }
+    },
+    {
+      "name": "reap_0p25",
+      "strategy": "reap",
+      "pruning_ratio": 0.25,
+      "metrics": {
+        "gsm8k_exact_match_strict": {"value": 0.8893100833965125, "stderr": 0.008642172551392482, "baseline_delta": -0.004548900682335044},
+        "gsm8k_exact_match_flexible": {"value": 0.7399545109931767, "stderr": 0.012082852340334089, "baseline_delta": -0.11675511751326761},
+        "mathqa_accuracy": {"value": 0.5765494137353434, "stderr": 0.009045242762967198, "baseline_delta": -0.008710217755443894},
+        "mathqa_accuracy_normalized": {"value": 0.5815745393634841, "stderr": 0.009030511182339293, "baseline_delta": -0.008710217755443894}
+      }
+    },
+    {
+      "name": "reap_0p5",
+      "strategy": "reap",
+      "pruning_ratio": 0.5,
+      "metrics": {
+        "gsm8k_exact_match_strict": {"value": 0.8764215314632298, "stderr": 0.009065050306776927, "baseline_delta": -0.0174374526156178},
+        "gsm8k_exact_match_flexible": {"value": 0.8749052312357847, "stderr": 0.009112601439849674, "baseline_delta": 0.0181956027293404},
+        "mathqa_accuracy": {"value": 0.521608040201005, "stderr": 0.009144598982413212, "baseline_delta": -0.06365159128978226},
+        "mathqa_accuracy_normalized": {"value": 0.5309882747068677, "stderr": 0.009135554361698042, "baseline_delta": -0.059296482412060314}
+      }
+    }
+  ],
+  "raw_artifact_root": "qwen3_30b_a3b/gsm8k_1256x1028/",
+  "volume": "qwen3-score-results"
+}
