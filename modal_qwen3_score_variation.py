@@ -247,7 +247,7 @@ def _format_duration(value: object) -> str:
 @modal.asgi_app()
 def dashboard():
     from fastapi import FastAPI, HTTPException
-    from fastapi.responses import HTMLResponse, JSONResponse
+    from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
     web = FastAPI(title="Qwen3 Score Variation")
 
@@ -255,7 +255,13 @@ def dashboard():
         results_volume.reload()
         rows = []
         for root_name, root in (("full", RESULT_ROOT), ("canary", CANARY_ROOT)):
+            finalization = root / "status" / "finalization.json"
             for path in sorted((root / "status").glob("*.json")):
+                # A detached orchestration call can stop updating while its
+                # child evaluations finish. Once reconciliation exists, hide
+                # that stale pipeline card instead of showing a false ETA.
+                if path.name == "pipeline.json" and finalization.exists():
+                    continue
                 try:
                     data = json.loads(path.read_text())
                 except (OSError, json.JSONDecodeError):
@@ -274,7 +280,8 @@ def dashboard():
         return {
             "files": [
                 str(path.relative_to("/results"))
-                for path in sorted(Path("/results").glob("qwen3_30b_a3b/**/*.json"))
+                for path in sorted(Path("/results").glob("qwen3_30b_a3b/**/*"))
+                if path.is_file()
             ]
         }
 
@@ -283,7 +290,9 @@ def dashboard():
         candidate = (Path("/results") / requested).resolve()
         if Path("/results") not in candidate.parents or not candidate.is_file():
             raise HTTPException(status_code=404, detail="File not found")
-        return JSONResponse(json.loads(candidate.read_text()))
+        if candidate.suffix == ".json":
+            return JSONResponse(json.loads(candidate.read_text()))
+        return FileResponse(candidate)
 
     @web.get("/", response_class=HTMLResponse)
     def index():
