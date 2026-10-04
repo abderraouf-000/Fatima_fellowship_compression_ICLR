@@ -95,9 +95,10 @@ for every condition.
    parity, score collection, pruning, and a limited evaluation.
 5. The full sweep starts only after the canary artifacts and status are saved.
 
-The model's BF16 footprint is roughly 58–61 GB in the official Qwen benchmark,
-so the default worker is an 80 GB A100. Peak allocation and elapsed time are
-recorded; the canary is the final memory check.
+The model's BF16 footprint is roughly 58–61 GB in the official Qwen benchmark.
+The completed run used an NVIDIA H100 80 GB HBM3 and reached 57.35 GiB peak
+allocation. Peak allocation and elapsed time were recorded in the status
+artifacts.
 
 ## Saved data and recovery
 
@@ -149,3 +150,19 @@ The important questions are:
 This run establishes one model and one calibration domain. It can validate the
 score mechanism on a larger baseline, but it cannot by itself establish
 cross-domain or cross-model generality.
+
+## Final status
+
+The sweep completed on 2026-10-04 UTC: all 17 configurations have complete
+full-size GSM8K and MathQA outputs (34 raw evaluation JSONs total), with no
+failed configuration in the final artifact set. The graph-ready summary has
+170 rows. See `qwen3_score_variation_final_results_2026-10-05.md` for the
+result table, interpretation, runtime/cost caveats, and artifact map. The
+complete checked-in bundle is in
+`artifacts/qwen3_score_variation_final_2026-10-05/`.
+
+The strongest result depends on the target. Replaceability-only retained
+GSM8K strict accuracy best at 50% pruning (89.310%, -0.076 percentage points),
+while least frequency transferred best to MathQA at both ratios. Signed
+marginal energy slightly exceeded the unpruned GSM8K strict baseline at 25%
+but degraded MathQA, so no contribution-aware score dominated across domains.

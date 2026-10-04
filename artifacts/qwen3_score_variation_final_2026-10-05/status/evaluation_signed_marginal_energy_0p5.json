@@ -1,0 +1,16 @@
+{
+  "state": "complete",
+  "started_at": "2026-10-04T12:33:37.105446+00:00",
+  "strategy": "signed_marginal_energy",
+  "ratio": 0.5,
+  "limit": null,
+  "updated_at": "2026-10-04T13:27:09.822871+00:00",
+  "current_task": "mathqa",
+  "completed_tasks": 2,
+  "total_tasks": 2,
+  "last_task_seconds": 3166.251604463,
+  "elapsed_seconds": 3212.715447149,
+  "eta_seconds": 0.0,
+  "peak_gpu_gib": 57.22660207748413,
+  "completed_at": "2026-10-04T13:27:09.820855+00:00"
+}

@@ -1,0 +1,16 @@
+{
+  "state": "complete",
+  "started_at": "2026-10-03T14:15:14.309992+00:00",
+  "strategy": "replaceability_only",
+  "ratio": 0.25,
+  "limit": null,
+  "updated_at": "2026-10-03T22:11:09.336840+00:00",
+  "current_task": "mathqa",
+  "completed_tasks": 2,
+  "total_tasks": 2,
+  "last_task_seconds": 4516.828315302002,
+  "elapsed_seconds": 28555.024375498993,
+  "eta_seconds": 0.0,
+  "peak_gpu_gib": 57.354870319366455,
+  "completed_at": "2026-10-03T22:11:09.334338+00:00"
+}

@@ -1,0 +1,14 @@
+{
+  "state": "complete",
+  "started_at": "2026-10-02T21:18:15.261768+00:00",
+  "completed_batches": 0,
+  "updated_at": "2026-10-02T22:43:00.934335+00:00",
+  "total_batches": 1256,
+  "completed_sequences": 1256,
+  "total_sequences": 1256,
+  "progress": 1.0,
+  "elapsed_seconds": 5085.670872362,
+  "eta_seconds": 0.0,
+  "peak_gpu_gib": 57.01736497879028,
+  "completed_at": "2026-10-02T22:43:00.932618+00:00"
+}

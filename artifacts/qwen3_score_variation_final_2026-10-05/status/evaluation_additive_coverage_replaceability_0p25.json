@@ -1,0 +1,16 @@
+{
+  "state": "complete",
+  "started_at": "2026-10-03T22:43:52.930822+00:00",
+  "strategy": "additive_coverage_replaceability",
+  "ratio": 0.25,
+  "limit": null,
+  "updated_at": "2026-10-04T04:13:35.574992+00:00",
+  "current_task": "mathqa",
+  "completed_tasks": 2,
+  "total_tasks": 2,
+  "last_task_seconds": 3096.233888073999,
+  "elapsed_seconds": 19782.642682629998,
+  "eta_seconds": 0.0,
+  "peak_gpu_gib": 57.354870319366455,
+  "completed_at": "2026-10-04T04:13:35.573474+00:00"
+}

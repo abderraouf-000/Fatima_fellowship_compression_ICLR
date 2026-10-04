@@ -1,0 +1,12 @@
+{
+  "state": "complete",
+  "reconciled_at": "2026-10-04T22:19:20Z",
+  "total_configurations": 17,
+  "completed_configurations": 17,
+  "failed_configurations": 0,
+  "tasks_per_configuration": 2,
+  "completed_evaluation_outputs": 34,
+  "summary_rows": 170,
+  "authoritative": true,
+  "note": "The original pipeline orchestrator stopped updating at 7/17 while child evaluation calls continued. Completion was reconciled from all child status files and raw evaluation outputs."
+}
