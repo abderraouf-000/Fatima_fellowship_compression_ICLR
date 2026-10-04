@@ -287,6 +287,7 @@ def dashboard():
 
     @web.get("/api/file/{requested:path}")
     def api_file(requested: str):
+        results_volume.reload()
         candidate = (Path("/results") / requested).resolve()
         if Path("/results") not in candidate.parents or not candidate.is_file():
             raise HTTPException(status_code=404, detail="File not found")
