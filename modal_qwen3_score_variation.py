@@ -19,7 +19,7 @@ if PROJECT_ROOT not in sys.path:
 
 app = modal.App(APP_NAME)
 
-image = (
+base_image = (
     modal.Image.from_registry(
         "nvidia/cuda:12.8.1-devel-ubuntu22.04",
         add_python="3.12",
@@ -27,20 +27,26 @@ image = (
     .uv_sync(".")
     .uv_pip_install("fastapi>=0.115", "pytest>=8.0")
     .env({"PYTHONPATH": PROJECT_ROOT})
-    .add_local_dir(
-        ".",
-        remote_path=PROJECT_ROOT,
-        ignore=[
-            ".git",
-            ".venv",
-            "__pycache__",
-            "*.pyc",
-            "*.pt",
-            "*.pth",
-            "*.safetensors",
-            "results",
-        ],
-    )
+)
+
+project_ignores = [
+    ".git",
+    ".venv",
+    "__pycache__",
+    "*.pyc",
+    "*.pt",
+    "*.pth",
+    "*.safetensors",
+    "results",
+]
+image = base_image.add_local_dir(
+    ".", remote_path=PROJECT_ROOT, ignore=project_ignores
+)
+response_audit_image = base_image.uv_pip_install(
+    "lm-eval[hf]==0.4.13",
+    "transformers==4.57.6",
+).env({"HF_HUB_OFFLINE": "1"}).add_local_dir(
+    ".", remote_path=PROJECT_ROOT, ignore=project_ignores
 )
 
 hf_cache = modal.Volume.from_name("qwen3-score-hf-cache", create_if_missing=True)
@@ -131,6 +137,81 @@ def evaluate_gpu(
         )
     finally:
         results_volume.commit()
+
+
+@app.function(
+    image=response_audit_image,
+    gpu="H100",
+    timeout=75 * 60,
+    retries=0,
+    volumes=volumes,
+    secrets=[huggingface_secret],
+    max_containers=1,
+)
+def response_audit_gpu(sample_count: int = 64) -> dict:
+    """Log answers for the saved REAP and replaceability 50% masks."""
+    _ensure_project_path()
+    from src.qwen3_score_variation.response_audit import run_response_audit
+
+    try:
+        return run_response_audit(
+            RESULT_ROOT,
+            Path(f"/results/qwen3_30b_a3b/response_audit_{sample_count}"),
+            sample_count=sample_count,
+            checkpoint=_commit,
+        )
+    finally:
+        results_volume.commit()
+
+
+@app.function(
+    image=response_audit_image,
+    gpu="H100",
+    timeout=12 * 60,
+    retries=0,
+    volumes=volumes,
+    max_containers=1,
+)
+def response_audit_canary_gpu() -> dict:
+    """Four logged questions per method with a short billing bound."""
+    _ensure_project_path()
+    from src.qwen3_score_variation.response_audit import run_response_audit
+
+    try:
+        return run_response_audit(
+            RESULT_ROOT,
+            Path("/results/qwen3_30b_a3b/response_audit_4"),
+            sample_count=4,
+            checkpoint=_commit,
+        )
+    finally:
+        results_volume.commit()
+
+
+@app.function(
+    image=response_audit_image,
+    volumes={"/root/.cache/huggingface": hf_cache},
+    timeout=5 * 60,
+)
+def response_audit_preflight() -> dict:
+    """Check cached model files and versions without requesting a GPU."""
+    _ensure_project_path()
+    import importlib.metadata
+    from src.qwen3_score_variation.response_audit import MODEL_SNAPSHOT
+    import transformers
+
+    files = sorted(MODEL_SNAPSHOT.glob("model-*.safetensors"))
+    broken = [str(path.name) for path in files if not path.resolve().is_file()]
+    report = {
+        "snapshot_exists": MODEL_SNAPSHOT.is_dir(),
+        "weight_shards": len(files),
+        "broken_weight_shards": broken,
+        "weight_bytes": sum(path.stat().st_size for path in files if path.is_file()),
+        "lm_eval": importlib.metadata.version("lm-eval"),
+        "transformers": transformers.__version__,
+    }
+    print(json.dumps(report), flush=True)
+    return report
 
 
 @app.function(image=image, timeout=24 * 60 * 60, volumes=volumes)

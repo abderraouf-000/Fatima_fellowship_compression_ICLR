@@ -1,0 +1,43 @@
+{
+  "scope": "First 64 GSM8K test questions; 50% pruning masks; newly generated responses, not recovered historical responses",
+  "sample_count": 64,
+  "method_results": {
+    "reap": {
+      "strict_correct": 58,
+      "flexible_correct": 57,
+      "strict_only": 1,
+      "flexible_only": 0,
+      "both_correct": 57,
+      "both_incorrect": 6,
+      "grade_disagreement_ids": [53]
+    },
+    "replaceability_only": {
+      "strict_correct": 58,
+      "flexible_correct": 46,
+      "strict_only": 12,
+      "flexible_only": 0,
+      "both_correct": 46,
+      "both_incorrect": 6,
+      "grade_disagreement_ids": [0, 4, 7, 15, 22, 25, 26, 32, 41, 43, 53, 63]
+    }
+  },
+  "paired": {
+    "strict_match": {
+      "both_correct": 56,
+      "reap_only": 2,
+      "replaceability_only": 2,
+      "both_incorrect": 4
+    },
+    "flexible_extract": {
+      "both_correct": 44,
+      "reap_only": 13,
+      "replaceability_only": 2,
+      "both_incorrect": 5
+    }
+  },
+  "manual_response_inspection": {
+    "replaceability_strict_only_with_correct_answer_marker_and_trailing_text": 12,
+    "reap_strict_only_with_correct_answer_marker_and_trailing_text": 1,
+    "stop_reason_available": false
+  }
+}

@@ -82,18 +82,22 @@ def validate_model_config(config: Any) -> None:
         raise ValueError(f"unexpected model architecture: {observed}; expected {expected}")
 
 
-def load_model_and_tokenizer() -> tuple[Any, Any]:
+def load_model_and_tokenizer(
+    model_revision: str | None = None, model_path: str | Path | None = None
+) -> tuple[Any, Any]:
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
-    tokenizer = AutoTokenizer.from_pretrained(MODEL_ID)
+    source = str(model_path) if model_path is not None else MODEL_ID
+    tokenizer = AutoTokenizer.from_pretrained(source, revision=model_revision)
     if tokenizer.pad_token_id is None:
         tokenizer.pad_token_id = tokenizer.eos_token_id
     model = AutoModelForCausalLM.from_pretrained(
-        MODEL_ID,
+        source,
         torch_dtype=torch.bfloat16,
         device_map={"": 0},
         low_cpu_mem_usage=True,
         attn_implementation="sdpa",
+        revision=model_revision,
     ).eval()
     validate_model_config(model.config)
     return model, tokenizer
