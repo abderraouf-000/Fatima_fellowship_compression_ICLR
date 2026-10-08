@@ -7,10 +7,38 @@ from src.adapters.CompressionConfig import CompressionConfig
 import torch
 
 
+
+
+def get_verification_batch(
+    vocab_size: int,
+    num_samples: int = 8,
+    seq_len: int = 128,
+    seed: int = 0,
+    device: str = "cpu",
+) -> torch.Tensor:
+    """
+    Random token ids for verifying masked-vs-physical pruning equivalence.
+    Any input works here since the check is a pure numerics comparison
+    (masked softmax == softmax over rows physically removed), not a
+    behavioral/quality check.
+    """
+    g = torch.Generator(device="cpu").manual_seed(seed)
+    return torch.randint(
+        low=0, high=vocab_size, size=(num_samples, seq_len), generator=g
+    ).to(device)
+
+
+
+
+
+
+
+
 def create_experiment_directories(
     output_root: str,
     dataset: str,
     experiment_name: str,
+    dataset_directory_name: str | None = None,
 ):
     """
     Create the directory structure for one experiment.
@@ -21,7 +49,11 @@ def create_experiment_directories(
         Paths to the main experiment directories.
     """
 
-    experiment_dir = Path(output_root) / dataset / experiment_name
+    experiment_dir = (
+        Path(output_root)
+        / (dataset_directory_name or dataset)
+        / experiment_name
+    )
 
     directories = {
         "root": experiment_dir,

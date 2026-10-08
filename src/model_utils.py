@@ -118,7 +118,7 @@ def save_compressed_model(
     else:
         model.config.mask_path = None
 
-    model.config.torch_dtype = "float16"
+    # model.config.torch_dtype = "float16"
     model.config.dtype = "float16"
 
     logger.info(f"params.dtype = {next(model.parameters()).dtype}")

@@ -9,8 +9,68 @@ from datasets import load_dataset, concatenate_datasets
 
 
 import random
+from collections.abc import Sequence
 
 logger = logging.getLogger("UnluckyExpert")
+
+
+def parse_calibration_mixture(spec: str) -> list[tuple[str, float]]:
+    """Parse ``dataset:percentage`` entries used for mixed calibration."""
+    entries = [entry.strip() for entry in spec.split(",") if entry.strip()]
+    if len(entries) < 2:
+        raise ValueError(
+            "A calibration mixture must contain at least two entries, "
+            "for example 'alpaca:20,gsm8k:30'."
+        )
+
+    mixture: list[tuple[str, float]] = []
+    for entry in entries:
+        try:
+            dataset, ratio_text = entry.rsplit(":", 1)
+            ratio = float(ratio_text.rstrip("%"))
+        except ValueError as error:
+            raise ValueError(
+                f"Invalid calibration mixture entry {entry!r}; "
+                "expected dataset:percentage."
+            ) from error
+        dataset = dataset.strip()
+        if not dataset or ratio <= 0:
+            raise ValueError(
+                f"Calibration mixture entries must have a non-empty dataset "
+                f"and a positive percentage: {entry!r}"
+            )
+        mixture.append((dataset, ratio))
+
+    total = sum(ratio for _, ratio in mixture)
+    if not math.isclose(total, 100.0, rel_tol=0.0, abs_tol=1e-6):
+        raise ValueError(
+            f"Calibration mixture percentages must sum to 100, got {total:g}."
+        )
+    return mixture
+
+
+def calibration_mixture_name(spec: str) -> str:
+    """Return a filesystem-safe, deterministic name for a calibration mixture."""
+    mixture = parse_calibration_mixture(spec)
+    return "__".join(
+        f"{dataset}_{ratio:g}".replace("%", "pct") for dataset, ratio in mixture
+    )
+
+
+def _mixture_sample_counts(
+    calib_size: int, mixture: Sequence[tuple[str, float]]
+) -> list[int]:
+    if calib_size <= 0:
+        raise ValueError(f"calib_size must be positive, got {calib_size}")
+    exact_counts = [calib_size * ratio / 100.0 for _, ratio in mixture]
+    counts = [math.floor(count) for count in exact_counts]
+    for index in sorted(
+        range(len(counts)),
+        key=lambda i: exact_counts[i] - counts[i],
+        reverse=True,
+    )[: calib_size - sum(counts)]:
+        counts[index] += 1
+    return counts
 
 
 def load_c4(tokenizer, texts, n_samples):
@@ -38,6 +98,28 @@ def load_calibration_texts(
     include_answers=False,
     include_question=True,
 ):
+    if "," in dataset:
+        mixture = parse_calibration_mixture(dataset)
+        sample_counts = _mixture_sample_counts(calib_size, mixture)
+        mixed_batches = []
+        for (mixture_dataset, _), sample_count in zip(mixture, sample_counts):
+            if sample_count == 0:
+                continue
+            mixed_batches.extend(
+                load_calibration_texts(
+                    calib_size=sample_count,
+                    model=model,
+                    tokenizer=tokenizer,
+                    batch_size=batch_size,
+                    dataset=mixture_dataset,
+                    include_answers=include_answers,
+                    include_question=include_question,
+                )
+            )
+        if not mixed_batches:
+            raise ValueError("Calibration mixture produced no samples.")
+        return mixed_batches
+
     ## MATHEMATICAL REASONING
 
     if dataset == "GSM8K":
@@ -491,14 +573,19 @@ def load_alpaca_texts(
     if dataset_type == "alpaca":
         dataset = load_dataset("tatsu-lab/alpaca", split="train")
 
+
+
     elif dataset_type == "codealpaca":
         dataset = load_dataset(
-            "json",
-            data_files={
-                "train": "src/calibration_datasets/custom_calibrations/alpacaCoding_prose_answers.json"
-            },
-            split="train",
+"sahil2801/CodeAlpaca-20k", split="train"
         )
+        # dataset = load_dataset(
+        #     "json",
+        #     data_files={
+        #         "train": "src/calibration_datasets/custom_calibrations/alpacaCoding_prose_answers.json"
+        #     },
+        #     split="train",
+        # )
 
     elif dataset_type == "codealpaca_prose":
         dataset = load_dataset(

@@ -11,6 +11,7 @@ import torch
 from src.mc_eval import evaluate_model
 from src.model_utils import start_memory_usage_worker
 from src.calibration import load_calibs
+from src.eval import calibration_mixture_name
 from src.visualizers.visualize_utils import run_visualizations
 import transformers.modeling_utils as tm
 from argparse import Namespace
@@ -32,6 +33,12 @@ def _get_pruning_scores(
         "reap_score": statistics["scores"],
         "hope_score": statistics["hope_score"],
         "hope_score_add": statistics["hope_score_add"],
+        "hope_score_add_unnormalized": statistics[
+            "hope_score_add_unnormalized"
+        ],
+        "hope_score_add_balanced_10pct": statistics[
+            "hope_score_add_balanced_10pct"
+        ],
         "new_reap_score": statistics["new_scores"],
         "new_reap_score_add": statistics["new_scores_add"],
         "new_reap_score_add_squarednorm_invertcosine": statistics[
@@ -281,7 +288,10 @@ def _iteratively_prune_experts(
                 adapter=adapter,
                 n_samples=config.calib_size,
                 batch_size=config.calibs_batch_size,
-                dataset=adapter.config.dataset,
+                dataset=(
+                    adapter.config.calibration_mixture
+                    or adapter.config.dataset
+                ),
                 target_layers=target_layers,
                 include_answers=adapter.config.include_answers,
             )
@@ -405,6 +415,7 @@ def _iteratively_prune_experts(
                         "iteration": iteration,
                         "layer_idx": layer_idx,
                         "pruning_strategy": config.pruning_strategy,
+
                         "scores": {
                             "replacement_aware_new_reap_score_add_squarednorm_invertcosine": statistics[
                                 "replacement_aware_new_reap_score_add_squarednorm_invertcosine"
@@ -416,6 +427,7 @@ def _iteratively_prune_experts(
                                 "new_score_add_squarednorm_cosine"
                             ].detach().cpu().clone(),
                         },
+                        
                         "experts_to_prune": sorted(experts_to_prune),
                     },
                     subspace_explainability_dirs["reap_statistics"]
@@ -542,6 +554,11 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         output_root=config.output_dir,
         dataset=config.dataset,
         experiment_name=config.experiment_name,
+        dataset_directory_name=(
+            calibration_mixture_name(config.calibration_mixture)
+            if config.calibration_mixture
+            else config.dataset
+        ),
     )
 
     plot_layers = PLOT_LAYERS
@@ -581,7 +598,10 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 ) as f:
                     results = json.load(f)
                     print(f"Previous evaluation results for {file}:")
-                    print(json.dumps(results.get("results", {}), indent=4))
+                    if "mmlu" in results.get("results", {}):
+                        print(f"✅ MMLU results: {results['results']['mmlu']}")
+                    else:
+                        print(json.dumps(results.get("results", {}), indent=4))
 
 
 
@@ -794,6 +814,16 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 map_location="cpu",
             )["hope_score_add"].float()
 
+            hope_scores_add_unnormalized = torch.load(
+                reap_statistics_path,
+                map_location="cpu",
+            )["hope_score_add_unnormalized"].float()
+
+            hope_scores_add_balanced_10pct = torch.load(
+                reap_statistics_path,
+                map_location="cpu",
+            )["hope_score_add_balanced_10pct"].float()
+
             new_reap_scores_add = torch.load(
                 reap_statistics_path,
                 map_location="cpu",
@@ -842,6 +872,24 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 f"{pruned_layer_idx}: "
                 f"routing={normalized_routing_score.shape}, "
                 f"HOPE (add)={hope_scores_add.shape}"
+            )
+
+            assert (
+                hope_scores_add_unnormalized.shape
+                == normalized_routing_score.shape
+            ), (
+                f"Shape mismatch at layer {pruned_layer_idx}: "
+                f"HOPE (add unnormalized)="
+                f"{hope_scores_add_unnormalized.shape}"
+            )
+
+            assert (
+                hope_scores_add_balanced_10pct.shape
+                == normalized_routing_score.shape
+            ), (
+                f"Shape mismatch at layer {pruned_layer_idx}: "
+                f"HOPE (add balanced 10%)="
+                f"{hope_scores_add_balanced_10pct.shape}"
             )
 
             assert new_reap_scores_add_squarednorm_invertcosine.shape == normalized_routing_score.shape, (
@@ -893,6 +941,14 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 experts_scores = hope_scores_add
                 score_description = "hope_score_add"
 
+            elif config.pruning_strategy == "hope_score_add_unnormalized":
+                experts_scores = hope_scores_add_unnormalized
+                score_description = "hope_score_add_unnormalized"
+
+            elif config.pruning_strategy == "hope_score_add_balanced_10pct":
+                experts_scores = hope_scores_add_balanced_10pct
+                score_description = "hope_score_add_balanced_10pct"
+
             elif config.pruning_strategy == "new_reap_score":
                 experts_scores = new_reap_scores
                 score_description = "new_reap_score"
@@ -935,8 +991,6 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 experts_scores = normalized_routing_score
 
                 score_description = "normalized_routing_score"
-
-
 
 
             n_experts_to_prune = int(adapter.n_experts * config.compression_ratio);
@@ -994,6 +1048,9 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                     experts_to_prune,
                     pruned_layer_idx,
                 );
+
+                
+                
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
 
@@ -1043,7 +1100,10 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 adapter=adapter,
                 n_samples=config.calib_size,
                 batch_size=config.calibs_batch_size,
-                dataset=adapter.config.dataset,
+                dataset=(
+                    adapter.config.calibration_mixture
+                    or adapter.config.dataset
+                ),
                 target_layers=target_layers,
                 include_answers=adapter.config.include_answers,
             )
@@ -1096,7 +1156,10 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 adapter=adapter,
                 n_samples=config.calib_size,
                 batch_size=config.calibs_batch_size,
-                dataset=adapter.config.dataset,
+                dataset=(
+                    adapter.config.calibration_mixture
+                    or adapter.config.dataset
+                ),
                 target_layers=target_layers,
                 include_answers=adapter.config.include_answers,
             )

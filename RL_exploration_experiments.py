@@ -87,20 +87,23 @@ def run_olmoe():
     print("Starting OLMoE-1B-7B-0924-Instruct experiment")
     print("=" * 70)
 
-    # import shutil
-    # from pathlib import Path
+    import shutil
+    from pathlib import Path
 
-    # plots_dir = Path(
-    #     "/outputs/OLMoE_saving/GSM8K/"
-    #     "iterative_new_reap_score_add_squarednorm_invertcosine_replacement_aware_high_scale_new_5"
-    # )
+    plots_dir = Path(
+        "/outputs/OLMoE_saving/GSM8K/"
+        "Theoretical_formulation_of_subspace_explainability_reap_score_2"
+    )
 
-    # if plots_dir.exists():
-    #     print(f"Deleting existing directory: {plots_dir}")
-    #     shutil.rmtree(plots_dir)
-    #     print("✔ Directory deleted")
-    # else:
-    #     print(f"Directory does not exist: {plots_dir}")
+    if plots_dir.exists():
+
+        print(f"Deleting existing directory: {plots_dir}")
+        shutil.rmtree(plots_dir)
+        print("✔ Directory deleted");
+    
+    else:
+
+        print(f"Directory does not exist: {plots_dir}")
     
 
 
@@ -112,9 +115,9 @@ def run_olmoe():
         #     "Description": "Iterative pruning with recalculated REAP scores",
         #     "prune_experts": False,
         #     "iterative_pruning": False,
-        #     "experts_per_iteration": 16,
+        #     "experts_per_iteration": 4,
         #     "pruning_checkpoint_iteration": 16,
-        #     "experiment_name": "iterative_new_reap_score_add_squarednorm_invertcosine_replacement_aware_high_scale_new_7",
+        #     "experiment_name": "replacement_aware_experimentation_high_scale",
         #     "extrinsic_eval": False,
         #     "subspace_explainability_calculation": True,
         #     "layer_idx_to_prune": 0,
@@ -249,9 +252,11 @@ def run_olmoe():
 
     evaluation_strategies = [
         # "hope_score",
+        "hope_score_add_unnormalized",
+        # "hope_score_add_balanced_10pct",
         "least_frequency",
-        # "reap_score",
-        # "hope_score_add",
+        "hope_score_add",
+        "reap_score",
     ];
 
     EXPERIMENTS.extend(
@@ -261,7 +266,7 @@ def run_olmoe():
             "iterative_pruning": False,
             "experts_per_iteration": 16,
             "pruning_checkpoint_iteration": 16,
-            "experiment_name": "iterative_new_reap_score_add_squarednorm_invertcosine_replacement_aware_high_scale_new_7",
+            "experiment_name": "replacement_aware_experimentation_high_scale",
             "extrinsic_eval": True,
             "subspace_explainability_calculation": False,
             "layer_idx_to_prune": 0,
@@ -275,14 +280,16 @@ def run_olmoe():
         for strategy in evaluation_strategies
     )
 
+
+
+
+
+
+
     # iterative_evaluation_strategies = [
     #     "replacement_aware_new_reap_score_add_squarednorm_invertcosine",
     #     "new_reap_score_add_squarednorm_invertcosine",
     #     "new_reap_score_add_squarednorm_cosine",
-    #     "new_reap_score_minus",
-    #     "new_reap_score_add_squarednorm_invertcosine_minus",
-    #     "AI_proposed_new_REAP_score",
-    #     "AI_proposed_parallelism_REAP_score",
     # ]
 
 
@@ -297,9 +304,9 @@ def run_olmoe():
     #         "Description": f"Iterative pruning evaluation: {strategy}",
     #         "prune_experts": True,
     #         "iterative_pruning": True,
-    #         "experts_per_iteration": 16,
-    #         "pruning_checkpoint_iteration": 16,
-    #         "experiment_name": "iterative_new_reap_score_add_squarednorm_invertcosine_replacement_aware_high_scale_new_2",
+    #         "experts_per_iteration": 4,
+    #         "pruning_checkpoint_iteration": 4,
+    #         "experiment_name": "iterative_new_reap_score_add_squarednorm_invertcosine_replacement_aware_high_scale_new_7_replacement_aware",
     #         "extrinsic_eval": True,
     #         "subspace_explainability_calculation": False,
     #         "layer_idx_to_prune": 0,
@@ -322,6 +329,10 @@ def run_olmoe():
     # calibration_datasets = ["GSM8K", "gsm8k_prose", "alpaca", "CodeAlpaca"];
 
     calibration_datasets = ["GSM8K"]
+    # Set this to entries such as "alpaca:20,gsm8k:30,CodeAlpaca:50"
+    # to run a mixed calibration. Leave empty to use calibration_datasets.
+    calibration_mixtures = ["alpaca:30,GSM8K:35,CodeAlpaca:35",]
+
     # calibration_datasets = ["GSM8K", "CodeAlpaca"];
     # calibration_datasets = ["GSM8K"]
     # calibration_datasets = ["GSM8K", "alpaca", "CodeAlpaca"];
@@ -329,13 +340,19 @@ def run_olmoe():
     # task_eval_datasets = ["aime"]
     # task_eval_datasets = ["mathqa"]
     # task_eval_datasets = ["aime"]
-    task_eval_datasets = ["humaneval"]
+    task_eval_datasets = ["mbpp"]
 
-    task_eval_limits = [0.2];
+    task_eval_limits = [None];
     # task_eval_limits = [None];
 
+    calibration_runs = (
+        [(f"mixture_{index}", mixture) for index, mixture in enumerate(calibration_mixtures)]
+        if calibration_mixtures
+        else [(dataset, "") for dataset in calibration_datasets]
+    )
+
     for experiment in EXPERIMENTS:
-        for i, calibration_data in enumerate(calibration_datasets):
+        for i, (calibration_data, calibration_mixture) in enumerate(calibration_runs):
             command = [
                 sys.executable,
                 "-m",
@@ -357,7 +374,7 @@ def run_olmoe():
                 "--dataset",
                 calibration_data,
                 "--eval_task",
-                task_eval_datasets[i],
+                task_eval_datasets[i % len(task_eval_datasets)],
                 "--compression_ratio",
                 str(experiment["compression_ratio"]),
                 "--layer_idx_to_prune",
@@ -387,11 +404,12 @@ def run_olmoe():
 
 
 
-            if task_eval_limits[i] is not None:
+            eval_limit = task_eval_limits[i % len(task_eval_limits)]
+            if eval_limit is not None:
                 command.extend(
                     [
                         "--eval_size_limit",
-                        str(task_eval_limits[i]),
+                        str(eval_limit),
                     ]
                 )
 
@@ -425,6 +443,8 @@ def run_olmoe():
 
             if experiment.get("calibrate"):
                 command.append("--calibrate")
+            if calibration_mixture:
+                command.extend(["--calibration_mixture", calibration_mixture])
             if experiment.get("normalize_explainability_scores"):
                 command.append("--normalize_explainability_scores")
 
