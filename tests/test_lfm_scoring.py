@@ -305,3 +305,95 @@ def test_finite_tampering_and_wrong_model_revision_are_rejected(model, inputs):
         build_pruning_masks(model, stats, "energy", 0.25, expected_provenance=PROVENANCE)
     with pytest.raises(ValueError, match="loaded model revision"):
         collector(model)
+
+
+@pytest.mark.parametrize("strategy", ["reap", "replaceability_only"])
+@pytest.mark.parametrize("batch_size", [1, 2])
+def test_pruned_cached_generation_excludes_removed_experts_and_restores_exactly(model, inputs, strategy, batch_size):
+    """Exercise both convolution-state and attention-KV cached decode paths."""
+    prompt = inputs[:batch_size]
+    score_collector = collector(model)
+    score_collector.collect_batch("calibration", input_ids=inputs)
+    masks = build_pruning_masks(model, score_collector.finalize(), strategy, 0.5, expected_provenance=PROVENANCE)
+    assert all(len(removed) == 4 for removed in masks.values())
+    blocks = {index: model.model.layers[index].feed_forward for index in masks}
+    native_routers = {index: block.route_tokens_to_experts for index, block in blocks.items()}
+    config_before = copy.deepcopy(model.config.to_dict())
+    generation_config_before = copy.deepcopy(model.generation_config.to_dict())
+    weights_before = {name: value.detach().clone() for name, value in model.state_dict().items()}
+    generation_args = dict(
+        input_ids=prompt,
+        attention_mask=torch.ones_like(prompt),
+        use_cache=True,
+        do_sample=False,
+        max_new_tokens=4,
+        # Explicitly disable early EOS so every test exercises cached decoding.
+        eos_token_id=None,
+        pad_token_id=0,
+        return_dict_in_generate=True,
+        output_logits=True,
+    )
+    with torch.inference_mode():
+        native = model.generate(**generation_args)
+    assert native.sequences.shape == (batch_size, prompt.shape[1] + 4)
+    assert len(native.logits) == 4
+    assert model.config.to_dict() == config_before
+    assert model.generation_config.to_dict() == generation_config_before
+
+    observed_expert_rows = {index: [] for index in blocks}
+    observed_sequence_lengths = []
+    observed_cache_lengths = []
+    handles = []
+
+    def expert_check(index):
+        def observe(experts, args):
+            hidden, selected, routing_weights = args
+            assert selected.shape == (hidden.shape[0], model.config.num_experts_per_tok)
+            assert routing_weights.shape == selected.shape
+            assert torch.isfinite(hidden).all()
+            assert torch.isfinite(routing_weights).all()
+            assert (routing_weights >= 0).all()
+            assert not any((selected == expert).any() for expert in masks[index])
+            observed_expert_rows[index].append(hidden.shape[0])
+        return observe
+
+    def model_check(module, args, kwargs, output):
+        token_ids = kwargs.get("input_ids", args[0] if args else None)
+        assert token_ids is not None
+        assert torch.isfinite(output.logits).all()
+        assert output.past_key_values is not None
+        observed_sequence_lengths.append(token_ids.shape[1])
+        # Layer1 is a real attention layer; its KV cache must grow each step.
+        observed_cache_lengths.append(output.past_key_values.get_seq_length(1))
+
+    try:
+        with apply_lfm_pruning(model, masks):
+            for index, block in blocks.items():
+                handles.append(block.experts.register_forward_pre_hook(expert_check(index)))
+            handles.append(model.register_forward_hook(model_check, with_kwargs=True))
+            with torch.inference_mode():
+                pruned = model.generate(**generation_args)
+            assert pruned.sequences.shape == native.sequences.shape
+            assert len(pruned.logits) == 4
+            assert all(torch.isfinite(logits).all() for logits in pruned.logits)
+            assert observed_sequence_lengths == [prompt.shape[1], 1, 1, 1]
+            assert observed_cache_lengths == list(range(prompt.shape[1], prompt.shape[1] + 4))
+            for rows in observed_expert_rows.values():
+                assert rows == [prompt.numel(), batch_size, batch_size, batch_size]
+            assert model.config.to_dict() == config_before
+            assert model.generation_config.to_dict() == generation_config_before
+    finally:
+        for handle in handles:
+            handle.remove()
+
+    assert all(block.route_tokens_to_experts == native_routers[index] for index, block in blocks.items())
+    assert all(not hasattr(block, "_mixed_domain_pruning_mask") for block in blocks.values())
+    assert model.config.to_dict() == config_before
+    assert model.generation_config.to_dict() == generation_config_before
+    for name, value in model.state_dict().items():
+        torch.testing.assert_close(value, weights_before[name], rtol=0, atol=0)
+    with torch.inference_mode():
+        restored = model.generate(**generation_args)
+    torch.testing.assert_close(restored.sequences, native.sequences, rtol=0, atol=0)
+    for original, restored_logits in zip(native.logits, restored.logits):
+        torch.testing.assert_close(restored_logits, original, rtol=0, atol=0)

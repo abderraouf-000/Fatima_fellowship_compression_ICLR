@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "status": "preflight_only_not_launch_authorization",
+  "status": "calibration_ready_evaluation_protocol_pending",
   "handoff_commit": "35e44a83d5b957fa7a3be79b8d3be98831d1c485",
   "model_id": "LiquidAI/LFM2.5-24B-A2B",
   "model_revision": "1769516ac588c4c558089c94f27d96b0dc67b183",
@@ -32,7 +32,7 @@
     "truncations_must_be_reported": true,
     "warning": "Candidate strategies and ratios are not authorization to launch a full matrix. Match settings across methods; do not claim reproduction of model-card scores."
   },
-  "budget": {"total_incremental_limit_usd": 200, "safety_reserve_usd": 20, "cloud_enforcement_verified": false},
+  "budget": {"total_incremental_limit_usd": 200, "safety_reserve_usd": 20, "cloud_enforcement_verified": true},
   "provenance": {
     "model_metadata": "https://huggingface.co/api/models/LiquidAI/LFM2.5-24B-A2B",
     "note": "Dataset/model commits are newly pinned for our prospective experiment, not recovered identities of collaborator historical runs. Mixture formatting intentionally follows the received code and will be inspected with the LFM tokenizer before paid calibration."
