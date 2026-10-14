@@ -9,7 +9,7 @@ def load_reap_statistics(reap_dir, layer_idx):
     """Returns (reap_scores, reap_norms) for one layer."""
     path = Path(reap_dir) / f"expert_reap_statistics_{layer_idx}.pt"
     stats = torch.load(path, map_location="cpu")
-    return stats["scores"].float(), stats['new_scores'].float(), stats['new_scores_add'].float(), stats["norms"]
+    return stats["scores"].float(), stats["new_scores"].float(), stats["norms"]
 
 
 def load_gate_logits(gate_logits_dir, layer_idx):
@@ -510,7 +510,9 @@ def analyze_layer(
 
     plots_dir = dirs["plots"]
 
-    reap_scores, reap_new_scores, reap_new_scores_add, reap_norms = load_reap_statistics(dirs["reap_statistics"], layer_idx)
+    reap_scores, reap_new_scores, reap_norms = load_reap_statistics(
+        dirs["reap_statistics"], layer_idx
+    )
 
     gate_logits = load_gate_logits(dirs["gate_logits"], layer_idx)
 
@@ -539,7 +541,10 @@ def analyze_layer(
     )
 
 
-    for reap_score_name,reap_scores_to_plot in ("REAP Original", reap_scores), ("NEW REAP MULTIPLIED", reap_new_scores), ("NEW REAP ADDED", reap_new_scores_add):
+    for reap_score_name, reap_scores_to_plot in (
+        ("REAP Original", reap_scores),
+        ("NEW REAP", reap_new_scores),
+    ):
 
         reap_plot_specs = [
             (

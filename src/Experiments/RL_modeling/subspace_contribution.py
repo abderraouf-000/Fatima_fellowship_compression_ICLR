@@ -1,6 +1,37 @@
 import torch
 
 
+
+
+
+
+def cosine_explained_ratio(
+    MLP_activations: torch.Tensor,
+    Expert_activations: torch.Tensor,
+    weights: torch.Tensor = None,
+):
+    if weights is not None:
+        Expert_activations = Expert_activations * weights.unsqueeze(1)
+        
+    # Token-wise dot product (E_t . M_t)
+    dot_products = torch.sum(Expert_activations * MLP_activations, dim=-1) # (N,)
+    
+    # Total MLP energy
+    total_energy = torch.sum(MLP_activations ** 2)
+    
+    # Explained alignment score
+    explained_score = torch.sum(dot_products) / (total_energy + 1e-12)
+    return explained_score
+
+
+
+
+
+
+
+
+
+
 def activation_subspace_explained(
     MLP_activations: torch.Tensor,
     Expert_activations: torch.Tensor,

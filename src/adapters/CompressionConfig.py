@@ -42,6 +42,8 @@ class CompressionConfig:
     experiment_name: str = "default_experiment"
 
     dataset: str = ""
+    # Comma-separated entries such as "alpaca:20,gsm8k:30".
+    calibration_mixture: str = ""
 
     eval_task: str = ""
 
@@ -76,6 +78,10 @@ class CompressionConfig:
 
     _FIELD_HELP = {
         "order": "mlp,qk,vo  -- <method>,<method>,<method>",
+        "calibration_mixture": (
+            "Comma-separated dataset:percentage entries summing to 100, "
+            "for example alpaca:20,gsm8k:30,CodeAlpaca:50"
+        ),
     }
 
     @classmethod

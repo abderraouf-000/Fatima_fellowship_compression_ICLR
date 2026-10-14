@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 
 from src.adapters.OLMoEAdapter import CustomSparseMoEBlock, drop_experts_in_layer
+from src.adapters.QwenMoEAdapter import Qwen3MoeCustomSparseMoeBlock
 from src.main_utilities import create_experiment_directories, get_verification_batch
 
 import torch
@@ -21,6 +22,20 @@ from src.model_utils import (
 )
 
 
+def _print_previous_evaluation_results(metrics_directory: Path) -> None:
+    """Print result files already present before starting an evaluation."""
+    for file in sorted(metrics_directory.iterdir()):
+        if file.suffix != ".json":
+            continue
+        with file.open(encoding="utf-8") as results_file:
+            results = json.load(results_file)
+        print(f"Previous evaluation results for {file.name}:")
+        if "mmlu" in results.get("results", {}):
+            print(f"✅ MMLU results: {results['results']['mmlu']}")
+        else:
+            print(json.dumps(results.get("results", {}), indent=4))
+
+
 
 def _get_pruning_scores(
     strategy,
@@ -36,20 +51,7 @@ def _get_pruning_scores(
         "hope_score_add_unnormalized": statistics[
             "hope_score_add_unnormalized"
         ],
-        "hope_score_add_balanced_10pct": statistics[
-            "hope_score_add_balanced_10pct"
-        ],
         "new_reap_score": statistics["new_scores"],
-        "new_reap_score_add": statistics["new_scores_add"],
-        "new_reap_score_add_squarednorm_invertcosine": statistics[
-            "new_score_add_squarednorm_invertcosine"
-        ],
-        "new_reap_score_add_squarednorm_cosine": statistics[
-            "new_score_add_squarednorm_cosine"
-        ],
-        "replacement_aware_new_reap_score_add_squarednorm_invertcosine": statistics[
-            "replacement_aware_new_reap_score_add_squarednorm_invertcosine"
-        ],
         "least_frequency": selection_frequency,
         "most_frequency": -selection_frequency,
         "least_routing_score": routing_probs.mean(dim=0),
@@ -122,12 +124,6 @@ calibration_datasets = ["GSM8K", "gsm8k_prose", "alpaca", "CodeAlpaca"]
 
 # OLMoE routes each token to the top-K experts out of the full expert pool.
 NUM_EXPERTS_PER_TOKEN = 8
-
-ITERATIVE_SCORE_STRATEGIES = {
-    "replacement_aware_new_reap_score_add_squarednorm_invertcosine",
-    "new_reap_score_add_squarednorm_invertcosine",
-    "new_reap_score_add_squarednorm_cosine",
-}
 
 # Number of decoder layers processed per calibration/statistics batch.
 LAYERS_PER_STEP = 48
@@ -388,52 +384,6 @@ def _iteratively_prune_experts(
                     subspace_explainability_dirs["reap_statistics"]
                     / f"expert_reap_statistics_{layer_idx}.pt",
                 )
-            if config.pruning_strategy in ITERATIVE_SCORE_STRATEGIES:
-                iterative_score_vectors = {
-                    strategy_name: statistics[score_key].detach().cpu().clone()
-                    for strategy_name, score_key in {
-                        "replacement_aware_new_reap_score_add_squarednorm_invertcosine": "replacement_aware_new_reap_score_add_squarednorm_invertcosine",
-                        "new_reap_score_add_squarednorm_invertcosine": "new_score_add_squarednorm_invertcosine",
-                        "new_reap_score_add_squarednorm_cosine": "new_score_add_squarednorm_cosine",
-                    }.items()
-                }
-                torch.save(
-                    {
-                        "gate_logits": gate_logits_layer if iteration == 1 else None,
-                        "reap_statistics": statistics,
-                        "iterative_score_vectors": iterative_score_vectors,
-                        "selection_frequency": selection_frequency.detach().cpu(),
-                        "experts_to_prune": sorted(experts_to_prune),
-                    },
-                    subspace_explainability_dirs["reap_statistics"]
-                    / f"iter_{iteration}_layer_{layer_idx}_{config.experts_per_iteration}_per_iteration.pt",
-                )
-
-            if config.pruning_strategy in ITERATIVE_SCORE_STRATEGIES:
-                torch.save(
-                    {
-                        "iteration": iteration,
-                        "layer_idx": layer_idx,
-                        "pruning_strategy": config.pruning_strategy,
-
-                        "scores": {
-                            "replacement_aware_new_reap_score_add_squarednorm_invertcosine": statistics[
-                                "replacement_aware_new_reap_score_add_squarednorm_invertcosine"
-                            ].detach().cpu().clone(),
-                            "new_reap_score_add_squarednorm_invertcosine": statistics[
-                                "new_score_add_squarednorm_invertcosine"
-                            ].detach().cpu().clone(),
-                            "new_reap_score_add_squarednorm_cosine": statistics[
-                                "new_score_add_squarednorm_cosine"
-                            ].detach().cpu().clone(),
-                        },
-                        
-                        "experts_to_prune": sorted(experts_to_prune),
-                    },
-                    subspace_explainability_dirs["reap_statistics"]
-                    / f"iterative_scores_iter_{iteration}_layer_{layer_idx}.pt",
-                )
-
         if not pruned_by_layer:
             raise RuntimeError(
                 "Iterative pruning made no progress; all candidate experts "
@@ -565,7 +515,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
     eval_args = Namespace(
         model=None,
-        batch_size=1,
+        batch_size=8,
         pruned_layer=layer_idx_to_prune if config.prune_experts else None,
         tasks=[config.eval_task],
         limit=config.eval_size_limit,
@@ -591,17 +541,9 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
     if config.extrinsic_eval:
         ### Display previous evaluation results, they are json files, just extract the key "results"
-        for file in os.listdir(subspace_explainability_dirs["metrics_pruned"]):
-            if file.endswith(".json"):
-                with open(
-                    subspace_explainability_dirs["metrics_pruned"] / file, "r"
-                ) as f:
-                    results = json.load(f)
-                    print(f"Previous evaluation results for {file}:")
-                    if "mmlu" in results.get("results", {}):
-                        print(f"✅ MMLU results: {results['results']['mmlu']}")
-                    else:
-                        print(json.dumps(results.get("results", {}), indent=4))
+        _print_previous_evaluation_results(
+            subspace_explainability_dirs["metrics_pruned"]
+        )
 
 
 
@@ -639,7 +581,11 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         for layer_idx in range(n_layers):
             moe_block = model.model.layers[layer_idx].mlp
 
-            moe_block.__class__ = CustomSparseMoEBlock
+            moe_block.__class__ = (
+                Qwen3MoeCustomSparseMoeBlock
+                if adapter.arch == "qwen3_moe"
+                else CustomSparseMoEBlock
+            )
 
             adapter.replace_OMoEExperts(
                 layer_idx, saving_path=subspace_explainability_dirs, explainability_calculation_method=config.explainability_calculation_method
@@ -819,33 +765,6 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 map_location="cpu",
             )["hope_score_add_unnormalized"].float()
 
-            hope_scores_add_balanced_10pct = torch.load(
-                reap_statistics_path,
-                map_location="cpu",
-            )["hope_score_add_balanced_10pct"].float()
-
-            new_reap_scores_add = torch.load(
-                reap_statistics_path,
-                map_location="cpu",
-            )["new_scores_add"].float()
-
-            new_reap_scores_add_squarednorm_invertcosine = torch.load(
-                reap_statistics_path,
-                map_location="cpu",
-            )["new_score_add_squarednorm_invertcosine"].float()
-
-            new_reap_scores_add_squarednorm_cosine = torch.load(
-                reap_statistics_path,
-                map_location="cpu",
-            )["new_score_add_squarednorm_cosine"].float()
-
-
-            replacement_aware_new_reap_scores_add_squarednorm_invertcosine = torch.load(
-                reap_statistics_path,
-                map_location="cpu",
-            )["replacement_aware_new_reap_score_add_squarednorm_invertcosine"].float()
-
-
             assert reap_scores.shape == normalized_routing_score.shape, (
                 f"Shape mismatch at layer "
                 f"{pruned_layer_idx}: "
@@ -883,44 +802,6 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 f"{hope_scores_add_unnormalized.shape}"
             )
 
-            assert (
-                hope_scores_add_balanced_10pct.shape
-                == normalized_routing_score.shape
-            ), (
-                f"Shape mismatch at layer {pruned_layer_idx}: "
-                f"HOPE (add balanced 10%)="
-                f"{hope_scores_add_balanced_10pct.shape}"
-            )
-
-            assert new_reap_scores_add_squarednorm_invertcosine.shape == normalized_routing_score.shape, (
-                f"Shape mismatch at layer "
-                f"{pruned_layer_idx}: "
-                f"routing={normalized_routing_score.shape}, "
-                f"New REAP (add squared norm invert cosine)={new_reap_scores_add_squarednorm_invertcosine.shape}"
-            )
-
-            assert new_reap_scores_add_squarednorm_cosine.shape == normalized_routing_score.shape, (
-                f"Shape mismatch at layer "
-                f"{pruned_layer_idx}: "
-                f"routing={normalized_routing_score.shape}, "
-                f"New REAP (subtract squared norm cosine)={new_reap_scores_add_squarednorm_cosine.shape}"
-            )
-
-            assert replacement_aware_new_reap_scores_add_squarednorm_invertcosine.shape == normalized_routing_score.shape, (
-                f"Shape mismatch at layer "
-                f"{pruned_layer_idx}: "
-                f"routing={normalized_routing_score.shape}, "
-                "Replacement-aware REAP="
-                f"{replacement_aware_new_reap_scores_add_squarednorm_invertcosine.shape}"
-            )
-
-            assert new_reap_scores_add.shape == normalized_routing_score.shape, (
-                f"Shape mismatch at layer "
-                f"{pruned_layer_idx}: "
-                f"routing={normalized_routing_score.shape}, "
-                f"New REAP (add)={new_reap_scores_add.shape}"
-            )
-
             if config.pruning_strategy == "least_frequency":
                 experts_scores = normalized_frequency
                 score_description = "normalized_selection_frequency"
@@ -945,31 +826,9 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 experts_scores = hope_scores_add_unnormalized
                 score_description = "hope_score_add_unnormalized"
 
-            elif config.pruning_strategy == "hope_score_add_balanced_10pct":
-                experts_scores = hope_scores_add_balanced_10pct
-                score_description = "hope_score_add_balanced_10pct"
-
             elif config.pruning_strategy == "new_reap_score":
                 experts_scores = new_reap_scores
                 score_description = "new_reap_score"
-
-            elif config.pruning_strategy == "new_reap_score_add":
-                experts_scores = new_reap_scores_add
-                score_description = "new_reap_score_add"
-
-
-            elif config.pruning_strategy == "new_reap_score_add_squarednorm_invertcosine":
-                experts_scores = new_reap_scores_add_squarednorm_invertcosine
-                score_description = "new_reap_score_add_squarednorm_invertcosine"
-
-            elif config.pruning_strategy == "new_reap_score_add_squarednorm_cosine":
-                experts_scores = new_reap_scores_add_squarednorm_cosine
-                score_description = "new_reap_score_add_squarednorm_cosine"
-
-
-            elif config.pruning_strategy == "replacement_aware_new_reap_score_add_squarednorm_invertcosine":
-                experts_scores = replacement_aware_new_reap_scores_add_squarednorm_invertcosine
-                score_description = "replacement_aware_new_reap_score_add_squarednorm_invertcosine"
 
             elif config.pruning_strategy == "most_frequent_routing_score":
                 experts_scores = -normalized_routing_score
@@ -1070,6 +929,9 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         ]
 
         if config.extrinsic_eval and not config.subspace_explainability_calculation:
+            _print_previous_evaluation_results(
+                subspace_explainability_dirs["metrics_pruned"]
+            )
             evaluate_model(
                 args=eval_args,
                 model=model,
@@ -1236,8 +1098,6 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 )
                 print(f"reap_statistics['scores'].shape: {reap_statistics['scores'].shape}")
                 print(f"reap_statistics['new_scores'].shape: {reap_statistics['new_scores'].shape}")
-                print(f"reap_statistics['new_scores_add'].shape: {reap_statistics['new_scores_add'].shape}")
-                print(f"reap_statistics['new_score_add_squarednorm_invertcosine'].shape: {reap_statistics['new_score_add_squarednorm_invertcosine'].shape}")
 
                 reap_statistics_path = (
                     reap_statistics_dir / f"expert_reap_statistics_{layer_idx}.pt"

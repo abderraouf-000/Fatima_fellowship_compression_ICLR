@@ -1,0 +1,267 @@
+Metadata-Version: 2.4
+Name: modegpt
+Version: 0.2.0
+Summary: LLMs Compression Research Experiments
+Requires-Python: >=3.12
+Description-Content-Type: text/markdown
+Requires-Dist: accelerate>=1.11.0
+Requires-Dist: datasets>=4.4.1
+Requires-Dist: huggingface-hub>=0.36.0
+Requires-Dist: matplotlib>=3.10.8
+Requires-Dist: nbformat>=5.10.4
+Requires-Dist: numpy>=2.3.4
+Requires-Dist: optuna>=4.8.0
+Requires-Dist: plotly>=6.6.0
+Requires-Dist: psutil>=7.2.1
+Requires-Dist: safetensors>=0.6.2
+Requires-Dist: seaborn>=0.13.2
+Requires-Dist: tiktoken>=0.12.0
+Requires-Dist: torch==2.10.0
+Requires-Dist: transformers[torch]<6.0.0,>=5.0.0
+Requires-Dist: lm-eval @ git+https://github.com/EleutherAI/lm-evaluation-harness.git
+Requires-Dist: sympy
+Requires-Dist: math-verify
+Requires-Dist: antlr4-python3-runtime==4.11
+Provides-Extra: quantization
+Requires-Dist: llmcompressor>=0.10.0; extra == "quantization"
+
+# A code implemention of MoDeGPT
+
+This repository is a code implemention of [MoDeGPT](https://arxiv.org/abs/2408.09632) in ICLR 2025
+
+### 1. Set-up
+
+1. Clone this repository
+
+```bash
+git clone https://github.com/cbacary/MoDeGPT.git
+cd MoDeGPT
+```
+
+2. Install Package
+
+using `uv`:
+
+```Shell
+
+uv venv --python 3.12.6
+uv sync
+```
+
+### 2. Run compression
+
+See tests.sh for run example. See src/adapters/CompressionConfig.py for a full list of cli args.
+Each arg in CompressionConfig directly translates to a cli arg of the form `--dataset wikitext`
+
+Must do:
+
+```bash
+python -m src.run_modegpt [options]
+```
+
+## Useful options
+
+See `tests.sh` for useful examples on running Qwen models. You should simply be able to swap out the MODEL_NAME with a different supported model and be able to run.
+
+`--temp_storage_dir` - a directory to output the compressed versions of the layers. Ideally, point this to a location with fast read/write speeds.
+
+### 3. Quantize and evaluate a pruned Qwen MoE checkpoint
+
+The pruning run must first write a normal Hugging Face checkpoint. The
+saliency values in `src/scores.json` are used by pruning and are not a
+quantization calibration dataset. AWQ needs a fresh set of representative
+text examples to collect activation statistics. This workflow uses the
+`openai/gsm8k` training split (`main`) and formats each question/answer pair
+with the Qwen chat template.
+
+Install the optional quantization dependencies:
+
+```bash
+uv sync --extra quantization
+```
+
+Then quantize `Qwen/Qwen3-30B-A3B` with symmetric W4A16 (group size 128, as
+defined by the `W4A16` compressed-tensors scheme). Router-only pruning is
+selected from the existing score file after quantization; expert tensors are
+not deleted:
+
+```bash
+python -m src.quantize_qwen_moe \
+  --model /path/to/reap-pruned-checkpoint \
+  --output /path/to/reap-pruned-w4a16-g128 \
+  --dataset openai/gsm8k \
+  --dataset-config main \
+  --split 'train[:512]' \
+  --num-calibration-samples 512 \
+  --max-seq-length 2048 \
+  --scores src/scores.json \
+  --pruning-strategy reap \
+  --compression-ratio 0.25
+```
+
+The output is still a normal compressed-tensors checkpoint. To restore the
+router mask after loading, use the helper (the mask is runtime behavior and
+cannot be encoded in standard Qwen router weights):
+
+```python
+from src.quantize_qwen_moe import load_pruned_quantized_model
+
+model, tok = load_pruned_quantized_model(
+    "reap-pruned-w4a16-g128",
+    "src/scores.json",
+    strategy="reap",
+    compression_ratio=0.25,
+)
+inputs = tok("Write a quicksort in Python.", return_tensors="pt").to(model.device)
+out = model.generate(**inputs, max_new_tokens=256)
+print(tok.decode(out[0], skip_special_tokens=True))
+```
+
+For a plain Transformers load, use the saved checkpoint exactly as usual;
+call `apply_router_pruning` before generation if router pruning is required.
+The output can then be evaluated with the existing lm-evaluation-harness setup:
+
+```bash
+lm_eval --model hf \
+  --model_args pretrained=/path/to/reap-pruned-w4a16-g128,dtype=bfloat16,trust_remote_code=True \
+  --tasks arc_challenge,arc_easy,piqa,winogrande,hellaswag \
+  --batch_size 1 \
+  --num_fewshot 0 \
+  --output_path ./metrics/lm_eval/qwen3-30b-a3b-w4a16
+```
+
+Use `--batch_size 1` initially because this is a 30B-parameter MoE model;
+increase it only after checking available GPU memory. Keep the unquantized
+pruned checkpoint and compare both checkpoints on the same tasks and limits.
+
+### Direct BitsAndBytes loading
+
+To skip AWQ and load the original Hugging Face Qwen3-30B-A3B checkpoint
+directly with NF4 BitsAndBytes, pass `--backend bitsandbytes`. Do not provide
+an AWQ output path: the default `--model-path` is the original Hugging Face
+model ID:
+
+```bash
+modal run Modal_runing_experiments/modal_quantize_qwen_moe.py \
+  --backend bitsandbytes \
+  --strategy reap \
+  --compression-ratio 0.25
+```
+
+This loads `Qwen/Qwen3-30B-A3B` from Hugging Face, uses NF4, double
+quantization, BF16 compute, and the configured router/lm-head skips, then
+applies the same router-only mask selected from `src/scores.json`. In this
+mode, pruning is runtime router masking; no FP16 or AWQ output checkpoint is
+required. To use another Hugging Face checkpoint, pass its model ID:
+
+```bash
+modal run Modal_runing_experiments/modal_quantize_qwen_moe.py \
+  --backend bitsandbytes \
+  --model-path Qwen/Qwen3-30B-A3B \
+  --strategy reap \
+  --compression-ratio 0.25
+```
+
+### Direct BF16 loading
+
+An 80 GB A100 can also load the original Qwen3-30B-A3B checkpoint directly
+in BF16, without BitsAndBytes or AWQ. This preserves the full model weights
+and applies the existing score-based router-only pruning at runtime:
+
+```bash
+modal run Modal_runing_experiments/modal_quantize_qwen_moe.py \
+  --backend bf16 \
+  --model-path Qwen/Qwen3-30B-A3B \
+  --strategy reap \
+  --compression-ratio 0.25
+```
+
+This is the simplest evaluation path when the available GPU has enough
+headroom. The current pruning implementation masks router logits; it does
+not remove expert tensors, so pruning does not materially reduce the model's
+load-time VRAM requirement.
+
+The BF16 path also runs the same lm-evaluation-harness-style task evaluation
+used by the earlier RL exploration experiments. By default it evaluates
+`minerva_math500` and writes the complete harness output to the experiments
+Volume:
+
+```bash
+modal run Modal_runing_experiments/modal_quantize_qwen_moe.py \
+  --backend bf16 \
+  --model-path Qwen/Qwen3-30B-A3B \
+  --strategy reap \
+  --compression-ratio 0.25 \
+  --eval-tasks minerva_math500 \
+  --eval-limit 100 \
+  --eval-batch-size 1
+```
+
+Multiple tasks can be supplied as a comma-separated list, for example
+`--eval-tasks arc_easy,hellaswag,minerva_math500`. Omit `--eval-limit` for a
+full task evaluation. Results are saved under
+`/outputs/qwen3-30b-a3b/evaluation/`.
+
+The Qwen score file also includes
+`replacability_only_unnormalized`, defined as
+`n_j * replaceability_only`. Select it with
+`--strategy replacability_only_unnormalized` when comparing router-pruning
+signals.
+
+The entrypoint also runs the multiple-choice suite through the repository's
+`src.mc_eval.evaluate_model` logic. Its default tasks are
+`arc_easy,arc_challenge,hellaswag,piqa,winogrande,mmlu`; customize them with
+`--mc-tasks` or disable that suite with `--mc-tasks ""`. The MC result files
+are stored under `/outputs/qwen3-30b-a3b/evaluation/mc/`, while the combined
+summary is stored alongside them.
+
+Some harness tasks use Hugging Face's `code_eval` metric, which executes
+generated Python and is disabled by default. Only enable it inside an
+isolated Modal container after reviewing the task and sandbox implications:
+
+```bash
+modal run Modal_runing_experiments/modal_quantize_qwen_moe.py \
+  --backend bf16 \
+  --eval-tasks humaneval \
+  --mc-tasks "" \
+  --eval-limit 10 \
+  --allow-code-eval
+```
+
+The flag sets `HF_ALLOW_CODE_EVAL=1` only inside the remote evaluation
+function. It is intentionally not enabled by default.
+
+### 3.1 Run the quantization on Modal
+
+The repository includes a Modal entrypoint for AWQ quantization and direct
+BF16 or BitsAndBytes evaluation. The direct-loading modes do not create an
+output checkpoint; they load the Hugging Face model, restore router-only
+pruning from `src/scores.json`, and run a generation smoke test:
+
+The BitsAndBytes loader places the model entirely on the A100 GPU because
+Transformers rejects CPU/disk entries in a 4-bit BitsAndBytes device map.
+The Qwen3-30B-A3B load peaked above 48 GiB on an L40S during checkpoint
+materialization, so an L40S is not sufficient for this direct-loading path.
+
+```bash
+modal run Modal_runing_experiments/modal_quantize_qwen_moe.py
+```
+
+The model and `router_pruning.json` are written to the `pruning-experiments`
+Modal Volume under `/outputs/qwen3-30b-a3b`. Change the defaults by invoking
+the function with Modal parameters, for example:
+
+```bash
+modal run Modal_runing_experiments/modal_quantize_qwen_moe.py \
+  --strategy replaceability_only \
+  --compression-ratio 0.25 \
+  --calibration-samples 512
+```
+
+### 4. Additional Information
+
+Currently tested against OPT, Llama2-7b, and llama3-8b models.
+
+To implement for additional model architectures you will have to modify / create your own patched version of modeling_llama (different for each architecture). See `patchers/OPTRebuild.py`, `patchers/LlamaRebuild.py` and the `patch_config` function in `patchers/patch.py`. This process mostly involves changing the dimensions of the linear layers when they are initialized to the compressed dimensions, but other steps may be required depending on the architecture you are working with. For example, llama3-8b requires handling RoPE.
+
+Additionally, you will also have to implement a custom adapter for the model which implements the interface defined in model_adapter.

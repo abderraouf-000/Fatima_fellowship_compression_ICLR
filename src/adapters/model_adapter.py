@@ -127,6 +127,7 @@ class ModelAdapter(ABC):
         from .LlamaAdapter import LlamaAdapter
         from .OPTAdapter import OPTAdapter
         from .QwenAdapter import QwenAdapter
+        from .QwenMoEAdapter import QwenMoEAdapter
         from .OLMoEAdapter import OLMoEAdapter
 
         if hasattr(model, "model") and hasattr(model.model, "decoder"):
@@ -134,7 +135,9 @@ class ModelAdapter(ABC):
         elif hasattr(model, "model") and hasattr(model.model, "layers"):
             # Could be Llama or Mixtral or others sharing this structure
             # Check config type or architecture string if available
-            arch = getattr(model.config, "model_type", None)
+            arch = (getattr(model.config, "model_type", None) or "").lower()
+            if arch == "qwen3_moe":
+                return QwenMoEAdapter(model, tokenizer=tokenizer)
             if "qwen3" in arch:
                 return QwenAdapter(model, tokenizer=tokenizer)
 
