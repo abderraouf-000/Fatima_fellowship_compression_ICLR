@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "status": "preflight_only_not_launch_authorization",
+  "handoff_commit": "35e44a83d5b957fa7a3be79b8d3be98831d1c485",
+  "model_id": "LiquidAI/LFM2.5-24B-A2B",
+  "model_revision": "1769516ac588c4c558089c94f27d96b0dc67b183",
+  "dtype": "bfloat16",
+  "calibration": {
+    "seed": 1234,
+    "sequences": 512,
+    "sequence_length": 1028,
+    "total_tokens": 526336,
+    "include_answers": true,
+    "add_generation_prompt": true,
+    "append_eos": true,
+    "source_order": ["alpaca", "GSM8K", "CodeAlpaca"],
+    "sources": [
+      {"name": "alpaca", "dataset_id": "tatsu-lab/alpaca", "revision": "dce01c9b08f87459cf36a430d809084718273017", "configuration": null, "split": "train", "percent": 30},
+      {"name": "GSM8K", "dataset_id": "openai/gsm8k", "revision": "740312add88f781978c0658806c59bc2815b9866", "configuration": "main", "split": "train", "percent": 35},
+      {"name": "CodeAlpaca", "dataset_id": "sahil2801/CodeAlpaca-20k", "revision": "152bb5e9a29651266b018106053980070a0521a1", "configuration": null, "split": "train", "percent": 35}
+    ]
+  },
+  "score_aliases": {"hope_score_add": "replaceability_only"},
+  "candidate_strategies": ["reap", "replaceability_only", "energy", "frequency"],
+  "candidate_pruning_ratios": [0.25, 0.5],
+  "evaluation": {
+    "status": "pending_canary_protocol_validation",
+    "save_raw_text_and_tokens": true,
+    "save_per_question_outputs": true,
+    "reasoning_end_marker": "</think>",
+    "never_stop_at_reasoning_end_marker": true,
+    "truncations_must_be_reported": true,
+    "warning": "Candidate strategies and ratios are not authorization to launch a full matrix. Match settings across methods; do not claim reproduction of model-card scores."
+  },
+  "budget": {"total_incremental_limit_usd": 200, "safety_reserve_usd": 20, "cloud_enforcement_verified": false},
+  "provenance": {
+    "model_metadata": "https://huggingface.co/api/models/LiquidAI/LFM2.5-24B-A2B",
+    "note": "Dataset/model commits are newly pinned for our prospective experiment, not recovered identities of collaborator historical runs. Mixture formatting intentionally follows the received code and will be inspected with the LFM tokenizer before paid calibration."
+  }
+}

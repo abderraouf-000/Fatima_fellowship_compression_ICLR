@@ -5,6 +5,7 @@ calibs/
 *.pt
 *.db
 .venv/
+.venv-cpu/
 uv.lock
 
 patched_models/
