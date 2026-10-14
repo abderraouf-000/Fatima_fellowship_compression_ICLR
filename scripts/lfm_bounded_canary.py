@@ -20,6 +20,7 @@ import os
 from pathlib import Path
 import platform
 import signal
+import subprocess
 import sys
 import time
 from typing import Callable
@@ -157,10 +158,62 @@ class DurableOutputs:
         self.volume.commit()
 
 
+class VolumeV2Committer:
+    """Explicit authenticated-by-mount v2 persistence; no Modal resource API.
+
+    The launcher must verify the volume's remote backend version before creating
+    the Sandbox. Successful `sync <mountpoint>` commits all data and metadata
+    for v2 mounts; it is not the documented v1 commit mechanism. See Modal's
+    sandbox-files guide, "Committing Volume changes with sync (v2 only)".
+    """
+    def __init__(self, mount_root: str | Path, *, verified_version: int, timeout_seconds: float = 30):
+        if type(verified_version) is not int or verified_version != 2:
+            raise ValueError("Explicit remote verification of Volume version 2 is required")
+        if not math.isfinite(timeout_seconds) or not 0 < timeout_seconds <= 30:
+            raise ValueError("Volume sync timeout must be positive and at most 30 seconds")
+        self.mount_root = Path(mount_root)
+        if not self.mount_root.is_absolute() or not self.mount_root.is_dir():
+            raise ValueError("Volume sync requires an existing absolute mountpoint")
+        self.resolved_root = self.mount_root.resolve(strict=True)
+        if self.resolved_root == Path("/"):
+            raise ValueError("Refusing to sync the filesystem root instead of a dedicated Volume")
+        self.timeout_seconds = float(timeout_seconds)
+
+    def commit(self) -> None:
+        if self.mount_root.resolve(strict=True) != self.resolved_root:
+            raise ValueError("Volume mountpoint changed after verification")
+        subprocess.run(["sync", str(self.mount_root)], check=True, timeout=self.timeout_seconds)
+
+
 def _runtime_packages() -> list[str]:
     return sorted({f"{distribution.metadata['Name']}=={distribution.version}"
                    for distribution in importlib.metadata.distributions()
                    if distribution.metadata.get("Name")})
+
+
+def resolve_results_paths(output_path: str | Path, mount_path: str | Path = "/results") -> tuple[Path, Path]:
+    """Validate confinement after resolving the Volume's own mount symlink.
+
+    Modal may expose /results as a symlink to an internal mount directory.
+    Resolve both sides, while refusing the volume root itself and any nested
+    symlink that sends the output outside that resolved volume root.
+    """
+    mount = Path(mount_path)
+    output = Path(output_path)
+    if not mount.is_absolute() or not output.is_absolute():
+        raise ValueError("Volume mount and output paths must be absolute")
+    try:
+        root = mount.resolve(strict=True)
+        target = output.resolve()
+    except (OSError, RuntimeError) as error:
+        raise ValueError("Unable to resolve the results Volume mount or output path") from error
+    if not root.is_dir():
+        raise ValueError("Expected results Volume mount is absent or not a directory")
+    if target == root or root not in target.parents:
+        raise ValueError("Output must be a dedicated subdirectory of the resolved results Volume")
+    if target.exists() and (not target.is_dir() or any(target.iterdir())):
+        raise ValueError("Output directory is not empty; reconcile its existing run instead of replaying it")
+    return root, target
 
 
 def run(args: argparse.Namespace) -> int:
@@ -169,14 +222,7 @@ def run(args: argparse.Namespace) -> int:
 
     deadline = Deadline(args.deadline_epoch)
     deadline.require(120)
-    output_dir = Path(args.output_dir).resolve()
-    # A fresh dedicated subdirectory prevents replaying or overwriting a canary.
-    if output_dir == Path("/results") or Path("/results") not in output_dir.parents:
-        raise ValueError("Output must be a dedicated subdirectory of the mounted /results volume")
-    if output_dir.exists() and any(output_dir.iterdir()):
-        raise ValueError("Output directory is not empty; reconcile its existing run instead of replaying it")
-    if not Path("/results").is_dir():
-        raise ValueError("Expected /results Volume mount is absent")
+    volume_root, output_dir = resolve_results_paths(args.output_dir)
     source = json.loads(Path(args.config).read_text())
     recipe = canary_recipe(source)
     os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"
@@ -185,17 +231,22 @@ def run(args: argparse.Namespace) -> int:
     for cache_variable in ("HF_HOME", "HF_HUB_CACHE", "HF_DATASETS_CACHE", "TRANSFORMERS_CACHE"):
         if cache_variable in os.environ:
             cache_path = Path(os.environ[cache_variable]).resolve()
-            if cache_path == Path("/results") or Path("/results") in cache_path.parents:
+            if cache_path == volume_root or volume_root in cache_path.parents:
                 raise ValueError("Model/dataset caches must not use the persistent results volume")
 
-    import modal
-    volume = modal.Volume.from_name(args.volume_name, create_if_missing=False)
+    # Sandboxes need no injected Modal API credentials for explicit v2 sync.
+    # This argument is an assertion from the caller's remote metadata check,
+    # not a substitute for that check in the budget-gated launcher.
+    if args.volume_version != 2:
+        raise ValueError("The results volume must be remotely verified as version 2")
+    volume = VolumeV2Committer("/results", verified_version=args.volume_version)
     outputs = DurableOutputs(output_dir, volume)
     started = time.time()
     phase = "persistence_probe"
     state = {"schema_version": 1, "kind": "lfm_engineering_canary", "status": "running",
              "phase": phase, "started_epoch": started, "deadline_epoch": deadline.epoch,
              "persistence_reserve_seconds": deadline.reserve, "volume_name": args.volume_name,
+             "volume_version": args.volume_version, "persistence_method": "explicit_v2_sync_mountpoint",
              "entrypoint_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
              "source_config_sha256": canonical_hash(source), "canary_recipe_sha256": canonical_hash(recipe),
              "completed_blocks": 0, "total_blocks": 3, "completed_generations": 0,
@@ -448,6 +499,8 @@ def main() -> int:
     parser.add_argument("--config", default=str(REPO_ROOT / "configs/mixed_domain_lfm.json"))
     parser.add_argument("--output-dir", required=True)
     parser.add_argument("--volume-name", required=True)
+    parser.add_argument("--volume-version", required=True, type=int, choices=[2],
+                        help="Caller must have verified the mounted volume's remote backend is version 2")
     parser.add_argument("--deadline-epoch", required=True, type=float)
     args = parser.parse_args()
     return run(args)

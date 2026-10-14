@@ -22,7 +22,7 @@ from src.mixed_domain_pruning.budget import BudgetLedger, ResourceQuote, configu
 
 IMAGE_ID = "im-kkPBL08aPkFveTcQeaBiHv"
 APP_NAME = "lfm-mixed-canary"
-VOLUME_NAME = "lfm-mixed-canary-results"
+VOLUME_NAME = "lfm-mixed-canary-results-v2"
 MODAL = "/Users/tausifiqbal/Library/Python/3.13/bin/modal"
 LIFETIME_SECONDS = 1800
 FILES = [
@@ -79,7 +79,7 @@ def run_config() -> dict:
         "model_revision": "1769516ac588c4c558089c94f27d96b0dc67b183",
         "source_files": {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in FILES},
         "source_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
-        "results_volume": VOLUME_NAME,
+        "results_volume": VOLUME_NAME, "results_volume_version": 2,
     }
 
 
@@ -114,7 +114,15 @@ def main() -> None:
     for name in FILES:
         image = image.add_local_file(str(ROOT / name), f"/experiment/{name}", copy=False)
     app = modal.App.lookup(APP_NAME, create_if_missing=True)
-    volume = modal.Volume.from_name(VOLUME_NAME, create_if_missing=True)
+    # App is not a Modal Object: its public identity is app_id, not object_id.
+    # Validate it before creating any paid Sandbox, keeping failures fail-closed.
+    app_id = app.app_id
+    if not isinstance(app_id, str) or not app_id.strip():
+        raise RuntimeError("Looked-up Modal App has no public app_id; do not create a Sandbox")
+    volume = modal.Volume.from_name(VOLUME_NAME, create_if_missing=True, version=2)
+    # Sandbox-side explicit sync commits require v2; hydration validates that
+    # an existing named volume has the requested backend before GPU creation.
+    volume.hydrate()
     deadline = time.time() + LIFETIME_SECONDS - 120
     destination = f"/results/{identity}"
     # The image's uv environment is reused; only lightweight runtime packages are
@@ -128,7 +136,7 @@ def main() -> None:
         "  \"$CANARY_PY\" -m pip install --no-cache-dir transformers==5.12.1 modal==1.5.5 pytest==9.0.2 datasets==4.4.1 accelerate==1.11.0\n"
         "fi\n"
         "\"$CANARY_PY\" -B -m pytest --assert=plain -p no:cacheprovider -s -q /experiment/tests/test_lfm_scoring.py /experiment/tests/test_lfm_canary_protocol.py\n"
-        f"exec \"$CANARY_PY\" -B /experiment/scripts/lfm_bounded_canary.py --output-dir {destination} --volume-name {VOLUME_NAME} --deadline-epoch {deadline} --config /experiment/configs/mixed_domain_lfm.json\n"
+        f"exec \"$CANARY_PY\" -B /experiment/scripts/lfm_bounded_canary.py --output-dir {destination} --volume-name {VOLUME_NAME} --volume-version 2 --deadline-epoch {deadline} --config /experiment/configs/mixed_domain_lfm.json\n"
     )
     sandbox = modal.Sandbox.create(
         "/bin/bash", "-c", entry, app=app, name=f"lfm-canary-{identity[:20]}",
@@ -138,9 +146,9 @@ def main() -> None:
         env={"PYTHONPATH": "/experiment", "HF_HOME": "/tmp/lfm-canary-hf", "PYTHONDONTWRITEBYTECODE": "1", "TOKENIZERS_PARALLELISM": "false"},
         volumes={"/results": volume}, workdir="/experiment",
     )
-    ledger.record_launch(identity, app_id=app.object_id, call_id=sandbox.object_id)
+    ledger.record_launch(identity, app_id=app_id, call_id=sandbox.object_id)
     dashboard_url = app.get_dashboard_url()
-    print(json.dumps({"state": "launched", "app_id": app.object_id, "sandbox_id": sandbox.object_id,
+    print(json.dumps({"state": "launched", "app_id": app_id, "sandbox_id": sandbox.object_id,
         "configuration": identity, "reserved_usd": str(reservation.worst_case_usd()),
         "dashboard_url": dashboard_url,
         "deadline_epoch": deadline, "results_volume": VOLUME_NAME, "results_path": destination,

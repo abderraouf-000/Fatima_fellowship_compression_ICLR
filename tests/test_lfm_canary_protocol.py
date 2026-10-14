@@ -12,8 +12,10 @@ from scripts.lfm_bounded_canary import (
     Deadline,
     DeadlineReached,
     DurableOutputs,
+    VolumeV2Committer,
     canary_recipe,
     extract_final_answer,
+    resolve_results_paths,
     validate_packed_canary,
 )
 
@@ -131,3 +133,95 @@ def test_artifact_limit_rejects_before_write_or_commit(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="size limit"):
         DurableOutputs(tmp_path, Volume()).write("status.json", {"text": "x" * 100})
     assert not list(tmp_path.iterdir())
+
+
+def test_symlinked_modal_volume_mount_accepts_a_dedicated_child(tmp_path):
+    physical = tmp_path / "internal_mount"
+    physical.mkdir()
+    mount = tmp_path / "results"
+    mount.symlink_to(physical, target_is_directory=True)
+    root, output = resolve_results_paths(mount / "canary-unique", mount)
+    assert root == physical.resolve()
+    assert output == physical.resolve() / "canary-unique"
+    # Validation does not create or change directories.
+    assert not output.exists()
+
+
+def test_volume_root_and_outside_paths_are_rejected(tmp_path):
+    physical = tmp_path / "internal_mount"
+    physical.mkdir()
+    mount = tmp_path / "results"
+    mount.symlink_to(physical, target_is_directory=True)
+    for output in (mount, physical, tmp_path / "outside", mount / ".." / "outside"):
+        with pytest.raises(ValueError, match="dedicated subdirectory"):
+            resolve_results_paths(output, mount)
+    with pytest.raises(ValueError, match="absolute"):
+        resolve_results_paths("relative/run", mount)
+
+
+def test_nested_symlink_escape_is_rejected(tmp_path):
+    physical = tmp_path / "internal_mount"
+    physical.mkdir()
+    mount = tmp_path / "results"
+    mount.symlink_to(physical, target_is_directory=True)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (physical / "escape").symlink_to(outside, target_is_directory=True)
+    with pytest.raises(ValueError, match="dedicated subdirectory"):
+        resolve_results_paths(mount / "escape" / "run", mount)
+    (physical / "dangling_escape").symlink_to(tmp_path / "missing_outside", target_is_directory=True)
+    with pytest.raises(ValueError, match="dedicated subdirectory"):
+        resolve_results_paths(mount / "dangling_escape" / "run", mount)
+
+
+def test_output_reuse_and_missing_mount_fail_closed(tmp_path):
+    mount = tmp_path / "results"
+    mount.mkdir()
+    existing = mount / "existing-run"
+    existing.mkdir()
+    (existing / "status.json").touch()
+    with pytest.raises(ValueError, match="not empty"):
+        resolve_results_paths(existing, mount)
+    output_file = mount / "not-directory"
+    output_file.touch()
+    with pytest.raises(ValueError, match="not empty"):
+        resolve_results_paths(output_file, mount)
+    with pytest.raises(ValueError, match="Unable to resolve"):
+        resolve_results_paths(tmp_path / "absent" / "run", tmp_path / "absent")
+
+
+def test_v2_sync_uses_only_the_original_mountpoint_and_bounded_timeout(tmp_path, monkeypatch):
+    physical = tmp_path / "internal_mount"
+    physical.mkdir()
+    mount = tmp_path / "results"
+    mount.symlink_to(physical, target_is_directory=True)
+    calls = []
+    monkeypatch.setattr("scripts.lfm_bounded_canary.subprocess.run",
+                        lambda *args, **kwargs: calls.append((args, kwargs)))
+    VolumeV2Committer(mount, verified_version=2).commit()
+    assert calls == [((["sync", str(mount)],), {"check": True, "timeout": 30.0})]
+
+
+@pytest.mark.parametrize("version", [None, 1, "2", True])
+def test_sync_rejects_unverified_or_non_v2_volumes(tmp_path, version):
+    with pytest.raises(ValueError, match="version 2"):
+        VolumeV2Committer(tmp_path, verified_version=version)
+
+
+@pytest.mark.parametrize("timeout", [0, -1, 31, float("inf"), float("nan")])
+def test_sync_timeout_is_always_bounded(tmp_path, timeout):
+    with pytest.raises(ValueError, match="30 seconds"):
+        VolumeV2Committer(tmp_path, verified_version=2, timeout_seconds=timeout)
+
+
+@pytest.mark.parametrize("error", [subprocess.CalledProcessError(1, ["sync", "/results"]),
+                                   subprocess.TimeoutExpired(["sync", "/results"], 30)])
+def test_sync_failures_propagate_without_sdk_or_background_fallback(tmp_path, monkeypatch, error):
+    calls = []
+    def fail(*args, **kwargs):
+        calls.append((args, kwargs))
+        raise error
+    monkeypatch.setattr("scripts.lfm_bounded_canary.subprocess.run", fail)
+    with pytest.raises(type(error)):
+        VolumeV2Committer(tmp_path, verified_version=2).commit()
+    assert len(calls) == 1
