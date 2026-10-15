@@ -32,5 +32,16 @@
     "suite": "29 passed in8.11s, local CPU only",
     "limitation": "Tiny random model; not pretrained24B equivalence or scientific performance proof."
   },
-  "next_gate": "Check pinned model prompt/generation recommendations and score reduction conventions against saved settings. No automatic token-limit increase or resume of three missing pairs. Explain a concrete proposed remedy before any extra paid test."
+  "generation_protocol_audit": {
+    "checked_at_utc": "2026-10-15T06:19:00Z",
+    "source": "https://huggingface.co/LiquidAI/LFM2.5-24B-A2B/raw/1769516ac588c4c558089c94f27d96b0dc67b183/generation_config.json",
+    "model_card": "https://huggingface.co/LiquidAI/LFM2.5-24B-A2B/blob/1769516ac588c4c558089c94f27d96b0dc67b183/README.md",
+    "retrieval": "Pinned files fetched successfully with HTTPS curl after web open failed; no model weights downloaded.",
+    "checkpoint": {"do_sample": true, "temperature": 0.1, "top_k": 50, "repetition_penalty": 1.05},
+    "pilot": {"do_sample": false, "temperature": 1.0, "top_k": 50, "repetition_penalty": 1.0, "max_new_tokens": 2048},
+    "interpretation": "Pilot deliberately froze greedy decoding but did not follow the checkpoint's recommended sampling or repetition penalty. Temperature/top-k do not affect greedy selection. This is a concrete protocol difference, not proof of the cause or a guaranteed fix. Model card also reports other evaluations with32768 output tokens and temperature0.6, not the2048 greedy pilot. Do not use vendor benchmark numbers as matched comparisons.",
+    "prompt": "Saved prompts use native ChatML-like template ending assistant newline think tag, consistent with the pinned pure-reasoning model card. Do not bypass thinking or extract an answer from arbitrary reasoning text.",
+    "score_reduction": "Handoff commit35e44a83d5b957fa7a3be79b8d3be98831d1c485 src/adapters/OLMoEAdapter.py compute_reap_scores divides both REAP and hope_score_add sums by each expert's selected-token count, matching this pilot. This verifies handoff conventions, not independent reproduction of the REAP paper."
+  },
+  "next_gate": "User decision before another paid test: propose one fixed HumanEval/0 question across all4conditions using pinned checkpoint sampling/penalty, unchanged masks and max2048, fresh labeled protocol and explicit cost/lifetime bound. It would test whether the protocol change permits completion, not estimate accuracy or isolate which setting caused it. Do not silently launch or increase token length; preserve existing pilot as a separate greedy-protocol result. Full comparison remains on hold."
 }
