@@ -25,5 +25,12 @@
   },
   "routing_source_review": "Compared apply_lfm_pruning against installed pinned Transformers 5.12.1 Lfm2MoeSparseMoeBlock.route_tokens_to_experts: sigmoid weights, bias for selection only, gather original weights, normalization epsilon 1e-6 and scaling agree. Intended difference is excluded experts before top-k. This source inspection is not pretrained physical-pruning equivalence proof.",
   "conclusion": "No reversed ranking, empty statistics, wrong mask cardinality or obvious routing arithmetic mismatch found. Saved outputs show repetitive generation, so extraction alone cannot explain missing final answers. Cause remains unresolved; no scientific method winner established.",
-  "next_gate": "Review generation/mask lifecycle and physical-removal equivalence using existing CPU fixtures and saved configuration. Do not increase output length or resume the three remaining pilot pairs by default. Explain any proposed paid protocol change first."
+  "physical_removal_check": {
+    "test": "tests/test_lfm_scoring.py::test_mask_matches_physically_sliced_native_experts",
+    "cases_passed": 8,
+    "coverage": "25% and50% removal,FP32 andBF16,bias on/off. Reference independently slices gate rows,bias and expert tensors; native router is unchanged. Six cached decoding steps on two prompts match greedy tokens; logits within2e-6 FP32 or0.005 BF16 tolerances. Restored unpruned logits match exactly.",
+    "suite": "29 passed in8.11s, local CPU only",
+    "limitation": "Tiny random model; not pretrained24B equivalence or scientific performance proof."
+  },
+  "next_gate": "Check pinned model prompt/generation recommendations and score reduction conventions against saved settings. No automatic token-limit increase or resume of three missing pairs. Explain a concrete proposed remedy before any extra paid test."
 }

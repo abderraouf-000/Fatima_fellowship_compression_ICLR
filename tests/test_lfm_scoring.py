@@ -17,6 +17,52 @@ from src.mixed_domain_pruning.lfm_scoring import (
 PROVENANCE = {"model_revision": "random-test-only", "token_manifest": "fixed-test-tokens"}
 
 
+@pytest.mark.parametrize("dtype", [torch.float32, torch.bfloat16])
+@pytest.mark.parametrize("remove_count", [2, 4])
+@pytest.mark.parametrize("use_bias", [True, False])
+def test_mask_matches_physically_sliced_native_experts(model, inputs, dtype, remove_count, use_bias):
+    """Independent native-router reference, including cached autoregressive decode.
+
+    Tiny random weights only: this checks implementation, not pretrained quality.
+    The reference removes gate rows, bias entries and expert tensors physically;
+    it never invokes the custom masked router.
+    """
+    model = model.to(dtype=dtype)
+    masks = {}
+    for index in (2, 3):
+        block = model.model.layers[index].feed_forward
+        block.use_expert_bias = use_bias
+        block.expert_bias.copy_(torch.linspace(-0.03, 0.03, 8))
+        masks[index] = tuple(([0, 3, 5, 7] if index == 2 else [1, 2, 4, 6])[:remove_count])
+    physical = copy.deepcopy(model)
+    for index, removed in masks.items():
+        block = physical.model.layers[index].feed_forward
+        kept = [i for i in range(8) if i not in removed]
+        block.gate.weight = torch.nn.Parameter(block.gate.weight.detach()[kept].clone())
+        block.gate.out_features = len(kept)
+        block.expert_bias = block.expert_bias[kept].clone()
+        block.experts.gate_up_proj = torch.nn.Parameter(block.experts.gate_up_proj.detach()[kept].clone())
+        block.experts.down_proj = torch.nn.Parameter(block.experts.down_proj.detach()[kept].clone())
+        block.experts.num_experts = len(kept)
+    physical.config.num_experts = 8 - remove_count
+    args = dict(input_ids=inputs, attention_mask=torch.ones_like(inputs), use_cache=True,
+                do_sample=False, max_new_tokens=6, eos_token_id=None, pad_token_id=0,
+                return_dict_in_generate=True, output_logits=True)
+    tolerance = 2e-6 if dtype == torch.float32 else 0.005
+    with torch.inference_mode():
+        reference = physical.generate(**args)
+        before = model.generate(**args)
+        with apply_lfm_pruning(model, masks):
+            masked = model.generate(**args)
+        after = model.generate(**args)
+    torch.testing.assert_close(masked.sequences, reference.sequences, rtol=0, atol=0)
+    for actual, expected in zip(masked.logits, reference.logits):
+        torch.testing.assert_close(actual, expected, rtol=tolerance, atol=tolerance)
+    torch.testing.assert_close(before.sequences, after.sequences, rtol=0, atol=0)
+    for first, restored in zip(before.logits, after.logits):
+        torch.testing.assert_close(first, restored, rtol=0, atol=0)
+
+
 @pytest.fixture
 def model():
     torch.manual_seed(127)
