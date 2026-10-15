@@ -62,3 +62,32 @@ def test_full_budget_and_separate_duplicate_gate():
         admission({'reservations': {'x': {'status': 'launched','config': {}}}}, FULL_STAGE)
     command = entry('/results/a','/calibration/b',123,True,True)
     assert '--full-humaneval' in command and '--skip-thinking' in command
+
+def test_deadline_supports_full_run_without_relaxing_calibration():
+    from scripts.lfm_mixed_calibration import Deadline, DeadlineReached
+    from scripts.lfm_decoding_check import main
+    from types import SimpleNamespace
+    assert Deadline(21600,clock=lambda:0,max_lifetime_seconds=21600).remaining()==21540
+    with pytest.raises(ValueError): Deadline(21600,clock=lambda:0)
+    with pytest.raises(ValueError): Deadline(21601,clock=lambda:0,max_lifetime_seconds=21600)
+    with pytest.raises(ValueError): Deadline(21600,clock=lambda:0,max_lifetime_seconds=21601)
+    with pytest.raises(DeadlineReached): Deadline(50,clock=lambda:0).require()
+
+def test_retry_only_exact_terminated_failure_once():
+    from scripts.launch_lfm_decoding_check import FAILED_FULL
+    record={'status':'complete','resources_terminated':True,'config':{'stage':FULL_STAGE}}
+    admission({'reservations':{FAILED_FULL:record}},FULL_STAGE,True)
+    for records in ({}, {'different':record}, {FAILED_FULL:record,'second':record},
+                    {FAILED_FULL:{**record,'resources_terminated':False}}):
+        with pytest.raises(ValueError): admission({'reservations':records},FULL_STAGE,True)
+
+def test_actual_full_entry_passes_six_hour_deadline(monkeypatch):
+    import time
+    from types import SimpleNamespace
+    from scripts import lfm_decoding_check as runner
+    class ReachedOutput(Exception): pass
+    def output(_): raise ReachedOutput()
+    monkeypatch.setattr(runner,'resolve_output',output)
+    with pytest.raises(ReachedOutput):
+        runner.main(SimpleNamespace(full_humaneval=True,skip_thinking=True,
+                                   deadline=time.time()+21600-120,output='unused'))

@@ -56,12 +56,14 @@ class DeadlineReached(RuntimeError):
 
 
 class Deadline:
-    def __init__(self, epoch, *, clock=time.time):
+    def __init__(self, epoch, *, clock=time.time, max_lifetime_seconds=MAX_LIFETIME_SECONDS):
+        if type(max_lifetime_seconds) is not int or not 0 < max_lifetime_seconds <= 21600:
+            raise ValueError("Invalid reviewed lifetime")
         if not isinstance(epoch, (int, float)) or not math.isfinite(epoch):
             raise ValueError("A finite absolute deadline is required")
         self.epoch, self.clock = float(epoch), clock
-        if self.epoch - clock() > MAX_LIFETIME_SECONDS:
-            raise ValueError("Deadline exceeds the reviewed 90-minute lifetime")
+        if self.epoch - clock() > max_lifetime_seconds:
+            raise ValueError("Deadline exceeds the reviewed lifetime")
 
     def remaining(self):
         return self.epoch - self.clock() - RESERVE_SECONDS

@@ -23,10 +23,16 @@ FILES=base.FILES+['scripts/launch_lfm_decoding_check.py','scripts/lfm_decoding_c
 OLD='1a0871a4d39059634e22ecf2a11529e943242795fcaddea45bcc85a49e4489bd'
 
 
-def admission(snapshot, stage=STAGE):
+FAILED_FULL='4206d8cd9b581a3d280aa1da2bd89f0840250e0ebb3f2e85ade7197ba5636768'
+
+def admission(snapshot, stage=STAGE, retry_zero=False):
     if any(v['status']!='complete' for v in snapshot['reservations'].values()):
         raise ValueError('Unreconciled reservation: do not launch')
-    if any(v['config'].get('stage')==stage for v in snapshot['reservations'].values()):
+    previous={k:v for k,v in snapshot['reservations'].items() if v['config'].get('stage')==stage}
+    if retry_zero:
+        if stage != FULL_STAGE or set(previous) != {FAILED_FULL} or not previous[FAILED_FULL].get('resources_terminated'):
+            raise ValueError('Only the reconciled zero-progress failed full attempt can be retried once')
+    elif previous:
         raise ValueError('This check was already reserved: no automatic retry')
 
 
@@ -46,15 +52,19 @@ def entry(output,calibration,deadline,skip_thinking=False,full=False):
     return setup+f'exec "$PILOT_PY" -B /experiment/scripts/lfm_decoding_check.py --output {output} --calibration {calibration} --anchor {base.REMOTE_ANCHOR} --deadline {deadline}{flag}\n'
 
 
-def main(launch=False,skip_thinking=False,full=False):
+def main(launch=False,skip_thinking=False,full=False,retry_zero=False):
     if full and not skip_thinking: raise ValueError('Full evaluation requires approved reasoning prefill')
     stage=FULL_STAGE if full else (SKIP_STAGE if skip_thinking else STAGE)
     app_name='lfm-humaneval-full' if full else ('lfm-reasoning-skip-check' if skip_thinking else APP)
     volume_name='lfm-humaneval-full-results-v2' if full else ('lfm-reasoning-skip-results-v2' if skip_thinking else VOLUME)
-    evidence_name='humaneval_full_01' if full else ('reasoning_skip_01' if skip_thinking else 'decoding_check_01')
-    seconds=21600 if full else SECONDS
+    evidence_name=('humaneval_full_02' if retry_zero else 'humaneval_full_01') if full else ('reasoning_skip_01' if skip_thinking else 'decoding_check_01')
+    seconds=(18000 if retry_zero else 21600) if full else SECONDS
     files=FILES+(['configs/lfm_humaneval_manifest.json','tests/test_lfm_full_humaneval.py'] if full else [])
     p=base.PREPARATION
+    if retry_zero:
+        evidence=json.loads((p/'humaneval_full_01_failure.json').read_text())
+        if not full or evidence.get('configuration') != FAILED_FULL or evidence.get('exit_code') != 1 or evidence.get('saved_outputs') != 0:
+            raise ValueError('Missing verified zero-progress failure evidence')
     readiness=base.verify_readiness(p/'intake.json',p/'budget.json',p/'evaluation_pilot_proposal.json',base.MANIFEST,p/'calibration_01_expected_metadata.json')
     old=p/'pilot_02_stopped_artifacts'/OLD
     for name in ('prompts.json','masks.json'): read_checkpoint(old/name)
@@ -73,7 +83,8 @@ def main(launch=False,skip_thinking=False,full=False):
         'memory_mib':[65536,98304],'results_volume':volume_name,'automatic_retries':False,
         'user_authorization':('User authorized proceeding from verified previous experiment to matched evaluation; full HumanEval, same saved calibration and masks, reasoning skipped' if full else ('User requested skipping reasoning on failed cases, update Site first then start diagnostic' if skip_thinking else 'User: go ahead make sure the setting are correct hyperparams and everything else'))}
     ledger=BudgetLedger(p/'budget.json')
-    admission(ledger.snapshot(),stage)
+    config['retry_of']=FAILED_FULL if retry_zero else None
+    admission(ledger.snapshot(),stage,retry_zero)
     if not launch:
         print(json.dumps({'ready':True,'reserved_usd':str(reservation.worst_case_usd()),'config':config},indent=2));return
     base.assert_clean_pushed()
@@ -81,7 +92,13 @@ def main(launch=False,skip_thinking=False,full=False):
     base.assert_clean_pushed()
     if any(base._hash(ROOT/f)!=h for f,h in config['source_files'].items()):raise ValueError('Source changed')
     if base.command_json([base.MODAL,'container','list','--json']):raise ValueError('Active containers: do not overlap')
-    admission(ledger.snapshot(),stage)
+    admission(ledger.snapshot(),stage,retry_zero)
+    if retry_zero:
+        import modal
+        prior=modal.Sandbox.from_id(ledger.snapshot()['reservations'][FAILED_FULL]['call_id'])
+        if prior.poll()!=1: raise ValueError('Previous attempt termination changed')
+        if base.command_json([base.MODAL,'volume','ls',volume_name,'--json']):
+            raise ValueError('Prior volume not empty: cannot repeat attempted answers')
     import modal
     cal=modal.Volume.from_name(readiness['calibration_volume'],create_if_missing=False,version=2);cal.hydrate()
     identity=ledger.reserve(config,reservation,resource_bounds_confirmed=True)
@@ -116,5 +133,6 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--launch',action='store_true')
     parser.add_argument('--skip-thinking',action='store_true')
     parser.add_argument('--full-humaneval',action='store_true')
+    parser.add_argument('--retry-zero-progress',action='store_true')
     args=parser.parse_args()
-    main(args.launch,args.skip_thinking,args.full_humaneval)
+    main(args.launch,args.skip_thinking,args.full_humaneval,args.retry_zero_progress)

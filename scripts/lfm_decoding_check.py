@@ -86,7 +86,7 @@ def main(args):
     full = getattr(args, 'full_humaneval', False)
     if full and not skip_thinking:
         raise ValueError('Full comparison requires the approved reasoning prefill')
-    deadline = Deadline(args.deadline)
+    deadline = Deadline(args.deadline, max_lifetime_seconds=21600 if full else 1800)
     deadline.require(120)
     _, output = resolve_output(args.output)
     if output.exists() and any(output.iterdir()):
