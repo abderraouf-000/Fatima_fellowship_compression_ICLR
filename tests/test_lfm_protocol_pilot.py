@@ -13,10 +13,27 @@ import pytest
 from scripts.lfm_protocol_pilot import (
     Deadline, DeadlineReached, capture_stream_tokens, execute_pilot, fresh_generation_config,
     isolated_generation_defaults, mask_artifact, render_prompts, result_factory,
+    verify_model_configuration,
 )
 from src.mixed_domain_pruning.artifacts import read_checkpoint
 from src.mixed_domain_pruning.pilot_records import PilotRecords, pair_key
 from test_pilot_records import Committer, make_setup, score
+
+
+def test_model_configuration_matches_json_roundtrip_without_ignoring_fields():
+    from transformers import Lfm2MoeConfig
+    actual = Lfm2MoeConfig().to_dict()
+    saved = json.loads(json.dumps(actual))
+    assert actual != saved  # integer label keys become JSON string keys
+    verify_model_configuration(actual, saved)
+    changed = copy.deepcopy(saved)
+    changed["num_experts"] += 1
+    with pytest.raises(ValueError, match="num_experts"):
+        verify_model_configuration(actual, changed)
+    changed = copy.deepcopy(saved)
+    changed["id2label"]["0"] = "DIFFERENT"
+    with pytest.raises(ValueError, match="id2label"):
+        verify_model_configuration(actual, changed)
 
 
 def test_import_has_no_heavy_or_cloud_side_effects():

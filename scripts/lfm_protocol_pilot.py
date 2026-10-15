@@ -35,6 +35,18 @@ from src.mixed_domain_pruning.pilot_records import (
 )
 
 
+def verify_model_configuration(actual, saved):
+    """Compare JSON identities: saved JSON stringifies integer id2label keys.
+
+    No model fields are removed or ignored. Architecture/value changes still
+    fail closed, using the same canonical serialization as saved artifacts.
+    """
+    if canonical_hash(actual) != canonical_hash(saved):
+        changed = sorted(str(k) for k in set(actual) | set(saved)
+                         if canonical_hash(actual.get(k)) != canonical_hash(saved.get(k)))
+        raise ValueError(f"Loaded model configuration differs from verified full calibration: {changed}")
+
+
 def render_prompts(tokenizer, items):
     prompts = {}
     if not isinstance(tokenizer.chat_template, str) or not tokenizer.chat_template:
@@ -304,8 +316,7 @@ def run(args):
                 or {p.device.type for p in model.parameters()} != {"cuda"}):
             raise ValueError("Loaded model revision/precision/device mismatch")
         saved_model = read_checkpoint(calibration_root / "model_config.json")[0]
-        if model.config.to_dict() != saved_model["model"]:
-            raise ValueError("Loaded model configuration differs from verified full calibration")
+        verify_model_configuration(model.config.to_dict(), saved_model["model"])
         statistics = read_checkpoint(calibration_root / "statistics.json")[0]
         provenance = read_checkpoint(calibration_root / "provenance.json")[0]
         masks = mask_artifact(model.model, statistics, provenance)
