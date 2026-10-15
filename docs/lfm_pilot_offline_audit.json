@@ -1,0 +1,29 @@
+{
+  "checked_at_utc": "2026-10-15T05:19:01Z",
+  "scope": "Offline inspection only; no GPU launch or new reservation",
+  "pilot_configuration": "1a0871a4d39059634e22ecf2a11529e943242795fcaddea45bcc85a49e4489bd",
+  "calibration_configuration": "ca26495d96352c867b5944dd53d54d73ca98eebec0993a4a741cb1c1def4e784",
+  "live_container_count": 0,
+  "independent_mask_check": {
+    "method": "Recompute rankings directly from saved sums/counts with standard-library Python, independently of build_pruning_masks. Select 32 lowest values per layer with expert ID tie-break. Compare every saved removed ID; unpruned must remove none.",
+    "layers_per_condition": 38,
+    "experts_per_layer": 64,
+    "mismatched_layers_all_conditions": 0,
+    "zero_observation_experts_all_layers": 0
+  },
+  "removed_calibration_selection_share": {
+    "definition": "For each layer, sum selected-token counts of removed experts divided by sum of all expert counts. Report unweighted mean across 38 layers. This is a historical selection fraction, NOT fraction of tokens losing all experts, activation energy, or a causal explanation.",
+    "frequency": {"mean": 0.25625815968666804, "min": 0.12840324431541827, "max": 0.3660755676982004},
+    "reap": {"mean": 0.5060098442219819, "min": 0.3095850369345817, "max": 0.6140872940479085},
+    "replaceability_only": {"mean": 0.49239720444734925, "min": 0.3283572660809825, "max": 0.5999570616488327}
+  },
+  "removed_mask_overlap": {
+    "definition": "Intersection of two removed-ID sets divided by 32, averaged across layers.",
+    "reap_vs_replaceability": 0.9276315789473685,
+    "reap_vs_frequency": 0.46710526315789475,
+    "replaceability_vs_frequency": 0.47368421052631576
+  },
+  "routing_source_review": "Compared apply_lfm_pruning against installed pinned Transformers 5.12.1 Lfm2MoeSparseMoeBlock.route_tokens_to_experts: sigmoid weights, bias for selection only, gather original weights, normalization epsilon 1e-6 and scaling agree. Intended difference is excluded experts before top-k. This source inspection is not pretrained physical-pruning equivalence proof.",
+  "conclusion": "No reversed ranking, empty statistics, wrong mask cardinality or obvious routing arithmetic mismatch found. Saved outputs show repetitive generation, so extraction alone cannot explain missing final answers. Cause remains unresolved; no scientific method winner established.",
+  "next_gate": "Review generation/mask lifecycle and physical-removal equivalence using existing CPU fixtures and saved configuration. Do not increase output length or resume the three remaining pilot pairs by default. Explain any proposed paid protocol change first."
+}
