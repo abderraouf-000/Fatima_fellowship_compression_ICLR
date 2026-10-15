@@ -2,6 +2,7 @@
 
 import copy
 import json
+import math
 from pathlib import Path
 import subprocess
 import sys
@@ -292,6 +293,15 @@ def test_unobserved_expert_is_explicit_not_silently_divided_by_zero(bundle):
 def test_completion_digest_timing_and_summary_integrity(bundle, change, match):
     change(bundle)
     with pytest.raises(BundleValidationError, match=match):
+        check(bundle)
+
+
+def test_aggregate_timing_allows_rounding_but_not_changed_measurements(bundle):
+    total = bundle['summary.json']['total_model_compute_seconds']
+    bundle['summary.json']['total_model_compute_seconds'] = math.nextafter(total, math.inf)
+    assert check(bundle)['valid']
+    bundle['summary.json']['total_model_compute_seconds'] = total + 0.001
+    with pytest.raises(BundleValidationError, match='summary'):
         check(bundle)
 
 

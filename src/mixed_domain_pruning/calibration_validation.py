@@ -260,11 +260,16 @@ def _validate_payloads(payloads: Mapping[str, dict], expected_metadata: Mapping[
     for index, value in enumerate(times):
         _number(value, f"block_compute_seconds[{index}]")
     summary = payloads["summary.json"]
+    _number(summary.get("total_model_compute_seconds"), "summary.json.total_model_compute_seconds")
     _require(summary.get("kind") == KIND and summary.get("calibration_blocks") == BLOCKS
              and summary.get("calibration_tokens") == TOKENS and summary.get("source_blocks") == [154, 179, 179]
              and summary.get("strategies_collected") == ["reap", "replaceability_only", "energy", "frequency"]
              and summary.get("evaluation_performed") is False and summary.get("statistics_sha256") == stats_digest
-             and summary.get("block_compute_seconds") == times and summary.get("total_model_compute_seconds") == sum(times),
+             and summary.get("block_compute_seconds") == times
+             # Python 3.12+ uses improved floating-point sum; local 3.11 can
+             # differ by a few ULPs. Keep every timing exact, allow only rounding
+             # of their aggregate, and do not change any scientific statistics.
+             and math.isclose(summary["total_model_compute_seconds"], math.fsum(times), rel_tol=1e-12, abs_tol=1e-9),
              "summary.json", "summary does not match verified raw/final artifacts")
     status = payloads["status.json"]
     _require(status.get("kind") == KIND and status.get("schema_version") == 1 and status.get("status") == "complete"

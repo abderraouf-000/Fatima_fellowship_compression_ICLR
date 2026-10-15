@@ -1,0 +1,361 @@
+{
+  "schema_version": 1,
+  "purpose": "protocol_pilot_not_benchmark",
+  "model_id": "LiquidAI/LFM2.5-24B-A2B",
+  "model_revision": "1769516ac588c4c558089c94f27d96b0dc67b183",
+  "calibration_configuration_sha256": "ca26495d96352c867b5944dd53d54d73ca98eebec0993a4a741cb1c1def4e784",
+  "generation": {
+    "do_sample": false,
+    "max_new_tokens": 2048,
+    "repetition_penalty": 1.0,
+    "batch_size": 1,
+    "seed": 1234
+  },
+  "conditions": [
+    {
+      "strategy": "unpruned",
+      "pruning_ratio": 0
+    },
+    {
+      "strategy": "reap",
+      "pruning_ratio": 0.5
+    },
+    {
+      "strategy": "replaceability_only",
+      "pruning_ratio": 0.5
+    },
+    {
+      "strategy": "frequency",
+      "pruning_ratio": 0.5
+    }
+  ],
+  "selection": {
+    "method": "fixed_diagnostic_items_not_random",
+    "items_per_domain": 2,
+    "maximum_generations": 32,
+    "no_system_prompt": true
+  },
+  "items": [
+    {
+      "item_id": "gsm8k_0",
+      "domain": "mathematics",
+      "source": {
+        "dataset": "openai/gsm8k",
+        "configuration": "main",
+        "split": "test",
+        "revision": "740312add88f781978c0658806c59bc2815b9866",
+        "row_identity": {
+          "row_index": 0
+        },
+        "url": "https://huggingface.co/datasets/openai/gsm8k/resolve/740312add88f781978c0658806c59bc2815b9866/main/test-00000-of-00001.parquet",
+        "source_file_sha256": "ee7b8da9e381df27b9e3f7758a159ab2bdaa4dbaa910546cbbc47e0cb44e4f59"
+      },
+      "row": {
+        "question": "Janet’s ducks lay 16 eggs per day. She eats three for breakfast every morning and bakes muffins for her friends every day with four. She sells the remainder at the farmers' market daily for $2 per fresh duck egg. How much in dollars does she make every day at the farmers' market?",
+        "answer": "Janet sells 16 - 3 - 4 = <<16-3-4=9>>9 duck eggs a day.\nShe makes 9 * 2 = $<<9*2=18>>18 every day at the farmer’s market.\n#### 18"
+      },
+      "row_sha256": "690e0530eaa9cbad0c5a73f0232af2181e7d6418226f58078e755d0e22798e58",
+      "user_prompt": "Janet’s ducks lay 16 eggs per day. She eats three for breakfast every morning and bakes muffins for her friends every day with four. She sells the remainder at the farmers' market daily for $2 per fresh duck egg. How much in dollars does she make every day at the farmers' market?\n\nEnd with one final line of the form #### <number>.",
+      "prompt_sha256": "8b280da4b35f98deafd67a8a9c4d8f769a63621c1698b2f31ae8ae9570b4f2c9",
+      "grader": {
+        "kind": "gsm8k_final_number",
+        "reference": "18",
+        "protocol": "one_numeric_marker_on_last_line_no_fallback_v1"
+      }
+    },
+    {
+      "item_id": "gsm8k_1",
+      "domain": "mathematics",
+      "source": {
+        "dataset": "openai/gsm8k",
+        "configuration": "main",
+        "split": "test",
+        "revision": "740312add88f781978c0658806c59bc2815b9866",
+        "row_identity": {
+          "row_index": 1
+        },
+        "url": "https://huggingface.co/datasets/openai/gsm8k/resolve/740312add88f781978c0658806c59bc2815b9866/main/test-00000-of-00001.parquet",
+        "source_file_sha256": "ee7b8da9e381df27b9e3f7758a159ab2bdaa4dbaa910546cbbc47e0cb44e4f59"
+      },
+      "row": {
+        "question": "A robe takes 2 bolts of blue fiber and half that much white fiber.  How many bolts in total does it take?",
+        "answer": "It takes 2/2=<<2/2=1>>1 bolt of white fiber\nSo the total amount of fabric is 2+1=<<2+1=3>>3 bolts of fabric\n#### 3"
+      },
+      "row_sha256": "a1433f0a901dce9036a87b6dc3a421fe335764bd136b82155fdbe7fd54febfa7",
+      "user_prompt": "A robe takes 2 bolts of blue fiber and half that much white fiber.  How many bolts in total does it take?\n\nEnd with one final line of the form #### <number>.",
+      "prompt_sha256": "c9fc35858c56db2e4177a4564da1254ea47d056a1da03b1c24859e06238c77b0",
+      "grader": {
+        "kind": "gsm8k_final_number",
+        "reference": "3",
+        "protocol": "one_numeric_marker_on_last_line_no_fallback_v1"
+      }
+    },
+    {
+      "item_id": "humaneval_0",
+      "domain": "coding",
+      "source": {
+        "dataset": "openai/openai_humaneval",
+        "configuration": "openai_humaneval",
+        "split": "test",
+        "revision": "7dce6050a7d6d172f3cc5c32aa97f52fa1a2e544",
+        "row_identity": {
+          "row_index": 0,
+          "task_id": "HumanEval/0"
+        },
+        "url": "https://huggingface.co/datasets/openai/openai_humaneval/resolve/7dce6050a7d6d172f3cc5c32aa97f52fa1a2e544/openai_humaneval/test-00000-of-00001.parquet",
+        "source_file_sha256": "2f2871a15fbc95b6c683043359f4ed8e144c5a1c4f24f25f66bc51f598dfcfb6"
+      },
+      "row": {
+        "task_id": "HumanEval/0",
+        "prompt": "from typing import List\n\n\ndef has_close_elements(numbers: List[float], threshold: float) -> bool:\n    \"\"\" Check if in given list of numbers, are any two numbers closer to each other than\n    given threshold.\n    >>> has_close_elements([1.0, 2.0, 3.0], 0.5)\n    False\n    >>> has_close_elements([1.0, 2.8, 3.0, 4.0, 5.0, 2.0], 0.3)\n    True\n    \"\"\"\n",
+        "canonical_solution": "    for idx, elem in enumerate(numbers):\n        for idx2, elem2 in enumerate(numbers):\n            if idx != idx2:\n                distance = abs(elem - elem2)\n                if distance < threshold:\n                    return True\n\n    return False\n",
+        "test": "\n\nMETADATA = {\n    'author': 'jt',\n    'dataset': 'test'\n}\n\n\ndef check(candidate):\n    assert candidate([1.0, 2.0, 3.9, 4.0, 5.0, 2.2], 0.3) == True\n    assert candidate([1.0, 2.0, 3.9, 4.0, 5.0, 2.2], 0.05) == False\n    assert candidate([1.0, 2.0, 5.9, 4.0, 5.0], 0.95) == True\n    assert candidate([1.0, 2.0, 5.9, 4.0, 5.0], 0.8) == False\n    assert candidate([1.0, 2.0, 3.0, 4.0, 5.0, 2.0], 0.1) == True\n    assert candidate([1.1, 2.2, 3.1, 4.1, 5.1], 1.0) == True\n    assert candidate([1.1, 2.2, 3.1, 4.1, 5.1], 0.5) == False\n\n",
+        "entry_point": "has_close_elements"
+      },
+      "row_sha256": "946c2eadc46c7646dda9b4399cb345c44d98e404461fe33fa1c9358495f21a20",
+      "user_prompt": "Complete the Python function below. Return the complete Python function/module, preserving the supplied signature and docstring. Return only Python code, optionally inside one enclosing Python code fence. Do not include tests or explanations in the final answer.\n\nfrom typing import List\n\n\ndef has_close_elements(numbers: List[float], threshold: float) -> bool:\n    \"\"\" Check if in given list of numbers, are any two numbers closer to each other than\n    given threshold.\n    >>> has_close_elements([1.0, 2.0, 3.0], 0.5)\n    False\n    >>> has_close_elements([1.0, 2.8, 3.0, 4.0, 5.0, 2.0], 0.3)\n    True\n    \"\"\"\n",
+      "prompt_sha256": "d36301d7bd87e4789eed6ffa1666add29fff3fa5f24269d2074b08ed76b4f662",
+      "grader": {
+        "kind": "humaneval_external_sandbox",
+        "reference": "\n\nMETADATA = {\n    'author': 'jt',\n    'dataset': 'test'\n}\n\n\ndef check(candidate):\n    assert candidate([1.0, 2.0, 3.9, 4.0, 5.0, 2.2], 0.3) == True\n    assert candidate([1.0, 2.0, 3.9, 4.0, 5.0, 2.2], 0.05) == False\n    assert candidate([1.0, 2.0, 5.9, 4.0, 5.0], 0.95) == True\n    assert candidate([1.0, 2.0, 5.9, 4.0, 5.0], 0.8) == False\n    assert candidate([1.0, 2.0, 3.0, 4.0, 5.0, 2.0], 0.1) == True\n    assert candidate([1.1, 2.2, 3.1, 4.1, 5.1], 1.0) == True\n    assert candidate([1.1, 2.2, 3.1, 4.1, 5.1], 0.5) == False\n\n",
+        "entry_point": "has_close_elements",
+        "evaluator_revision": "6d43fb980f9fee3c892a914eda09951f772ad10d",
+        "evaluator_url": "https://github.com/openai/human-eval/blob/6d43fb980f9fee3c892a914eda09951f772ad10d/human_eval/execution.py",
+        "generated_code_execution": "forbidden_in_this_protocol_module"
+      }
+    },
+    {
+      "item_id": "humaneval_1",
+      "domain": "coding",
+      "source": {
+        "dataset": "openai/openai_humaneval",
+        "configuration": "openai_humaneval",
+        "split": "test",
+        "revision": "7dce6050a7d6d172f3cc5c32aa97f52fa1a2e544",
+        "row_identity": {
+          "row_index": 1,
+          "task_id": "HumanEval/1"
+        },
+        "url": "https://huggingface.co/datasets/openai/openai_humaneval/resolve/7dce6050a7d6d172f3cc5c32aa97f52fa1a2e544/openai_humaneval/test-00000-of-00001.parquet",
+        "source_file_sha256": "2f2871a15fbc95b6c683043359f4ed8e144c5a1c4f24f25f66bc51f598dfcfb6"
+      },
+      "row": {
+        "task_id": "HumanEval/1",
+        "prompt": "from typing import List\n\n\ndef separate_paren_groups(paren_string: str) -> List[str]:\n    \"\"\" Input to this function is a string containing multiple groups of nested parentheses. Your goal is to\n    separate those group into separate strings and return the list of those.\n    Separate groups are balanced (each open brace is properly closed) and not nested within each other\n    Ignore any spaces in the input string.\n    >>> separate_paren_groups('( ) (( )) (( )( ))')\n    ['()', '(())', '(()())']\n    \"\"\"\n",
+        "canonical_solution": "    result = []\n    current_string = []\n    current_depth = 0\n\n    for c in paren_string:\n        if c == '(':\n            current_depth += 1\n            current_string.append(c)\n        elif c == ')':\n            current_depth -= 1\n            current_string.append(c)\n\n            if current_depth == 0:\n                result.append(''.join(current_string))\n                current_string.clear()\n\n    return result\n",
+        "test": "\n\nMETADATA = {\n    'author': 'jt',\n    'dataset': 'test'\n}\n\n\ndef check(candidate):\n    assert candidate('(()()) ((())) () ((())()())') == [\n        '(()())', '((()))', '()', '((())()())'\n    ]\n    assert candidate('() (()) ((())) (((())))') == [\n        '()', '(())', '((()))', '(((())))'\n    ]\n    assert candidate('(()(())((())))') == [\n        '(()(())((())))'\n    ]\n    assert candidate('( ) (( )) (( )( ))') == ['()', '(())', '(()())']\n",
+        "entry_point": "separate_paren_groups"
+      },
+      "row_sha256": "cd77134dd7eef1627d3bd2cd6b15d22ab2baf0734eb962e900062d5c444e99aa",
+      "user_prompt": "Complete the Python function below. Return the complete Python function/module, preserving the supplied signature and docstring. Return only Python code, optionally inside one enclosing Python code fence. Do not include tests or explanations in the final answer.\n\nfrom typing import List\n\n\ndef separate_paren_groups(paren_string: str) -> List[str]:\n    \"\"\" Input to this function is a string containing multiple groups of nested parentheses. Your goal is to\n    separate those group into separate strings and return the list of those.\n    Separate groups are balanced (each open brace is properly closed) and not nested within each other\n    Ignore any spaces in the input string.\n    >>> separate_paren_groups('( ) (( )) (( )( ))')\n    ['()', '(())', '(()())']\n    \"\"\"\n",
+      "prompt_sha256": "25ef1538a0b3c355230a069b503c01f1f983d4750aa75f207c68ba0f9f9070ed",
+      "grader": {
+        "kind": "humaneval_external_sandbox",
+        "reference": "\n\nMETADATA = {\n    'author': 'jt',\n    'dataset': 'test'\n}\n\n\ndef check(candidate):\n    assert candidate('(()()) ((())) () ((())()())') == [\n        '(()())', '((()))', '()', '((())()())'\n    ]\n    assert candidate('() (()) ((())) (((())))') == [\n        '()', '(())', '((()))', '(((())))'\n    ]\n    assert candidate('(()(())((())))') == [\n        '(()(())((())))'\n    ]\n    assert candidate('( ) (( )) (( )( ))') == ['()', '(())', '(()())']\n",
+        "entry_point": "separate_paren_groups",
+        "evaluator_revision": "6d43fb980f9fee3c892a914eda09951f772ad10d",
+        "evaluator_url": "https://github.com/openai/human-eval/blob/6d43fb980f9fee3c892a914eda09951f772ad10d/human_eval/execution.py",
+        "generated_code_execution": "forbidden_in_this_protocol_module"
+      }
+    },
+    {
+      "item_id": "arc_0",
+      "domain": "science_reasoning",
+      "source": {
+        "dataset": "allenai/ai2_arc",
+        "configuration": "ARC-Challenge",
+        "split": "test",
+        "revision": "210d026faf9955653af8916fad021475a3f00453",
+        "row_identity": {
+          "row_index": 0,
+          "id": "Mercury_7175875"
+        },
+        "url": "https://huggingface.co/datasets/allenai/ai2_arc/resolve/210d026faf9955653af8916fad021475a3f00453/ARC-Challenge/test-00000-of-00001.parquet",
+        "source_file_sha256": "62f03257e737aed263f55c6abf87c7bb0028a44a6bdd2a26eb1279eb42c1d1e9"
+      },
+      "row": {
+        "id": "Mercury_7175875",
+        "question": "An astronomer observes that a planet rotates faster after a meteorite impact. Which is the most likely effect of this increase in rotation?",
+        "choices": {
+          "text": [
+            "Planetary density will decrease.",
+            "Planetary years will become longer.",
+            "Planetary days will become shorter.",
+            "Planetary gravity will become stronger."
+          ],
+          "label": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ]
+        },
+        "answerKey": "C"
+      },
+      "row_sha256": "c0756c5932e4c57687fdd5f28084114dc40222804adb71fdb866f2aa096f7a26",
+      "user_prompt": "An astronomer observes that a planet rotates faster after a meteorite impact. Which is the most likely effect of this increase in rotation?\n\nA. Planetary density will decrease.\nB. Planetary years will become longer.\nC. Planetary days will become shorter.\nD. Planetary gravity will become stronger.\n\nEnd with one final line of the form Answer: <label>.",
+      "prompt_sha256": "2cc73e8d0db58bb0b50ca8fde91eb3e9ffe4487a9e29d8cc4e280bede2a02032",
+      "grader": {
+        "kind": "arc_final_label",
+        "reference": "C",
+        "labels": [
+          "A",
+          "B",
+          "C",
+          "D"
+        ],
+        "protocol": "one_label_marker_on_last_line_no_fallback_v1"
+      }
+    },
+    {
+      "item_id": "arc_1",
+      "domain": "science_reasoning",
+      "source": {
+        "dataset": "allenai/ai2_arc",
+        "configuration": "ARC-Challenge",
+        "split": "test",
+        "revision": "210d026faf9955653af8916fad021475a3f00453",
+        "row_identity": {
+          "row_index": 1,
+          "id": "Mercury_SC_409171"
+        },
+        "url": "https://huggingface.co/datasets/allenai/ai2_arc/resolve/210d026faf9955653af8916fad021475a3f00453/ARC-Challenge/test-00000-of-00001.parquet",
+        "source_file_sha256": "62f03257e737aed263f55c6abf87c7bb0028a44a6bdd2a26eb1279eb42c1d1e9"
+      },
+      "row": {
+        "id": "Mercury_SC_409171",
+        "question": "A group of engineers wanted to know how different building designs would respond during an earthquake. They made several models of buildings and tested each for its ability to withstand earthquake conditions. Which will most likely result from testing different building designs?",
+        "choices": {
+          "text": [
+            "buildings will be built faster",
+            "buildings will be made safer",
+            "building designs will look nicer",
+            "building materials will be cheaper"
+          ],
+          "label": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ]
+        },
+        "answerKey": "B"
+      },
+      "row_sha256": "984d68da579def6c30c0491182b9bf2f3f57cd10d11f6d7372217bf575d0ef45",
+      "user_prompt": "A group of engineers wanted to know how different building designs would respond during an earthquake. They made several models of buildings and tested each for its ability to withstand earthquake conditions. Which will most likely result from testing different building designs?\n\nA. buildings will be built faster\nB. buildings will be made safer\nC. building designs will look nicer\nD. building materials will be cheaper\n\nEnd with one final line of the form Answer: <label>.",
+      "prompt_sha256": "6c601f897d88b61a181b80ef01d0d32e023c42e5d4ec50002fccaa4b810efbbd",
+      "grader": {
+        "kind": "arc_final_label",
+        "reference": "B",
+        "labels": [
+          "A",
+          "B",
+          "C",
+          "D"
+        ],
+        "protocol": "one_label_marker_on_last_line_no_fallback_v1"
+      }
+    },
+    {
+      "item_id": "ifeval_102",
+      "domain": "instruction_following",
+      "source": {
+        "dataset": "google/IFEval",
+        "configuration": "default",
+        "split": "train",
+        "revision": "966cd89545d6b6acfd7638bc708b98261ca58e84",
+        "row_identity": {
+          "row_index": 5,
+          "key": 102
+        },
+        "url": "https://huggingface.co/datasets/google/IFEval/resolve/966cd89545d6b6acfd7638bc708b98261ca58e84/ifeval_input_data.jsonl",
+        "source_file_sha256": "6a85310ca8ce15eff755aa08a3a4ff931c7e273e7515ebb3c492ea85fd8288f2"
+      },
+      "row": {
+        "key": 102,
+        "prompt": "Write a dialogue between two people, one is dressed up in a ball gown and the other is dressed down in sweats. The two are going to a nightly event. Your answer must contain exactly 3 bullet points in the markdown format (use \"* \" to indicate each bullet) such as:\n* This is the first point.\n* This is the second point.",
+        "instruction_id_list": [
+          "detectable_format:number_bullet_lists"
+        ],
+        "kwargs": [
+          {
+            "num_bullets": 3
+          }
+        ]
+      },
+      "row_sha256": "16a1662aedc3724254288fc0f3c1c76f8cf53beb5ab7153164189e68de5ff30b",
+      "user_prompt": "Write a dialogue between two people, one is dressed up in a ball gown and the other is dressed down in sweats. The two are going to a nightly event. Your answer must contain exactly 3 bullet points in the markdown format (use \"* \" to indicate each bullet) such as:\n* This is the first point.\n* This is the second point.",
+      "prompt_sha256": "0b74d0e1c8d2859a2ab309cbf105b2ab77b7eac4498f759d1cc7fd3ec12d7ea5",
+      "grader": {
+        "kind": "ifeval_strict",
+        "reference": {
+          "instruction_id_list": [
+            "detectable_format:number_bullet_lists"
+          ],
+          "kwargs": [
+            {
+              "num_bullets": 3
+            }
+          ]
+        },
+        "evaluator_revision": "e6890f85757dd84e27ca6df2dd30651dafad28e0",
+        "evaluator_url": "https://github.com/google-research/google-research/blob/e6890f85757dd84e27ca6df2dd30651dafad28e0/instruction_following_eval/evaluation_lib.py",
+        "instructions_url": "https://raw.githubusercontent.com/google-research/google-research/e6890f85757dd84e27ca6df2dd30651dafad28e0/instruction_following_eval/instructions.py",
+        "semantics": "official_strict_format_constraints_only_not_content_quality",
+        "instructions_sha256": "60e086f5342a03ce8e18b64bbcccf86308f523c08aa826707a562150a52f3edf"
+      }
+    },
+    {
+      "item_id": "ifeval_1075",
+      "domain": "instruction_following",
+      "source": {
+        "dataset": "google/IFEval",
+        "configuration": "default",
+        "split": "train",
+        "revision": "966cd89545d6b6acfd7638bc708b98261ca58e84",
+        "row_identity": {
+          "row_index": 11,
+          "key": 1075
+        },
+        "url": "https://huggingface.co/datasets/google/IFEval/resolve/966cd89545d6b6acfd7638bc708b98261ca58e84/ifeval_input_data.jsonl",
+        "source_file_sha256": "6a85310ca8ce15eff755aa08a3a4ff931c7e273e7515ebb3c492ea85fd8288f2"
+      },
+      "row": {
+        "key": 1075,
+        "prompt": "Can you help me make an advertisement for a new product? It's a diaper that's designed to be more comfortable for babies and I want the entire output in JSON format.",
+        "instruction_id_list": [
+          "detectable_format:json_format"
+        ],
+        "kwargs": [
+          {}
+        ]
+      },
+      "row_sha256": "dab2707e2e54dcfc4316236b21b154aebefc6f798e53fdb5fa3687267daa74d0",
+      "user_prompt": "Can you help me make an advertisement for a new product? It's a diaper that's designed to be more comfortable for babies and I want the entire output in JSON format.",
+      "prompt_sha256": "eaa884fe78cfb86af89d33fdf5effd81bb0646ae6062e5208314a096600f4fe5",
+      "grader": {
+        "kind": "ifeval_strict",
+        "reference": {
+          "instruction_id_list": [
+            "detectable_format:json_format"
+          ],
+          "kwargs": [
+            {}
+          ]
+        },
+        "evaluator_revision": "e6890f85757dd84e27ca6df2dd30651dafad28e0",
+        "evaluator_url": "https://github.com/google-research/google-research/blob/e6890f85757dd84e27ca6df2dd30651dafad28e0/instruction_following_eval/evaluation_lib.py",
+        "instructions_url": "https://raw.githubusercontent.com/google-research/google-research/e6890f85757dd84e27ca6df2dd30651dafad28e0/instruction_following_eval/instructions.py",
+        "semantics": "official_strict_format_constraints_only_not_content_quality",
+        "instructions_sha256": "60e086f5342a03ce8e18b64bbcccf86308f523c08aa826707a562150a52f3edf"
+      }
+    }
+  ],
+  "limitations": [
+    "Only two deliberately simple items per domain; not representative accuracy, significance or generalization.",
+    "ARC probes science QA, not all general knowledge; two IFEval formatting checks do not cover all instruction following.",
+    "Greedy2048-token pilot differs from Liquid's published sampling/32768-token protocol.",
+    "Incomplete or truncated pilot outputs must remain visible, never silently dropped or relabeled as successful full evaluation."
+  ],
+  "manifest_sha256": "e44be53d30870d6a5c466e93e77bec0bed71ee0e2dd54c776eb65546225db549"
+}
