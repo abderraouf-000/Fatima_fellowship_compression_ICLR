@@ -26,6 +26,17 @@ from src.mixed_domain_pruning.pilot_protocol import validate_manifest
 CONDITIONS = ('unpruned', 'reap', 'replaceability_only', 'frequency')
 NATIVE = {'do_sample': True, 'temperature': 0.1, 'top_k': 50, 'repetition_penalty': 1.05,
           'bos_token_id': 124894, 'eos_token_id': [124900], 'pad_token_id': 124893}
+FULL_MANIFEST_HASH = '45e3c62670ef16ed8570d9daaea1426ec3bf03134d4e6855b5b8282066665a94'
+
+
+def full_items(manifest):
+    payload = dict(manifest)
+    digest = payload.pop('manifest_sha256', None)
+    if digest != FULL_MANIFEST_HASH or canonical_hash(payload) != digest:
+        raise ValueError('Full HumanEval manifest changed')
+    if [i['item_id'] for i in manifest['items']] != [f'humaneval_{i}' for i in range(164)]:
+        raise ValueError('Full HumanEval task set changed')
+    return manifest['items']
 
 
 def skip_thinking_prompt(tokenizer, prompt):
@@ -72,6 +83,9 @@ def selected_item(manifest):
 
 def main(args):
     skip_thinking = getattr(args, 'skip_thinking', False)
+    full = getattr(args, 'full_humaneval', False)
+    if full and not skip_thinking:
+        raise ValueError('Full comparison requires the approved reasoning prefill')
     deadline = Deadline(args.deadline)
     deadline.require(120)
     _, output = resolve_output(args.output)
@@ -82,9 +96,12 @@ def main(args):
     def save(name, data):
         if len(json.dumps(data)) > 4 * 1024**2:
             raise ValueError('Artifact size limit')
+        total = sum(p.stat().st_size for p in output.glob('*') if p.is_file()) if output.exists() else 0
+        if total + len(json.dumps(data)) > 64 * 1024**2:
+            raise ValueError('Total result size limit')
         hashes[name] = save_checkpoint(output / name, data, expected_previous_sha256=hashes.get(name))
         commit.commit()
-    state = {'status': 'running', 'phase': 'validation', 'records': {}, 'maximum_attempts': 4,
+    state = {'status': 'running', 'phase': 'validation', 'records': {}, 'maximum_attempts': 656 if full else 4,
              'deadline_epoch': args.deadline, 'generated_code_executed': False}
     def status(phase, **extra):
         state.update(phase=phase, updated_epoch=time.time(), **extra)
@@ -102,13 +119,14 @@ def main(args):
         valid = validate_calibration_bundle(args.calibration, expected_metadata=anchor)
         if not valid['valid'] or not valid['mask_ready']:
             raise ValueError('Calibration not ready')
-        manifest = json.loads((ROOT/'configs/lfm_protocol_pilot_manifest.json').read_text())
-        item = selected_item(manifest)
+        manifest = json.loads((ROOT/('configs/lfm_humaneval_manifest.json' if full else 'configs/lfm_protocol_pilot_manifest.json')).read_text())
+        items = full_items(manifest) if full else [selected_item(manifest)]
+        item = items[0]
         old_prompts, _ = read_checkpoint('/experiment/check_prompts.json')
         old_masks, _ = read_checkpoint('/experiment/check_masks.json')
-        save('protocol.json', {'item': item, 'conditions': CONDITIONS, 'native_settings': NATIVE,
+        save('protocol.json', {'item': item, 'items': items, 'conditions': CONDITIONS, 'native_settings': NATIVE,
              'max_new_tokens': 2048, 'seed': 1234, 'pruned_ratio': 0.5,
-             'purpose': 'forced_reasoning_skip_diagnostic' if skip_thinking else 'decoding_feasibility_not_accuracy_or_causal_ablation',
+             'purpose': 'full_humaneval_forced_reasoning_skip' if full else ('forced_reasoning_skip_diagnostic' if skip_thinking else 'decoding_feasibility_not_accuracy_or_causal_ablation'),
              'reasoning_end_prefilled': skip_thinking, 'calibration': valid,
              'source': json.loads(Path('/experiment/check_launch_config.json').read_text())})
         import torch
@@ -125,13 +143,14 @@ def main(args):
         torch.backends.cudnn.allow_tf32 = False
         status('model_loading')
         tokenizer = AutoTokenizer.from_pretrained(manifest['model_id'], revision=manifest['model_revision'], token=False, trust_remote_code=False)
-        prompts = render_prompts(tokenizer, [item])
-        prompt = prompts['prompts'][item['item_id']]
-        if prompt != old_prompts['prompts'][item['item_id']] or prompts['chat_template'] != old_prompts['chat_template']:
-            raise ValueError('Prompt differs from original pilot')
-        if skip_thinking:
-            prompt = skip_thinking_prompt(tokenizer, prompt)
-            prompts['prompts'][item['item_id']] = prompt
+        prompts = render_prompts(tokenizer, items)
+        for candidate in items:
+            key = candidate['item_id']
+            prompt = prompts['prompts'][key]
+            if (key in old_prompts['prompts'] and prompt != old_prompts['prompts'][key]) or prompts['chat_template'] != old_prompts['chat_template']:
+                raise ValueError('Prompt differs from original pilot')
+            if skip_thinking:
+                prompts['prompts'][key] = skip_thinking_prompt(tokenizer, prompt)
         save('prompts.json', prompts)
         model = AutoModelForCausalLM.from_pretrained(manifest['model_id'], revision=manifest['model_revision'],
             token=False, trust_remote_code=False, dtype=torch.bfloat16, device_map='cuda:0',
@@ -157,11 +176,15 @@ def main(args):
                 if not torch.isfinite(scores).all():
                     raise ValueError('Non-finite generation logits')
                 return scores
-        for condition in CONDITIONS:
+        for item, condition in [(item, condition) for item in items for condition in CONDITIONS]:
             deadline.require(30)
-            current, partial, started = condition, {'generated_token_ids': []}, time.time()
-            state['records'][condition] = {'state': 'inflight', 'started_epoch': started}
-            status('generation', current_condition=condition)
+            prompt = prompts['prompts'][item['item_id']]
+            current = item['item_id']+'__'+condition if full else condition
+            partial, started = {'generated_token_ids': []}, time.time()
+            if current in state['records']:
+                raise ValueError('Duplicate attempt')
+            state['records'][current] = {'state': 'inflight', 'started_epoch': started}
+            status('generation', current_condition=condition, current_item=item['item_id'])
             class Capture(BaseStreamer):
                 def put(self, value):
                     capture_stream_tokens(partial, value.detach().cpu().tolist(), prompt['input_token_ids'])
@@ -185,8 +208,11 @@ def main(args):
             if reason == 'token_limit' and len(tokens) != 2048:
                 raise ValueError('Unexpected stop')
             result = check_result(item, tokenizer.decode(tokens, skip_special_tokens=False), tokens, reason, time.time()-started, skip_thinking)
-            save(condition+'.json', result)
-            state['records'][condition] = {'state': 'finished', 'finish_reason': reason,
+            result.update(condition=condition, item_id=item['item_id'],
+                          mask_sha256=canonical_hash(masks['conditions'][condition]),
+                          prompt_sha256=canonical_hash(prompt))
+            save(current+'.json', result)
+            state['records'][current] = {'state': 'finished', 'finish_reason': reason,
                 'tokens': len(tokens), 'seconds': result['elapsed_seconds'], 'final_answer': result['extraction']['complete']}
             current = None
             status('response_saved')
@@ -210,4 +236,5 @@ if __name__ == '__main__':
     for name in ('calibration','anchor','output'): p.add_argument('--'+name, required=True)
     p.add_argument('--deadline', type=float, required=True)
     p.add_argument('--skip-thinking', action='store_true')
+    p.add_argument('--full-humaneval', action='store_true')
     main(p.parse_args())
