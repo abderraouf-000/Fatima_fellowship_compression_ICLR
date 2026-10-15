@@ -19,13 +19,40 @@ from scripts.lfm_protocol_pilot import (render_prompts, mask_artifact, fresh_gen
 from scripts.lfm_mixed_calibration import Deadline, DeadlineReached, EXPECTED_RUNTIME, resolve_output
 from scripts.lfm_bounded_canary import VolumeV2Committer
 from src.mixed_domain_pruning.artifacts import read_checkpoint, save_checkpoint
-from src.mixed_domain_pruning.calibration import canonical_hash
+from src.mixed_domain_pruning.calibration import canonical_hash, token_hash
 from src.mixed_domain_pruning.calibration_validation import validate_calibration_bundle
 from src.mixed_domain_pruning.pilot_protocol import validate_manifest
 
 CONDITIONS = ('unpruned', 'reap', 'replaceability_only', 'frequency')
 NATIVE = {'do_sample': True, 'temperature': 0.1, 'top_k': 50, 'repetition_penalty': 1.05,
           'bos_token_id': 124894, 'eos_token_id': [124900], 'pad_token_id': 124893}
+
+
+def skip_thinking_prompt(tokenizer, prompt):
+    """Explicit input prefill, never relabel a generated reasoning trace."""
+    original = prompt['rendered_prompt']
+    if not original.rstrip().endswith('<think>') or '</think>' in original:
+        raise ValueError('Expected original open reasoning prompt')
+    result = copy.deepcopy(prompt)
+    result['rendered_prompt'] = original + '</think>\n'
+    result['input_token_ids'] = tokenizer(result['rendered_prompt'], add_special_tokens=False)['input_ids']
+    if not result['input_token_ids'] or result['input_token_ids'] == prompt['input_token_ids']:
+        raise ValueError('Reasoning prefill must change tokenized input')
+    result['input_tokens_sha256'] = token_hash(result['input_token_ids'])
+    result['original_prompt_sha256'] = canonical_hash(prompt)
+    result['reasoning_end_prefilled'] = True
+    return result
+
+
+def check_result(item, text, tokens, reason, elapsed, skip_thinking=False):
+    # Reuse strict special-token validation with the boundary explicitly supplied
+    # by the input. The generated raw text and token hash remain untouched.
+    result = result_factory(item, ('</think>' if skip_thinking else '') + text,
+                            tokens, reason, elapsed)
+    result['raw_text'] = text
+    result['reasoning_end_prefilled'] = skip_thinking
+    result['extraction_boundary_source'] = 'input_prefill' if skip_thinking else 'generated_text'
+    return result
 
 
 def generation_config(native, factory):
@@ -44,6 +71,7 @@ def selected_item(manifest):
 
 
 def main(args):
+    skip_thinking = getattr(args, 'skip_thinking', False)
     deadline = Deadline(args.deadline)
     deadline.require(120)
     _, output = resolve_output(args.output)
@@ -80,7 +108,8 @@ def main(args):
         old_masks, _ = read_checkpoint('/experiment/check_masks.json')
         save('protocol.json', {'item': item, 'conditions': CONDITIONS, 'native_settings': NATIVE,
              'max_new_tokens': 2048, 'seed': 1234, 'pruned_ratio': 0.5,
-             'purpose': 'decoding_feasibility_not_accuracy_or_causal_ablation', 'calibration': valid,
+             'purpose': 'forced_reasoning_skip_diagnostic' if skip_thinking else 'decoding_feasibility_not_accuracy_or_causal_ablation',
+             'reasoning_end_prefilled': skip_thinking, 'calibration': valid,
              'source': json.loads(Path('/experiment/check_launch_config.json').read_text())})
         import torch
         import transformers
@@ -100,6 +129,9 @@ def main(args):
         prompt = prompts['prompts'][item['item_id']]
         if prompt != old_prompts['prompts'][item['item_id']] or prompts['chat_template'] != old_prompts['chat_template']:
             raise ValueError('Prompt differs from original pilot')
+        if skip_thinking:
+            prompt = skip_thinking_prompt(tokenizer, prompt)
+            prompts['prompts'][item['item_id']] = prompt
         save('prompts.json', prompts)
         model = AutoModelForCausalLM.from_pretrained(manifest['model_id'], revision=manifest['model_revision'],
             token=False, trust_remote_code=False, dtype=torch.bfloat16, device_map='cuda:0',
@@ -152,7 +184,7 @@ def main(args):
             reason = 'eos' if tokens and tokens[-1] == 124900 else ('time_cutoff' if deadline.remaining() <= 0 else 'token_limit')
             if reason == 'token_limit' and len(tokens) != 2048:
                 raise ValueError('Unexpected stop')
-            result = result_factory(item, tokenizer.decode(tokens, skip_special_tokens=False), tokens, reason, time.time()-started)
+            result = check_result(item, tokenizer.decode(tokens, skip_special_tokens=False), tokens, reason, time.time()-started, skip_thinking)
             save(condition+'.json', result)
             state['records'][condition] = {'state': 'finished', 'finish_reason': reason,
                 'tokens': len(tokens), 'seconds': result['elapsed_seconds'], 'final_answer': result['extraction']['complete']}
@@ -163,8 +195,8 @@ def main(args):
         signal.setitimer(signal.ITIMER_REAL, 0)
         if current is not None and partial is not None:
             tokens = partial['generated_token_ids']
-            result = result_factory(item, tokenizer.decode(tokens, skip_special_tokens=False), tokens,
-                'time_cutoff' if isinstance(error, DeadlineReached) else 'error', time.time()-started)
+            result = check_result(item, tokenizer.decode(tokens, skip_special_tokens=False), tokens,
+                'time_cutoff' if isinstance(error, DeadlineReached) else 'error', time.time()-started, skip_thinking)
             save(current+'.json', result)
             state['records'][current] = {'state': 'interrupted', 'tokens': len(tokens)}
         status('stopped', status='failed_or_deadline', error=str(error)[:1500])
@@ -177,4 +209,5 @@ if __name__ == '__main__':
     p=argparse.ArgumentParser()
     for name in ('calibration','anchor','output'): p.add_argument('--'+name, required=True)
     p.add_argument('--deadline', type=float, required=True)
+    p.add_argument('--skip-thinking', action='store_true')
     main(p.parse_args())

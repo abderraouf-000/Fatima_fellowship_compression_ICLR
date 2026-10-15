@@ -40,3 +40,43 @@ def test_whole_lifetime_and_entry():
     assert 'exec "$PILOT_PY" -B /experiment/scripts/lfm_decoding_check.py' in cmd
     assert 'test_lfm_decoding_check.py' in cmd
     assert '--resume' not in cmd
+
+def test_forced_prompt_preserves_original():
+    from scripts.lfm_decoding_check import skip_thinking_prompt
+    from src.mixed_domain_pruning.calibration import canonical_hash
+    tokenizer=lambda text, **kwargs: {'input_ids':[ord(x) for x in text]}
+    prompt={'rendered_prompt':'Question\n<think>\n','input_token_ids':[1,2], 'user_prompt':'Question'}
+    before=copy.deepcopy(prompt)
+    result=skip_thinking_prompt(tokenizer,prompt)
+    assert prompt==before
+    assert result['rendered_prompt']==prompt['rendered_prompt']+'</think>\n'
+    assert result['original_prompt_sha256']==canonical_hash(prompt)
+    assert result['reasoning_end_prefilled']
+    with pytest.raises(ValueError):skip_thinking_prompt(tokenizer,{'rendered_prompt':'closed </think>'})
+
+@pytest.mark.parametrize('text,reason,complete',[
+    ('```python\ndef has_close_elements(numbers, threshold):\n    return False\n```<|im_end|>','eos',True),
+    ('unfinished code','token_limit',False),
+    ('<think>new reasoning</think>answer<|im_end|>','eos',False),
+    ('answer</think><|im_end|>','eos',False),
+    ('<|im_end|>','eos',False),
+    ('answer<|im_start|>new turn','eos',False),
+])
+def test_forced_output_never_relabels_raw_text(text,reason,complete):
+    from scripts.lfm_decoding_check import check_result
+    manifest=json.loads(Path('configs/lfm_protocol_pilot_manifest.json').read_text())
+    item=selected_item(manifest)
+    result=check_result(item,text,[1,2],reason,1.0,True)
+    assert result['raw_text']==text and result['generated_token_ids']==[1,2]
+    assert result['extraction']['complete']==complete
+    assert result['extraction_boundary_source']=='input_prefill'
+    assert result['grading']['correct'] is None
+    assert not result['generated_code_executed']
+
+def test_skip_has_separate_admission_and_same_bounds():
+    from scripts.launch_lfm_decoding_check import SKIP_STAGE
+    admission({'reservations':{'old':{'status':'complete','config':{'stage':STAGE}}}},SKIP_STAGE)
+    with pytest.raises(ValueError):
+        admission({'reservations':{'old':{'status':'complete','config':{'stage':SKIP_STAGE}}}},SKIP_STAGE)
+    assert '--skip-thinking' in entry('/results/a','/calibration/b',123.0,True)
+    assert '--skip-thinking' not in entry('/results/a','/calibration/b',123.0)
