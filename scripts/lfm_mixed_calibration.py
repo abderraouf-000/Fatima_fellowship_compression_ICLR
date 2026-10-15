@@ -63,7 +63,7 @@ class Deadline:
             raise ValueError("A finite absolute deadline is required")
         self.epoch, self.clock = float(epoch), clock
         if self.epoch - clock() > max_lifetime_seconds:
-            raise ValueError("Deadline exceeds the reviewed lifetime")
+            raise ValueError(f"Deadline exceeds the reviewed {max_lifetime_seconds // 60}-minute lifetime")
 
     def remaining(self):
         return self.epoch - self.clock() - RESERVE_SECONDS
