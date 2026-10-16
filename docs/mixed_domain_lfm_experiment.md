@@ -1,5 +1,72 @@
 # LFM mixed calibration pruning experiment
 
+## Verified partial results — 16 October 2026
+
+Calibration and accuracy grading are finished. The intended full 164-question
+evaluation is **not** finished: generation stopped at its five-hour resource
+limit. No further model run is scheduled.
+
+| Version | Correct on matched 106 tasks | Accuracy |
+| --- | ---: | ---: |
+| Unpruned | 99 | 93.4% |
+| REAP, 50% removal | 37 | 34.9% |
+| Replaceability-only, 50% removal | 27 | 25.5% |
+| Least-frequency, 50% removal | 39 | 36.8% |
+
+These are HumanEval tasks 0–105, the ordered prefix attempted under all four
+conditions. They are not a random sample or the full HumanEval benchmark.
+Unfinished, invalid-format and failed-test answers count as incorrect. The
+partially covered task 106 is excluded from this matched comparison. We do not
+score never-attempted pairs as observed failures.
+
+Replaceability-only versus REAP: 14 wins, 68 ties, 24 losses. Versus
+least-frequency: 14 wins, 66 ties, 26 losses. Versus unpruned: 0 wins, 34 ties,
+72 losses. Ties include mutual failures. Replaceability-only did not lead here;
+this does not establish the outcome for other models, domains or pruning ratios.
+
+### What actually ran
+
+- Calibration: 512 blocks × 1,028 tokens = **526,336 tokens**, all verified.
+  Alpaca/GSM8K/CodeAlpaca block counts: 154/179/179; seed 1234. No recalibration.
+- Evaluation: 427 of 656 planned attempts saved; 324 complete final texts;
+  92 length cutoffs, one time cutoff, and 229 never-attempted pairs.
+- Of the 324 final texts, 263 passed the frozen code-format extraction rules;
+  61 did not. All 263 extracted programs were checked against original HumanEval
+  tests in a separate network-blocked CPU sandbox. Exit 0; all logs verified.
+  This is a custom bounded supervisor, not full official-harness reproduction.
+- All four conditions explicitly received a closing thinking marker in the input.
+  This is a reasoning-skipping workaround, not a native non-thinking checkpoint.
+  Sampling on; temperature 0.1; top-k 50; top-p 1.0; repetition penalty 1.05;
+  seed 1234; batch size 1; maximum 2,048 new tokens. Logical masks, not physical
+  weight compression. These choices and truncations limit interpretation.
+- Model: LiquidAI/LFM2.5-24B-A2B, revision
+  `1769516ac588c4c558089c94f27d96b0dc67b183`. Runtime/model/source identities,
+  masks and all 164 rendered prompts/token IDs checked against pinned evidence.
+
+### Evidence and budget
+
+Preparation folder:
+`/Users/tausifiqbal/Desktop/Projects/FatimaResearch/experiment_preparation/abderrouf_handoff_2026-10-15`.
+`full_humaneval_per_question.json` contains all 656 planned question-condition
+records, including omissions, response hashes and grading outcomes.
+`full_code_grader_completion.json` preserves the verified 263-case supervisor
+log; `full_humaneval_partial_results.json` contains aggregates and paired outcomes.
+Raw responses and token IDs remain in `humaneval_full_02_stopped_artifacts`.
+The immutable calibration bundle remains in `calibration_01_artifacts`.
+
+Reported workflow usage: **$35.62972816**, not a final invoice. All 11 reservations
+are reconciled and permanently retained: **$174.548904**. With $20 protected,
+the remaining new-launch allowance is **$5.451096**. The completed CPU grader
+reported $0.00064515 and retains its $3.280648 reservation. Late adjustments and
+bounded cloud-volume retention still need follow-up. No new paid stage is implied.
+
+[Published Observatory snapshot](https://pruning-observatory.blondpear3.chatgpt.site).
+No statistical-significance claim or full-study completion claim is made.
+The original prospective plan below is retained as history, not a statement
+that the remaining evaluation or domain matrix has run.
+
+---
+
 Agreed plan, 15 October 2026. This is the main local experiment document.
 
 **Research question:** with Abderraouf's mixed calibration recipe held fixed,
