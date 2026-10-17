@@ -1,0 +1,141 @@
+"""Strict offline admission for the new 32-question domain study; never executes answers.
+
+Partial artifacts are recoverable but are not admitted as a complete benchmark.
+The caller supplies the pinned tokenizer and launch-time source manifest.
+"""
+from pathlib import Path
+import math
+
+from scripts.lfm_bounded_canary import extract_final_answer
+from scripts.lfm_domain_worker import verify_prepared
+from src.mixed_domain_pruning.artifacts import read_checkpoint
+from src.mixed_domain_pruning.calibration import canonical_hash, token_hash
+
+
+def verify_scoring(model, statistics, masks, prepared, config):
+    """Independently recompute removed rankings from sealed calibration sums."""
+    provenance = {'model_revision':config['model_revision'], 'domain':prepared['domain'],
+                  'prepared_sha256':canonical_hash(prepared), 'protocol_sha256':canonical_hash(config)}
+    payload = dict(statistics)
+    digest = payload.pop('statistics_sha256')
+    if canonical_hash(payload) != digest or masks['statistics_sha256'] != digest:
+        raise ValueError('Statistics checksum mismatch')
+    if statistics['provenance'] != provenance or statistics['config_sha256'] != canonical_hash(model):
+        raise ValueError('Statistics provenance/model mismatch')
+    if statistics['completed_batches'] != [f'{i}:{h}' for i,h in enumerate(prepared['block_sha256'])]:
+        raise ValueError('Calibration batches mismatch')
+    layers = {str(i) for i in range(model['num_dense_layers'], model['num_hidden_layers'])}
+    if set(statistics['layers']) != layers or set(masks['masks']) != {'replaceability','reap','least_frequency'}:
+        raise ValueError('Wrong layer/method coverage')
+    experts = model['num_experts']
+    if (experts, model['num_experts_per_tok'], len(layers)) != (64,4,38):
+        raise ValueError('Unexpected pinned model shape')
+    for condition, strategy in [('replaceability','replaceability_only'),('reap','reap'),('least_frequency',None)]:
+        if set(masks['masks'][condition]) != layers: raise ValueError('Missing mask layer')
+        for index, layer in statistics['layers'].items():
+            counts = layer['counts']
+            if (layer['calls'] != 512 or layer['tokens'] != 526336 or len(counts) != experts
+                    or any(type(n) is not int or not 0 <= n <= 526336 for n in counts)
+                    or sum(counts) != 526336*4):
+                raise ValueError('Invalid calibration observation counts')
+            values = counts if strategy is None else layer['sums'][strategy]
+            if len(values) != experts or any(not isinstance(v,(int,float)) or not math.isfinite(v) or v < 0 for v in values):
+                raise ValueError('Invalid calibration scores')
+            scores = values if strategy is None else [v/n if n else 0. for v,n in zip(values,counts)]
+            expected = sorted(range(experts),key=lambda i:(scores[i],i))[:32]
+            if masks['masks'][condition][index] != expected:
+                raise ValueError('Removed mask/ranking mismatch')
+
+
+def build_bundle(directory, prepared, config, launch, tokenizer):
+    directory = Path(directory)
+    domain = prepared['domain']
+    verify_prepared(prepared, config, domain)
+    prepared_hash = canonical_hash(prepared)
+    protocol_hash = canonical_hash(config)
+    expected_conditions = ['unpruned', 'replaceability', 'reap', 'least_frequency']
+    if config['conditions'] != expected_conditions:
+        raise ValueError('Unexpected conditions')
+    if launch['config']['domain'] != domain or launch['config']['protocol_sha256'] != protocol_hash:
+        raise ValueError('Launch identity mismatch')
+    files = {}
+
+    def read(name):
+        path = directory / name
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > 16 * 1024**2:
+            raise ValueError('Missing, linked or oversized artifact: ' + name)
+        value, digest = read_checkpoint(path)
+        files[name] = digest
+        return value
+
+    status = read('status.json')
+    if (status['domain'] != domain or status['prepared_sha256'] != prepared_hash
+            or status['protocol_sha256'] != protocol_hash
+            or status['status'] != 'generation_complete'
+            or status['completed_blocks'] != 512 or status['completed_responses'] != 128):
+        raise ValueError('Not a complete, matching domain run')
+    if read('protocol.json') != config:
+        raise ValueError('Protocol changed')
+    if read('data_identity.json') != {k:v for k,v in prepared.items() if k != 'blocks'}:
+        raise ValueError('Frozen data changed')
+    runtime = read('runtime.json')
+    expected_sources = {k:v for k,v in launch['config']['source_files'].items()
+                        if k.endswith('.py') and k.startswith(('scripts/', 'src/'))}
+    if runtime['source_files'] != expected_sources:
+        raise ValueError('Runtime source differs from launch manifest')
+    if runtime['torch'] != '2.14.1+cu130' or runtime['transformers'] != '5.12.1':
+        raise ValueError('Unexpected runtime')
+    verify_scoring(read('model.json')['config'], read('statistics.json'), read('masks.json'), prepared, config)
+    generation = read('generation.json')
+    for key in ('max_new_tokens','do_sample','temperature','top_k','top_p','repetition_penalty'):
+        if generation[key] != config['generation'][key]:
+            raise ValueError('Generation configuration changed')
+    if canonical_hash(tokenizer.chat_template) != prepared['chat_template_sha256']:
+        raise ValueError('Wrong tokenizer template')
+    eos = generation['eos_token_id']
+    eos = eos if isinstance(eos, list) else [eos]
+    cases = []
+    expected_names = set()
+    for index, frozen in enumerate(prepared['evaluation']):
+        example = frozen['example']
+        prompt = read(f'prompt_{index:02d}.json')
+        rendered = tokenizer.apply_chat_template([{'role':'user','content':example['prompt']}],
+                                                tokenize=False, add_generation_prompt=True)
+        prompt_ids = tokenizer(rendered, add_special_tokens=False)['input_ids']
+        if prompt != {'item_id': example['id'], 'rendered': rendered, 'input_ids': prompt_ids}:
+            raise ValueError('Prompt/token identity mismatch')
+        for condition in expected_conditions:
+            name = f'response_{index:02d}_{condition}.json'
+            expected_names.add(name)
+            response = read(name)
+            identity = {'domain':domain, 'question_index':index, 'item_id':example['id'],
+                        'condition':condition, 'seed':1234+index, 'prepared_sha256':prepared_hash,
+                        'evaluation_content_sha256':frozen['content_sha256'],
+                        'input_token_sha256':token_hash(prompt_ids)}
+            if any(response.get(k) != v for k,v in identity.items()):
+                raise ValueError('Response identity mismatch')
+            ids = response['output_ids']
+            if not isinstance(ids,list) or not ids or any(type(t) is not int or t < 0 for t in ids):
+                raise ValueError('Invalid output tokens')
+            if len(ids) != response['output_tokens'] or len(ids) > generation['max_new_tokens']:
+                raise ValueError('Output length mismatch')
+            stop = response['stop_reason']
+            if stop not in ('eos','length','time') or (stop == 'eos') != (ids[-1] in eos):
+                raise ValueError('Invalid stop reason')
+            if stop == 'length' and len(ids) != generation['max_new_tokens']:
+                raise ValueError('Premature length stop')
+            if tokenizer.decode(ids, skip_special_tokens=False) != response['raw_text']:
+                raise ValueError('Raw text/token mismatch')
+            if response['parsed'] != extract_final_answer(response['raw_text'], truncated=stop != 'eos'):
+                raise ValueError('Parsed answer mismatch')
+            cases.append({'example':example, 'response':response,
+                          'response_sha256':files[name], 'example_sha256':canonical_hash(example)})
+    if {p.name for p in directory.glob('response_*.json')} != expected_names:
+        raise ValueError('Unexpected or missing response files')
+    bundle = {'schema':'lfm_domain_grading_v1', 'domain':domain, 'protocol_sha256':protocol_hash,
+              'prepared_sha256':prepared_hash, 'sandbox_id':launch['sandbox_id'],
+              'launch_source_commit':launch['config']['source_commit'],
+              'source_artifacts':files, 'cases':cases,
+              'scope':'32 frozen questions; exploratory; incomplete responses count as failures'}
+    bundle['bundle_sha256'] = canonical_hash(bundle)
+    return bundle
