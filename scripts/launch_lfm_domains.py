@@ -82,7 +82,7 @@ def record(key, **values):
 
 
 def entry(stage, domain, deadline):
-    command = "scripts/lfm_domain_data.py" if stage=="prepare" else f"scripts/lfm_domain_worker.py --domain {domain} --deadline-epoch {deadline}"
+    command = ("scripts/lfm_domain_data.py" if stage=="prepare" else "scripts/lfm_domain_data.py --repair-tool-only") if stage!="generate" else f"scripts/lfm_domain_worker.py --domain {domain} --deadline-epoch {deadline}"
     return ("set -eu\n"
         "if [ -x /.uv/.venv/bin/python ]; then DOMAIN_PY=/.uv/.venv/bin/python; else DOMAIN_PY=$(command -v python); fi\n"
         "if [ -x /.uv/uv ]; then\n"
@@ -126,7 +126,7 @@ def dispatch(stage, domains):
             if gpu:
                 results=modal.Volume.from_name(f"lfm-domain-{domain}-20261018",create_if_missing=True,version=2)
                 results.hydrate()
-                volumes={"/data":data.read_only(),"/results":results}
+                volumes={"/data":data.with_mount_options(read_only=True),"/results":results}
             else:
                 volumes={"/results":data}
             deadline=time.time()+q.max_runtime_seconds-120
@@ -144,11 +144,11 @@ def dispatch(stage, domains):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--stage",choices=["prepare","generate"],required=True)
+    parser.add_argument("--stage",choices=["prepare","repair_tool","generate"],required=True)
     parser.add_argument("--launch",action="store_true")
     args=parser.parse_args()
     PREP.mkdir(parents=True,exist_ok=True)
-    domains=["all"] if args.stage=="prepare" else [d["id"] for d in json.loads((ROOT/"configs/lfm_seven_domains_screen.json").read_text())["domains"]]
+    domains=(["all"] if args.stage=="prepare" else ["tool_calling"]) if args.stage!="generate" else [d["id"] for d in json.loads((ROOT/"configs/lfm_seven_domains_screen.json").read_text())["domains"]]
     if not args.launch:
         print(json.dumps({"stage":args.stage,"domains":domains,"launch":False,"new_study_cap_usd":str(CAP)}))
         return

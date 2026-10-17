@@ -31,7 +31,8 @@ def download(url, limit=256 * 1024**2):
 
 
 def source(dataset, revision, file):
-    raw = download(f"https://huggingface.co/datasets/{dataset}/resolve/{revision}/{file}")
+    limit = 1024**3 if dataset == "glaiveai/glaive-function-calling-v2" else 256 * 1024**2
+    raw = download(f"https://huggingface.co/datasets/{dataset}/resolve/{revision}/{file}", limit=limit)
     evidence = {"dataset": dataset, "revision": revision, "file": file,
                 "sha256": hashlib.sha256(raw).hexdigest(), "bytes": len(raw)}
     if file.endswith(".parquet"):
@@ -206,11 +207,17 @@ def prepare(domain, config, output, tokenizer):
 
 
 def main():
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--repair-tool-only", action="store_true")
+    args = parser.parse_args()
     from transformers import AutoTokenizer
     from scripts.lfm_bounded_canary import VolumeV2Committer
     config = json.loads((ROOT / "configs/lfm_seven_domains_screen.json").read_text())
     output = Path("/results/prepared")
-    output.mkdir(parents=True, exist_ok=False)
+    output.mkdir(parents=True, exist_ok=args.repair_tool_only)
+    if args.repair_tool_only and (output / "tool_calling" / "prepared.json").exists():
+        raise ValueError("Tool data already prepared; do not replay it")
     tokenizer = AutoTokenizer.from_pretrained(config["model_id"], revision=config["model_revision"], trust_remote_code=False, token=False)
     # A single tokenizer is safe for independent encode operations; no mutable padding/truncation policy.
     def task(domain):
@@ -218,13 +225,13 @@ def main():
             result = prepare(domain, config, output, tokenizer)
         except Exception as e:
             result = {"domain": domain, "status": "failed", "error": repr(e)}
-        save_checkpoint(output / domain / "status.json", result)
+        save_checkpoint(output / domain / ("repair1_status.json" if args.repair_tool_only else "status.json"), result)
         VolumeV2Committer("/results", verified_version=2).commit()
         print(json.dumps(result), flush=True)
         return result
     with concurrent.futures.ThreadPoolExecutor(max_workers=7) as pool:
-        results = list(pool.map(task, [d["id"] for d in config["domains"]]))
-    save_checkpoint(output / "summary.json", {"results": results, "protocol_sha256": canonical_hash(config)})
+        results = list(pool.map(task, ["tool_calling"] if args.repair_tool_only else [d["id"] for d in config["domains"]]))
+    save_checkpoint(output / ("repair1_summary.json" if args.repair_tool_only else "summary.json"), {"results": results, "protocol_sha256": canonical_hash(config)})
     VolumeV2Committer("/results", verified_version=2).commit()
     return 0 if all(r["status"] == "prepared" for r in results) else 1
 
