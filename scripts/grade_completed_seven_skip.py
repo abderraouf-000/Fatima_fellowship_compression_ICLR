@@ -14,12 +14,48 @@ from src.mixed_domain_pruning.calibration import canonical_hash
 PHASE=base.PREP/'seven_skip_160'
 SUPPORTED={'tool_calling','commonsense','science','entity_extraction'}
 
+def recover_completed(domain):
+    """Reuse immutable verified artifacts; fetch only missing files and final status."""
+    import modal
+    from concurrent.futures import ThreadPoolExecutor
+    ledger=read_checkpoint(PHASE/'ledger.json')[0];r=ledger['reservations'][domain]
+    if modal.Sandbox.from_id(r['sandbox_id']).poll()!=0:
+        raise ValueError('Domain has not exited successfully')
+    volume=modal.Volume.from_name(r['volume'],version=2)
+    target=PHASE/'completed_recovery'/domain/str(time.time_ns())
+    names=['status.json','phase_manifest.json','protocol.json','data_identity.json','runtime.json','model.json','statistics.json','masks.json','generation.json']
+    names += [f'prompt_{i:02d}.json' for i in range(32)]
+    names += [f'response_{i:02d}_{c}.json' for i in range(32) for c in ('unpruned','replaceability','reap','least_frequency')]
+    snapshots=sorted((PHASE/'recovered').iterdir(),reverse=True)
+    def fetch(name):
+        value=None
+        if name!='status.json':
+            for snapshot in snapshots:
+                path=snapshot/domain/name
+                if path.exists():
+                    value=read_checkpoint(path)[0];break
+        if value is None:
+            raw=bytearray()
+            for chunk in volume.read_file('/run/'+name):
+                raw.extend(chunk)
+                if len(raw)>16*1024**2:raise ValueError('Oversized file')
+            e=json.loads(raw)
+            if e['schema_version']!=1 or canonical_hash(e['payload'])!=e['payload_sha256']:raise ValueError('Corrupt provider artifact')
+            value=e['payload']
+        save_checkpoint(target/domain/name,value)
+    with ThreadPoolExecutor(max_workers=4) as pool:list(pool.map(fetch,names))
+    result={'directory':str(target),'domains':[{'domain':domain,'exit_code':0}], 'immutable_snapshot_reuse':True}
+    path=PHASE/f'completed_{domain}_recovery.json';old=read_checkpoint(path)[1] if path.exists() else None
+    save_checkpoint(path,result,expected_previous_sha256=old)
+    print(json.dumps({'recovered':domain,'directory':str(target),'files':len(names)}))
+
 def prepare(domain):
     from transformers import AutoTokenizer
     from scripts.lfm_domain_bundle import build_bundle
     from scripts.lfm_domain_cpu_grader import validate_bundle
     ledger=read_checkpoint(PHASE/'ledger.json')[0]
-    recovery=read_checkpoint(PHASE/'latest_status.json')[0]
+    dedicated=PHASE/f'completed_{domain}_recovery.json'
+    recovery=read_checkpoint(dedicated if dedicated.exists() else PHASE/'latest_status.json')[0]
     record=next(x for x in recovery['domains'] if x['domain']==domain)
     if record.get('exit_code')!=0 or record.get('recovery_error'):raise ValueError('Completed successful recovery required')
     config=json.loads((ROOT/'configs/lfm_seven_domains_screen.json').read_text())
@@ -102,4 +138,4 @@ def recover(domain):
     print(json.dumps({'domain':domain,'exit_code':code,'summary':summary}))
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('domain',choices=sorted(SUPPORTED));p.add_argument('--action',choices=['prepare','launch','recover'],default='prepare');a=p.parse_args();globals()[a.action](a.domain)
+    p=argparse.ArgumentParser();p.add_argument('domain',choices=sorted(SUPPORTED));p.add_argument('--action',choices=['prepare','launch','recover','recover_completed'],default='prepare');a=p.parse_args();globals()[a.action](a.domain)
