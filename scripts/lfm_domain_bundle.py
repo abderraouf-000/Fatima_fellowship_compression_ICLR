@@ -11,6 +11,8 @@ from scripts.lfm_domain_worker import verify_prepared
 from src.mixed_domain_pruning.artifacts import read_checkpoint
 from src.mixed_domain_pruning.calibration import canonical_hash, token_hash
 
+SKIP_PHASE_SHA256 = 'ab0db15eebbf4d74c524448f158155e9b30bd7c247c51566b03367b9fc08ce5b'
+
 
 def verify_scoring(model, statistics, masks, prepared, config):
     """Independently recompute removed rankings from sealed calibration sums."""
@@ -47,7 +49,7 @@ def verify_scoring(model, statistics, masks, prepared, config):
                 raise ValueError('Removed mask/ranking mismatch')
 
 
-def build_bundle(directory, prepared, config, launch, tokenizer):
+def build_bundle(directory, prepared, config, launch, tokenizer, *, skip_manifest=None):
     directory = Path(directory)
     domain = prepared['domain']
     verify_prepared(prepared, config, domain)
@@ -68,6 +70,19 @@ def build_bundle(directory, prepared, config, launch, tokenizer):
         files[name] = digest
         return value
 
+    if skip_manifest is not None:
+        # This is a distinct, frozen phase, not permission to relax native admission.
+        if canonical_hash(skip_manifest) != SKIP_PHASE_SHA256:
+            raise ValueError('Unrecognized skip phase manifest')
+        if read('phase_manifest.json') != skip_manifest:
+            raise ValueError('Skip phase manifest changed')
+        phase_frozen = skip_manifest['domains'][domain]
+        if (phase_frozen['prepared_sha256'] != prepared_hash
+                or skip_manifest['original_protocol_sha256'] != protocol_hash
+                or skip_manifest['conditions'] != expected_conditions
+                or skip_manifest['generation_prompt_override'] != 'skip_thinking_input_prefill'):
+            raise ValueError('Skip phase identity mismatch')
+
     status = read('status.json')
     if (status['domain'] != domain or status['prepared_sha256'] != prepared_hash
             or status['protocol_sha256'] != protocol_hash
@@ -81,11 +96,17 @@ def build_bundle(directory, prepared, config, launch, tokenizer):
     runtime = read('runtime.json')
     expected_sources = {k:v for k,v in launch['config']['source_files'].items()
                         if k.endswith('.py') and k.startswith(('scripts/', 'src/'))}
+    if skip_manifest is not None:
+        # Explicitly audited packaging discrepancy, identical in all seven workers.
+        # Only this exact read-only helper from pushed e61128d is permitted.
+        expected_sources['scripts/check_lfm_seven_skip.py'] = 'aa262c581065ee97ce44c71fc266047893ccaf37ce73e94cec01601182850254'
     if runtime['source_files'] != expected_sources:
         raise ValueError('Runtime source differs from launch manifest')
     if runtime['torch'] != '2.14.1+cu130' or runtime['transformers'] != '5.12.1':
         raise ValueError('Unexpected runtime')
     verify_scoring(read('model.json')['config'], read('statistics.json'), read('masks.json'), prepared, config)
+    if skip_manifest is not None and any(files[n+'.json'] != phase_frozen[n+'_sha256'] for n in ('statistics','masks')):
+        raise ValueError('Saved calibration or masks changed')
     generation = read('generation.json')
     for key in ('max_new_tokens','do_sample','temperature','top_k','top_p','repetition_penalty'):
         if generation[key] != config['generation'][key]:
@@ -101,6 +122,9 @@ def build_bundle(directory, prepared, config, launch, tokenizer):
         prompt = read(f'prompt_{index:02d}.json')
         rendered = tokenizer.apply_chat_template([{'role':'user','content':example['prompt']}],
                                                 tokenize=False, add_generation_prompt=True)
+        if skip_manifest is not None:
+            from scripts.lfm_skip_matched import skip_prompt
+            _, rendered = skip_prompt(tokenizer, example)
         prompt_ids = tokenizer(rendered, add_special_tokens=False)['input_ids']
         if prompt != {'item_id': example['id'], 'rendered': rendered, 'input_ids': prompt_ids}:
             raise ValueError('Prompt/token identity mismatch')
@@ -112,6 +136,9 @@ def build_bundle(directory, prepared, config, launch, tokenizer):
                         'condition':condition, 'seed':1234+index, 'prepared_sha256':prepared_hash,
                         'evaluation_content_sha256':frozen['content_sha256'],
                         'input_token_sha256':token_hash(prompt_ids)}
+            if skip_manifest is not None:
+                identity.update(reasoning_end_prefilled=True, extraction_boundary_source='input_prefill',
+                                phase_manifest_sha256=canonical_hash(skip_manifest), masks_sha256=phase_frozen['masks_sha256'])
             if any(response.get(k) != v for k,v in identity.items()):
                 raise ValueError('Response identity mismatch')
             ids = response['output_ids']
@@ -126,7 +153,12 @@ def build_bundle(directory, prepared, config, launch, tokenizer):
                 raise ValueError('Premature length stop')
             if tokenizer.decode(ids, skip_special_tokens=False) != response['raw_text']:
                 raise ValueError('Raw text/token mismatch')
-            if response['parsed'] != extract_final_answer(response['raw_text'], truncated=stop != 'eos'):
+            if skip_manifest is None:
+                expected_parse = extract_final_answer(response['raw_text'], truncated=stop != 'eos')
+            else:
+                from scripts.lfm_skip_matched import parse_skipped
+                expected_parse = parse_skipped(response['raw_text'], stop)
+            if response['parsed'] != expected_parse:
                 raise ValueError('Parsed answer mismatch')
             cases.append({'example':example, 'response':response,
                           'response_sha256':files[name], 'example_sha256':canonical_hash(example)})
@@ -137,5 +169,11 @@ def build_bundle(directory, prepared, config, launch, tokenizer):
               'launch_source_commit':launch['config']['source_commit'],
               'source_artifacts':files, 'cases':cases,
               'scope':'32 frozen questions; exploratory; incomplete responses count as failures'}
+    if skip_manifest is not None:
+        bundle.update(schema='lfm_seven_skip_grading_v1', phase_manifest_sha256=canonical_hash(skip_manifest),
+                      source_exception={'path':'scripts/check_lfm_seven_skip.py',
+                                        'sha256':expected_sources['scripts/check_lfm_seven_skip.py'],
+                                        'commit':'e61128d', 'reason':'Audited extra read-only recovery helper'},
+                      limitations=['Thinking-end prefill does not guarantee suppression of reasoning'])
     bundle['bundle_sha256'] = canonical_hash(bundle)
     return bundle
