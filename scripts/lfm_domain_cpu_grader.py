@@ -26,8 +26,12 @@ DOMAINS = {'math','coding','commonsense','science','instruction_following','enti
 
 def validate_bundle(bundle):
     payload = {k:v for k,v in bundle.items() if k != 'bundle_sha256'}
-    if bundle.get('schema') != 'lfm_domain_grading_v1' or canonical_hash(payload) != bundle.get('bundle_sha256'):
+    if bundle.get('schema') not in ('lfm_domain_grading_v1','lfm_seven_skip_grading_v1') or canonical_hash(payload) != bundle.get('bundle_sha256'):
         raise ValueError('Invalid sealed grading bundle')
+    if bundle['schema'] == 'lfm_seven_skip_grading_v1':
+        from scripts.lfm_domain_bundle import SKIP_PHASE_SHA256
+        if bundle.get('phase_manifest_sha256') != SKIP_PHASE_SHA256:
+            raise ValueError('Wrong frozen skip phase')
     if bundle['domain'] not in DOMAINS or len(bundle['cases']) != 128:
         raise ValueError('Incomplete or unknown domain')
     seen = set()
@@ -49,7 +53,7 @@ def validate_bundle(bundle):
     return bundle['cases']
 
 
-def bounded_noncode(domain, case, uid, gid):
+def bounded_noncode(domain, case, uid, gid, *, extract_wrappers=False):
     """Parse untrusted text in an unprivileged, resource-limited subprocess."""
     def limits():
         import resource
@@ -64,7 +68,15 @@ def bounded_noncode(domain, case, uid, gid):
               f'sys.path.insert(0,{str(ROOT)!r})\n'
               'from scripts.lfm_domain_grading import score\n'
               'x=json.load(sys.stdin)\n'
-              'print(json.dumps(score(x["domain"],x["example"],x["response"])))\n')
+              'strict=score(x["domain"],x["example"],x["response"])\n'
+              + ('from scripts.lfm_skip_extraction import extracted_case\n'
+                 'try:\n'
+                 ' c=extracted_case(x)\n'
+                 ' result=score(x["domain"],c["example"],c["response"])\n'
+                 'except (ValueError,SyntaxError,TypeError,RecursionError):\n'
+                 ' result={"passed":False,"reason":"invalid_wrapper_extraction"}\n'
+                 'result["strict_format_outcome"]=strict\n' if extract_wrappers else 'result=strict\n')
+              + 'print(json.dumps(result))\n')
     env = {'PATH':'/usr/bin:/bin','PYTHONHASHSEED':'1234',
            'NLTK_DATA':os.environ.get('NLTK_DATA','/opt/nltk_data')}
     with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryFile() as output:
@@ -111,7 +123,8 @@ def main():
         if bundle['domain']=='coding':
             from scripts.lfm_domain_grading import score
             outcome=score('coding',case['example'],case['response'],isolated_code=True)
-        else: outcome=bounded_noncode(bundle['domain'],case,uid,gid)
+        else: outcome=bounded_noncode(bundle['domain'],case,uid,gid,
+            extract_wrappers=bundle['schema']=='lfm_seven_skip_grading_v1' and bundle['domain']=='tool_calling')
         record={'response_sha256':case['response_sha256'],'example_sha256':case['example_sha256'],'outcome':outcome}
         results.append(record); emit('grading_result',**record)
     errors=any(r['outcome']['passed'] is None for r in results)
