@@ -1,0 +1,20 @@
+{
+  "instruction_following_eval": {
+    "repository": "https://github.com/google-research/google-research",
+    "revision": "3ef52111c1fabc301880818f5a547570e926a76b",
+    "path": "instruction_following_eval",
+    "modifications": "None to the four copied source files."
+  },
+  "bfcl_eval": {
+    "repository": "https://github.com/ShishirPatil/gorilla",
+    "revision": "6ea57973c7a6097fd7c5915698c54c17c5b1b6c8",
+    "path": "berkeley-function-call-leaderboard/bfcl_eval",
+    "modifications": "Official Python simple AST checker and type helpers unmodified. A local model registry supplies underscore_to_dot=False for LFM. Custom JSON response adapter; not a full official leaderboard harness reproduction."
+  },
+  "math_verify": "0.8.0",
+  "nltk": "3.9.2",
+  "langdetect": "1.0.9",
+  "immutabledict": "4.2.2",
+  "absl_py": "2.3.1",
+  "reporting": "32-question exploratory subsets, custom prompts except unchanged IFEval prompts. Report grading infrastructure failures separately from model failures."
+}
