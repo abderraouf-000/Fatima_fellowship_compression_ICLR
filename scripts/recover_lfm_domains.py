@@ -25,7 +25,7 @@ def main():
         total = 0
         for entry in volume.iterdir('/run', recursive=False):
             name = Path(entry.path).name
-            if not name.endswith('.json') or name == 'accumulators.json':
+            if not name.endswith('.json'):
                 continue
             if entry.size > 16*1024**2 or len(files) >= 180:
                 raise ValueError('Remote snapshot exceeds bound')
