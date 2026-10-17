@@ -28,7 +28,7 @@ def validate(job):
 
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--job',required=True);p.add_argument('--deadline',required=True,type=float);p.add_argument('--isolated-modal-sandbox',action='store_true');a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--job',required=True);p.add_argument('--deadline',required=True,type=float);p.add_argument('--isolated-modal-sandbox',action='store_true');p.add_argument('--extract-wrappers',action='store_true');a=p.parse_args()
     uid,gid=require_isolated_runtime(explicitly_requested=a.isolated_modal_sandbox)
     if not 30<a.deadline-time.time()<=600:raise ValueError('Invalid deadline')
     with open(a.job,'rb') as f:data=f.read(2*1024**2+1)
@@ -37,8 +37,17 @@ def main():
     for case in cases:
         if a.deadline-time.time()<30:raise TimeoutError('Grader deadline')
         domain=case['response']['domain']
-        outcome=score(domain,case['example'],case['response'],isolated_code=True) if domain=='coding' else bounded_noncode(domain,case,uid,gid)
+        scored_case=case
+        extraction_error=None
+        if a.extract_wrappers:
+            from scripts.lfm_skip_extraction import extracted_case, POLICY
+            try: scored_case=extracted_case(case)
+            except (ValueError,SyntaxError,TypeError,RecursionError) as error: extraction_error=type(error).__name__
+        outcome=({'passed':False,'reason':'ambiguous_or_invalid_extraction','error':extraction_error} if extraction_error else
+            score(domain,scored_case['example'],scored_case['response'],isolated_code=True) if domain=='coding' else bounded_noncode(domain,scored_case,uid,gid))
         row={'domain':domain,'condition':case['response']['condition'],'response_sha256':case['response_sha256'],'outcome':outcome}
+        if a.extract_wrappers:
+            row.update(extraction_policy=POLICY,extracted_text_sha256=canonical_hash(scored_case['response']['parsed']['final_text']) if not extraction_error else None)
         results.append(row);emit({'kind':'skip_grade_result','job_sha256':job['job_sha256'],**row})
     emit({'kind':'skip_grade_complete','job_sha256':job['job_sha256'],'results':results,'results_sha256':canonical_hash(results)})
     return int(any(r['outcome']['passed'] is None for r in results))

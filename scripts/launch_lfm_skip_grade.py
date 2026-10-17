@@ -60,7 +60,7 @@ def prepare():
     print(json.dumps({'ready':True,'cases':len(cases),'job_sha256':job['job_sha256']}))
 
 
-def launch():
+def launch(extract_wrappers=False):
     import modal
     source=base.verify_source()
     job=read_checkpoint(base.PREP/'skip_grading_job.json')[0];validate(job)
@@ -70,8 +70,9 @@ def launch():
     live=json.loads(subprocess.check_output([base.MODAL,'container','list','--json'],text=True))
     save_checkpoint(base.PREP/f'skip_grade_live_{int(time.time())}.json',{'rates':rates,'containers':live})
     quote=replace(base.quote(rates,False),cpu_cores=1,memory_gib=4,max_runtime_seconds=600,storage_gib=0)
-    config={'stage':'skip_correctness','job_sha256':job['job_sha256'],**source,'lifetime_seconds':600,'cpu':[1,1],'memory_mib':[4096,4096],'no_network':True,'no_secrets':True,'no_volumes':True,'no_gpu':True,'no_retries':True}
-    base.reserve(KEY,config,quote.worst_case_usd())
+    key=KEY if not extract_wrappers else 'skip_grade:wrapper_extraction_v1'
+    config={'stage':'skip_correctness','extract_wrappers':extract_wrappers,'job_sha256':job['job_sha256'],**source,'lifetime_seconds':600,'cpu':[1,1],'memory_mib':[4096,4096],'no_network':True,'no_secrets':True,'no_volumes':True,'no_gpu':True,'no_retries':True}
+    base.reserve(key,config,quote.worst_case_usd())
     image=modal.Image.from_id(base.IMAGE)
     for name in base.files():image=image.add_local_file(str(ROOT/name),f'/experiment/{name}',copy=False)
     # Worker consumes the envelope payload via a fixed trusted entrypoint.
@@ -79,17 +80,17 @@ def launch():
     deadline=time.time()+570
     entry='set -eu\nif [ -x /.uv/.venv/bin/python ]; then P=/.uv/.venv/bin/python; else P=$(command -v python); fi\n'
     entry+='"$P" -c '+"'import json; from pathlib import Path; p=json.loads(Path(\"/inputs/job-envelope.json\").read_text()); Path(\"/tmp/job.json\").write_text(json.dumps(p[\"payload\"]))'"+'\n'
-    entry+=f'exec "$P" -B /experiment/scripts/lfm_skip_grade.py --job /tmp/job.json --deadline {deadline} --isolated-modal-sandbox\n'
+    entry+=f'exec "$P" -B /experiment/scripts/lfm_skip_grade.py --job /tmp/job.json --deadline {deadline} --isolated-modal-sandbox'+(' --extract-wrappers' if extract_wrappers else '')+'\n'
     from scripts.lfm_pilot_code_grader import RUNTIME_MARKER
     app=modal.App.lookup(base.APP,create_if_missing=False)
     try:
         s=modal.Sandbox.create('/bin/bash','-c',entry,app=app,image=image,timeout=600,cpu=(1,1),memory=(4096,4096),gpu=None,block_network=True,include_oidc_identity_token=False,secrets=[],volumes={},network_file_systems={},env={'PYTHONPATH':'/experiment','PYTHONDONTWRITEBYTECODE':'1','LFM_CODE_GRADER_ISOLATION':RUNTIME_MARKER},workdir='/experiment')
-        base.record(KEY,status='submitted',sandbox_id=s.object_id,app_id=app.app_id)
+        base.record(key,status='submitted',sandbox_id=s.object_id,app_id=app.app_id)
         print(json.dumps({'sandbox_id':s.object_id,'reserved_usd':str(quote.worst_case_usd())}))
     except BaseException as error:
-        base.record(KEY,status='create_failed_or_ambiguous',error=repr(error));raise
+        base.record(key,status='create_failed_or_ambiguous',error=repr(error));raise
 
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--launch',action='store_true');a=p.parse_args()
-    launch() if a.launch else prepare()
+    p=argparse.ArgumentParser();p.add_argument('--launch',action='store_true');p.add_argument('--extract-wrappers',action='store_true');a=p.parse_args()
+    launch(a.extract_wrappers) if a.launch else prepare()
