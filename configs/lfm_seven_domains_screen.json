@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "study_id": "lfm_seven_domains_screen_2026_10_17",
+  "status": "preflight_not_launched",
+  "model_id": "LiquidAI/LFM2.5-24B-A2B",
+  "model_revision": "1769516ac588c4c558089c94f27d96b0dc67b183",
+  "dataset_revisions": {
+    "openai/gsm8k": "740312add88f781978c0658806c59bc2815b9866",
+    "sahil2801/CodeAlpaca-20k": "152bb5e9a29651266b018106053980070a0521a1",
+    "Rowan/hellaswag": "218ec52e09a7e7462a5400043bb9a69a41d06b76",
+    "allenai/ai2_arc": "210d026faf9955653af8916fad021475a3f00453",
+    "allenai/sciq": "2c94ad3e1aafab77146f384e23536f97a4849815",
+    "tatsu-lab/alpaca": "dce01c9b08f87459cf36a430d809084718273017",
+    "eriktks/conll2003": "3f1cce917ab38486481b062921eb137e7bd3c205",
+    "glaiveai/glaive-function-calling-v2": "e7f4b6456019f5d8bcb991ef0dd67d8ff23221ac",
+    "HuggingFaceH4/MATH-500": "6e4ed1a2a79af7d8630a6b768ec859cb5af4d3be",
+    "openai/openai_humaneval": "7dce6050a7d6d172f3cc5c32aa97f52fa1a2e544",
+    "google/IFEval": "966cd89545d6b6acfd7638bc708b98261ca58e84"
+  },
+  "science_source_preflight": {
+    "observed_at_utc": "2026-10-17T14:00:03Z",
+    "source": "HF dataset viewer ARC-Challenge/train",
+    "unique_rows": 1119,
+    "formatted_tokens": 84689,
+    "required_tokens": 526336,
+    "format": "Native user question plus labelled choices; assistant answerKey; add_generation_prompt=True; append EOS",
+    "result": "insufficient",
+    "candidate_replacement": "allenai/sciq train",
+    "candidate_status": "token count and overlap checks pending; not approved for dispatch",
+    "limitation": "Viewer observation, not a pinned raw-file integrity check. Preserve this distinction."
+  },
+  "conditions": ["unpruned", "replaceability", "reap", "least_frequency"],
+  "pruning_fraction": 0.5,
+  "calibration": {"blocks": 512, "block_length": 1028, "tokens_per_domain": 526336, "seed": 1234, "repeat_examples": false},
+  "generation": {
+    "prompt_mode": "native_reasoning_no_forced_end_think",
+    "max_new_tokens": 8192,
+    "do_sample": true, "temperature": 0.1, "top_k": 50,
+    "top_p": 1.0, "repetition_penalty": 1.05, "seed": 1234,
+    "batch_size": 1,
+    "reason": "Prespecified exploratory allowance four times the previous 2048-token ceiling; not a validated completion guarantee. Includes reasoning and final answer."
+  },
+  "evaluation": {
+    "questions_per_domain": 32,
+    "selection": "Rank immutable dataset revision + split + stable row ID by SHA256 of 1234|domain|revision|split|id; take lowest 32. Persist selected IDs and input hashes before any generation.",
+    "design": "exploratory; not full benchmarks; no subset substitutions after scoring",
+    "order": "question-major; rotate the four conditions by question index",
+    "generation_seed": "1234 + selected question index, reset identically for each condition",
+    "total_planned_responses": 896,
+    "truncation_policy": "Count as unsuccessful in primary task score; also report truncation, final-answer availability and conditional completed-answer score separately.",
+    "incomplete_run_policy": "Report attempted and unattempted counts. Do not label partial output as a completed study or compare unmatched subsets without disclosure."
+  },
+  "domains": [
+    {"id":"math", "calibration":"openai/gsm8k", "calibration_config":"main", "calibration_split":"train", "evaluation":"HuggingFaceH4/MATH-500", "evaluation_split":"test", "grader":"pinned mathematical equivalence grader in bounded CPU isolation"},
+    {"id":"coding", "calibration":"sahil2801/CodeAlpaca-20k", "calibration_split":"train", "evaluation":"openai/openai_humaneval", "evaluation_split":"test", "grader":"original HumanEval tests, isolated CPU, no network or secrets"},
+    {"id":"commonsense", "calibration":"Rowan/hellaswag", "calibration_split":"train", "evaluation":"Rowan/hellaswag", "evaluation_split":"validation", "grader":"strict final choice accuracy"},
+    {"id":"science", "calibration":"allenai/sciq", "calibration_split":"train", "evaluation":"allenai/ai2_arc", "evaluation_config":"ARC-Challenge", "evaluation_split":"test", "grader":"strict final choice accuracy", "unique_token_size_gate":true, "source_change":"ARC train was too small; use SciQ support+question/answer as the plan permits, only if unique-token and overlap checks pass."},
+    {"id":"instruction_following", "calibration":"tatsu-lab/alpaca", "calibration_split":"train", "evaluation":"google/IFEval", "evaluation_split":"train", "evaluation_split_note":"Official IFEval benchmark is distributed under the train split name; never use it for calibration.", "grader":"official strict prompt-level and instruction-level accuracy"},
+    {"id":"entity_extraction", "calibration":"eriktks/conll2003", "calibration_split":"train", "evaluation":"eriktks/conll2003", "evaluation_split":"test", "grader":"exact entity span/type micro precision, recall and F1; invalid output counts as failure", "unique_token_size_gate":true},
+    {"id":"tool_calling", "calibration":"glaiveai/glaive-function-calling-v2", "calibration_split":"train", "evaluation":"BFCL Python simple single-turn AST", "evaluation_source":"https://github.com/ShishirPatil/gorilla", "grader":"official AST checker; never execute model tool calls"}
+  ],
+  "parallelism": {"maximum_domain_workers":7, "gpu_per_worker":"A100-80GB", "cpu_cores":4, "memory_gib_max":96, "automatic_retries":false, "child_jobs":false, "provider_lifetime_seconds":86400, "per_response_time_limit_seconds":900, "note":"At most seven generation workers. Jobs terminate at provider lifetime even if incomplete; no automatic relaunch. Queueing or capacity may reduce concurrency."},
+  "grading_note": "Generation and coding execution are separate. Original HumanEval tests require the existing bounded, network-blocked, unprivileged CPU supervisor. No generated program may execute in preparation or GPU workers. Non-coding metrics must retain invalid and truncated outcomes as failures."
+  ,
+  "launch_gates": ["immutable dataset and grader revisions", "unique token counts and overlap audit", "saved evaluation IDs and hashes", "tested domain adapters and graders", "tested and pushed runner", "whole-attempt resource lifetime and cost reservation", "fresh provider live-state check"],
+  "spending_authorization_note": "User explicitly requested proceeding without the previous budget restriction. Preserve historical ledger unchanged. A bounded new-study quote and reservation must still be recorded before dispatch; do not purchase credits or change provider limits.",
+  "scientific_caveat": "Selection and generation settings fixed before new scores. Domain pairs remain subject to access, size and overlap validation. A change requires a new documented protocol version before generation."
+}
