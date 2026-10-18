@@ -30,16 +30,35 @@ def bound_rows(bundle, report):
 
 def merge(domain):
     manifest,_=read_checkpoint(PREP/'manifest.json');verify_saved(manifest,domain)
-    old_bundle,_=read_checkpoint(OLD/f'audit_{domain}_final_bundle.json')
-    old_report,old_report_hash=read_checkpoint(OLD/f'audit_{domain}_final_verified.json')
+    prepared,_=read_checkpoint(base.PREP/'prepared'/f'{domain}.json')
+    historical,historical_hash=read_checkpoint(OLD/'no_thinking_audit_v1.json')
+    if domain=='science':
+        old_rows={};old_report_hash=historical_hash
+        previous={r['response_sha256']:r for r in historical['rows'] if r['domain']=='science'}
+        for item in manifest['domains'][domain]['saved']:
+            response,h=read_checkpoint(Path(manifest['snapshot'])/domain/item['file'])
+            prior=previous[h];frozen=prepared['evaluation'][response['question_index']]
+            if (prior['question_index'],prior['method'],prior['item_id'])!=(response['question_index'],response['condition'],response['item_id']) or response['evaluation_content_sha256']!=frozen['content_sha256']:
+                raise ValueError('Science historical audit identity mismatch')
+            old_rows[h]={'response_sha256':h,'example_sha256':canonical_hash(frozen['example']),
+                'strict':{'passed':prior['previous_strict_pass']},'recovered':{'passed':prior['previous_recovered_pass']},
+                'reason':'Previously documented explicit-choice audit; withdrawn no-thinking verdict ignored'}
+        corrected,_=read_checkpoint(OLD/'corrected_policy_results_v1.json')
+        for m in METHODS:
+            selected=[old_rows[x['sha256']] for x in manifest['domains'][domain]['saved'] if x['condition']==m]
+            expected=corrected['domains'][domain]['matched_scores'][m]
+            if len(selected)!=expected['total'] or sum(x['recovered']['passed'] for x in selected)!=expected['recovered_correct'] or sum(x['strict']['passed'] for x in selected)!=expected['strict_correct']:
+                raise ValueError('Science historical totals differ from corrected policy')
+    else:
+        old_bundle,_=read_checkpoint(OLD/f'audit_{domain}_final_bundle.json')
+        old_report,old_report_hash=read_checkpoint(OLD/f'audit_{domain}_final_verified.json')
+        old_rows=bound_rows(old_bundle,old_report)
     new_bundle,_=read_checkpoint(PREP/f'grading_{domain}_bundle.json')
     new_report,new_report_hash=read_checkpoint(PREP/f'grading_{domain}_verified.json')
-    old_rows=bound_rows(old_bundle,old_report);new_rows=bound_rows(new_bundle,new_report)
+    new_rows=bound_rows(new_bundle,new_report)
     if set(old_rows)&set(new_rows):raise ValueError('Regraded old answer')
-    prepared,_=read_checkpoint(base.PREP/'prepared'/f'{domain}.json')
     # This historical audit's no-thinking policy is withdrawn. Reuse ONLY its
     # explicitly recorded previous grades for the three unmatched EOS answers.
-    historical,historical_hash=read_checkpoint(OLD/'no_thinking_audit_v1.json')
     supplemental={r['response_sha256']:r for r in historical['rows']
                   if r['domain']==domain and not r['matched'] and r['stop_reason']=='eos'}
     cases=[]
@@ -91,5 +110,5 @@ def merge(domain):
 
 if __name__=='__main__':
     import json
-    p=argparse.ArgumentParser();p.add_argument('domain',choices=['coding','math','instruction_following'])
+    p=argparse.ArgumentParser();p.add_argument('domain',choices=['coding','math','instruction_following','science'])
     print(json.dumps(merge(p.parse_args().domain)['summary']))

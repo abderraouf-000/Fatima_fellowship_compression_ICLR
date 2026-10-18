@@ -84,5 +84,5 @@ def recover(domain):
 
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('domain',choices=['coding','math','instruction_following']);p.add_argument('action',choices=['launch','recover'])
+    p=argparse.ArgumentParser();p.add_argument('domain',choices=['coding','math','instruction_following','science']);p.add_argument('action',choices=['launch','recover'])
     a=p.parse_args();globals()[a.action](a.domain)

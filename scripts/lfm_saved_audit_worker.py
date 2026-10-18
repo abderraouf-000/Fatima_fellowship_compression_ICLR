@@ -22,7 +22,7 @@ def validate(b):
         from scripts.lfm_missing_admission import validate_cases
         if b.get('bundle_sha256') != canonical_hash({k:v for k,v in b.items() if k!='bundle_sha256'}):
             raise ValueError('Invalid continuation bundle')
-        if b['domain'] not in ['coding','math','instruction_following']:
+        if b['domain'] not in ['coding','math','instruction_following','science']:
             raise ValueError('Unsupported audit domain')
         return validate_cases(b)
     if b.get('schema')!='lfm_saved_matched_audit_v1' or b.get('bundle_sha256')!=canonical_hash({k:v for k,v in b.items() if k!='bundle_sha256'}):raise ValueError('Invalid bundle')
@@ -58,8 +58,22 @@ def recovered(case):
             if text.count('```')!=2 or len(blocks)!=1:raise ValueError('Ambiguous code blocks')
             text=blocks[0]
         if len(text.encode())>65536:raise ValueError('Oversized program')
+    if r['domain']=='science':
+        # Post-hoc format audit only: do not select a letter from explanation,
+        # consult the key, or guess among alternatives. Primary strict is intact.
+        text=sole_choice(text)
     r['parsed']={'status':'complete','final_text':text,'truncated':False,'reasoning_complete':True}
     return c
+
+
+def sole_choice(text):
+    """Recover a single A-D surrounded only by formatting, not prose."""
+    if len(text)>256:raise ValueError('Choice requires manual review')
+    cleaned=re.sub(r'\\(?:boxed|text|mathrm|mathbf)\s*', '', text)
+    cleaned=re.sub(r'[\s$\\{}\[\]()*`.:]', '', cleaned)
+    if re.fullmatch('[A-D]',cleaned) is None:
+        raise ValueError('No unambiguous sole choice; manual review required')
+    return cleaned
 
 def grade(domain,c,uid,gid):
     if domain!='coding':return bounded_noncode(domain,c,uid,gid)
@@ -72,7 +86,10 @@ def grade(domain,c,uid,gid):
     return result
 
 def fixtures(domain,uid,gid):
-    if domain=='coding':
+    if domain=='science':
+        c={'example':{'id':'fixture','answer':'B','raw':{}},'response':{'item_id':'fixture','stop_reason':'eos','parsed':{'status':'complete','final_text':'B'}}}
+        if not grade(domain,c,uid,gid)['passed']:raise ValueError('Science choice fixture failed')
+    elif domain=='coding':
         c={'example':{'id':'fixture','raw':{'test':'def check(candidate):\n    assert candidate(3) == 4','entry_point':'f'}},'response':{'item_id':'fixture','stop_reason':'eos','parsed':{'status':'complete','final_text':'def f(x):\n    return x + 1'}}}
         if not grade(domain,c,uid,gid)['passed']:raise ValueError('Coding execution fixture failed')
     elif domain=='math':
