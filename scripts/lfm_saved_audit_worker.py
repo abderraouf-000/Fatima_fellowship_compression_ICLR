@@ -18,6 +18,13 @@ METHODS=['unpruned','replaceability','reap','least_frequency']
 POLICY='saved_final_boundary_v1_eos_only_no_repairs'
 
 def validate(b):
+    if b.get('schema') == 'lfm_missing_only_grading_v1':
+        from scripts.lfm_missing_admission import validate_cases
+        if b.get('bundle_sha256') != canonical_hash({k:v for k,v in b.items() if k!='bundle_sha256'}):
+            raise ValueError('Invalid continuation bundle')
+        if b['domain'] not in ['coding','math','instruction_following']:
+            raise ValueError('Unsupported audit domain')
+        return validate_cases(b)
     if b.get('schema')!='lfm_saved_matched_audit_v1' or b.get('bundle_sha256')!=canonical_hash({k:v for k,v in b.items() if k!='bundle_sha256'}):raise ValueError('Invalid bundle')
     if b.get('phase_manifest_sha256')!=SKIP_PHASE_SHA256:raise ValueError('Wrong phase')
     if b['domain'] not in ['coding','math','instruction_following']:raise ValueError('Wrong domain')
@@ -99,7 +106,8 @@ def verify_results(b,out):
         for k in ['strict','recovered']:
             s[k+'_correct']+=row[k]['passed'] is True
             s['grader_errors']+=row[k]['passed'] is None
-    return {'bundle_sha256':b['bundle_sha256'],'policy':POLICY,'domain':b['domain'],'matched_questions':len(b['audit_indices']),'summary':summary,'rows':rows,'limitations':['Matched saved prefix only, not full benchmark','Post-hoc final-boundary recovery; cutoffs are failures; no repairs','Instruction following recovery removes earlier reasoning: not strict whole-output compliance']}
+    continuation = b['schema'] == 'lfm_missing_only_grading_v1'
+    return {'bundle_sha256':b['bundle_sha256'],'policy':POLICY,'domain':b['domain'],'matched_questions':None if continuation else len(b['audit_indices']),'summary':summary,'rows':rows,'limitations':['New continuation answers only; merge with hash-bound old grades' if continuation else 'Matched saved prefix only, not full benchmark','Post-hoc final-boundary recovery; cutoffs are failures; no repairs','Instruction following recovery removes earlier reasoning: not strict whole-output compliance']}
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('--bundle',required=True);p.add_argument('--deadline',type=float,required=True);a=p.parse_args()
