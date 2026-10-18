@@ -79,4 +79,4 @@ def recover(kind,attempt='v1'):
     update(key,status='verified_complete',exit_code=code)
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('kind',choices=['dependencies','coding','math','instruction_following']);p.add_argument('action',choices=['launch','recover']);p.add_argument('--attempt',choices=['v1','v2'],default='v1');a=p.parse_args();globals()[a.action](a.kind,a.attempt)
+    p=argparse.ArgumentParser();p.add_argument('kind',choices=['dependencies','coding','math','instruction_following']);p.add_argument('action',choices=['launch','recover']);p.add_argument('--attempt',choices=['v1','v2','v3'],default='v1');a=p.parse_args();globals()[a.action](a.kind,a.attempt)

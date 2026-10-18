@@ -73,7 +73,8 @@ def fixtures(domain,uid,gid):
         if not grade(domain,c,uid,gid)['passed']:raise ValueError('Math dependency fixture failed')
     else:
         c={'example':{'id':'fixture','raw':{'key':1,'instruction_id_list':['change_case:english_capital'],'prompt':'Use uppercase','kwargs':[{}]}},'response':{'item_id':'fixture','stop_reason':'eos','parsed':{'status':'complete','final_text':'THIS IS A COMPLETE ENGLISH SENTENCE ABOUT THE WEATHER AND THE PEOPLE WHO LIVE IN THIS BEAUTIFUL CITY.'}}}
-        if not grade(domain,c,uid,gid)['passed']:raise ValueError('IFEval dependency fixture failed')
+        outcome=grade(domain,c,uid,gid)
+        if not outcome['passed']:raise ValueError('IFEval dependency fixture failed: '+json.dumps(outcome))
         import nltk
         if len(nltk.sent_tokenize('One sentence. Another sentence.'))!=2:raise ValueError('NLTK corpus fixture failed')
 

@@ -78,12 +78,13 @@ def bounded_noncode(domain, case, uid, gid, *, extract_wrappers=False):
                  'result["strict_format_outcome"]=strict\n' if extract_wrappers else 'result=strict\n')
               + 'print(json.dumps(result))\n')
     env = {'PATH':'/usr/bin:/bin','PYTHONHASHSEED':'1234',
+           'OPENBLAS_NUM_THREADS':'1','OMP_NUM_THREADS':'1','MKL_NUM_THREADS':'1',
            'PYTHONPATH':os.environ.get('PYTHONPATH',''),
            'NLTK_DATA':os.environ.get('NLTK_DATA','/opt/nltk_data')}
-    with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryFile() as output:
+    with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors:
         os.chmod(directory,0o755)
         process = subprocess.Popen([sys.executable,'-c',source],stdin=subprocess.PIPE,
-                                   stdout=output,stderr=subprocess.DEVNULL,cwd=directory,
+                                   stdout=output,stderr=errors,cwd=directory,
                                    env=env,preexec_fn=limits)
         try:
             process.communicate(json.dumps({'domain':domain,**case}).encode(),timeout=15)
@@ -94,7 +95,8 @@ def bounded_noncode(domain, case, uid, gid, *, extract_wrappers=False):
             return {'passed':None,'reason':'grader_timeout'}
         output.seek(0); data = output.read(65537)
         if process.returncode != 0 or len(data)>65536:
-            return {'passed':None,'reason':'grader_process_error','exit_code':process.returncode}
+            errors.seek(0); detail=errors.read(65536).decode('utf8',errors='replace')
+            return {'passed':None,'reason':'grader_process_error','exit_code':process.returncode,'stderr_tail':detail[-4096:]}
         try: result=json.loads(data)
         except ValueError: return {'passed':None,'reason':'grader_invalid_output'}
         if not isinstance(result,dict) or type(result.get('passed')) is not bool:
