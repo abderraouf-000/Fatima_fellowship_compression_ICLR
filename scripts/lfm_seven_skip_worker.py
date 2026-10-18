@@ -43,6 +43,19 @@ def schedule(conditions, count=32):
             yield index, condition
 
 
+def continuation_schedule(conditions, manifest, domain):
+    """Only the complement of immutable saved answers; never retry a cutoff."""
+    row = manifest['domains'][domain]
+    full = list(schedule(conditions))
+    saved = {(x['question_index'], x['condition']) for x in row['saved']}
+    if len(saved) != len(row['saved']) or not saved.issubset(set(full)):
+        raise ValueError('Invalid saved identities')
+    pending = [pair for pair in full if pair not in saved]
+    if [list(pair) for pair in pending] != row['pending']:
+        raise ValueError('Continuation is not exact missing complement')
+    return pending
+
+
 class Store:
     def __init__(self, directory):
         self.directory = Path(directory)
@@ -65,15 +78,22 @@ def run(args):
     config=json.loads((ROOT/"configs/lfm_seven_domains_screen.json").read_text())
     prepared,prepared_digest=read_checkpoint(Path("/reuse")/args.domain/"prepared.json")
     verify_prepared(prepared,config,args.domain)
-    if not 0 < args.deadline_epoch-time.time() <= 14400:
+    continuation = read_checkpoint(args.continuation)[0] if getattr(args,'continuation',None) else None
+    lifetime = continuation['domains'][args.domain]['lifetime_seconds'] if continuation else 14400
+    if lifetime > 25200 or not 0 < args.deadline_epoch-time.time() <= lifetime:
         raise ValueError("Invalid whole-resource deadline")
     manifest=read_checkpoint("/reuse/phase_manifest.json")[0]
+    if continuation and continuation['original_phase_manifest_sha256'] != canonical_hash(manifest):
+        raise ValueError('Continuation phase mismatch')
+    pairs = continuation_schedule(config['conditions'],continuation,args.domain) if continuation else list(schedule(config['conditions']))
     frozen=manifest["domains"][args.domain]
     if canonical_hash(config)!=manifest["original_protocol_sha256"] or prepared_digest!=frozen["prepared_sha256"]: raise ValueError("Frozen phase identity mismatch")
     store=Store("/results/run")
     store.write("phase_manifest.json",manifest)
+    if continuation:
+        store.write('continuation_manifest.json',continuation)
     state={"domain":args.domain,"status":"running","phase":"initializing","started_epoch":time.time(),
-           "deadline_epoch":args.deadline_epoch,"completed_blocks":0,"completed_responses":0,"planned_responses":128,
+           "deadline_epoch":args.deadline_epoch,"completed_blocks":0,"completed_responses":0,"planned_responses":len(pairs),
            "prepared_sha256":prepared_digest,"protocol_sha256":canonical_hash(config)}
     def status(phase, **fields):
         state.update(phase=phase,updated_epoch=time.time(),**fields)
@@ -127,7 +147,8 @@ def run(args):
         for key in ("max_new_tokens","do_sample","temperature","top_k","top_p","repetition_penalty"):
             setattr(generation,key,config["generation"][key])
         store.write("generation.json",generation.to_dict())
-        for index,condition in schedule(config["conditions"]):
+        written_prompts=set()
+        for index,condition in pairs:
             require(930)
             example=prepared["evaluation"][index]["example"]
             native,rendered=skip_prompt(tokenizer,example)
@@ -135,8 +156,9 @@ def run(args):
             if inputs.input_ids.shape[1]+8192>model.config.max_position_embeddings:
                 raise ValueError("Prompt plus output exceeds context; no silent truncation")
             prompt_ids=inputs.input_ids[0].tolist()
-            if condition==config["conditions"][index%4]:
+            if index not in written_prompts:
                 store.write(f"prompt_{index:02d}.json",{"item_id":example["id"],"rendered":rendered,"input_ids":prompt_ids})
+                written_prompts.add(index)
             status("generation",question_index=index,item_id=example["id"],condition=condition)
             torch.manual_seed(1234+index); torch.cuda.manual_seed_all(1234+index)
             began=time.monotonic()
@@ -173,4 +195,5 @@ if __name__=="__main__":
     parser=argparse.ArgumentParser()
     parser.add_argument("--domain",required=True)
     parser.add_argument("--deadline-epoch",required=True,type=float)
+    parser.add_argument("--continuation")
     raise SystemExit(run(parser.parse_args()))
