@@ -72,7 +72,7 @@ def fixtures(domain,uid,gid):
         c={'example':{'id':'fixture','answer':r'\frac{1}{2}','raw':{}},'response':{'item_id':'fixture','stop_reason':'eos','parsed':{'status':'complete','final_text':r'\boxed{0.5}'}}}
         if not grade(domain,c,uid,gid)['passed']:raise ValueError('Math dependency fixture failed')
     else:
-        c={'example':{'id':'fixture','raw':{'key':1,'instruction_id_list':['change_case:english_capital'],'prompt':'Use uppercase','kwargs':[{}]}},'response':{'item_id':'fixture','stop_reason':'eos','parsed':{'status':'complete','final_text':'HELLO WORLD'}}}
+        c={'example':{'id':'fixture','raw':{'key':1,'instruction_id_list':['change_case:english_capital'],'prompt':'Use uppercase','kwargs':[{}]}},'response':{'item_id':'fixture','stop_reason':'eos','parsed':{'status':'complete','final_text':'THIS IS A COMPLETE ENGLISH SENTENCE ABOUT THE WEATHER AND THE PEOPLE WHO LIVE IN THIS BEAUTIFUL CITY.'}}}
         if not grade(domain,c,uid,gid)['passed']:raise ValueError('IFEval dependency fixture failed')
         import nltk
         if len(nltk.sent_tokenize('One sentence. Another sentence.'))!=2:raise ValueError('NLTK corpus fixture failed')

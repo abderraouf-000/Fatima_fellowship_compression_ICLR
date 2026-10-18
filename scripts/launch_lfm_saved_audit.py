@@ -16,10 +16,10 @@ PHASE=base.PREP/'seven_skip_160'
 def update(key,**fields):
     p=PHASE/'ledger.json';v,h=read_checkpoint(p);v['grading_attempts'][key].update(fields);save_checkpoint(p,v,expected_previous_sha256=h)
 
-def launch(kind):
+def launch(kind,attempt='v1'):
     import modal
     from scripts.lfm_pilot_code_grader import RUNTIME_MARKER
-    source=base.verify_source();key='saved_audit_'+kind+'_v1'
+    source=base.verify_source();key='saved_audit_'+kind+'_'+attempt
     seconds=900 if kind=='dependencies' else 3600
     rates=json.loads(subprocess.check_output([base.MODAL,'billing','rates','--json'],text=True))
     live=json.loads(subprocess.check_output([base.MODAL,'container','list','--json'],text=True))
@@ -54,13 +54,15 @@ def launch(kind):
     except BaseException as error:
         update(key,status='create_failed_or_ambiguous',error=repr(error));raise
 
-def recover(kind):
+def recover(kind,attempt='v1'):
     import modal
-    key='saved_audit_'+kind+'_v1';v,_=read_checkpoint(PHASE/'ledger.json');sb=modal.Sandbox.from_id(v['grading_attempts'][key]['sandbox_id'])
+    key='saved_audit_'+kind+'_'+attempt;v,_=read_checkpoint(PHASE/'ledger.json');sb=modal.Sandbox.from_id(v['grading_attempts'][key]['sandbox_id'])
     code=sb.poll()
     if code is None:print('Running');return
     out,err=sb.stdout.read(),sb.stderr.read();save_checkpoint(PHASE/f'{key}_logs_{time.time_ns()}.json',{'exit_code':code,'stdout':out,'stderr':err})
-    if code!=0:raise ValueError('CPU audit failed; preserved logs; no automatic retry')
+    if code!=0:
+        update(key,status='failed_logs_preserved',exit_code=code)
+        raise ValueError('CPU audit failed; preserved logs; no automatic retry')
     if kind=='dependencies':
         row=json.loads(out.strip().splitlines()[-1])
         if not 0<row['bytes']<=64*1024**2:raise ValueError('Unexpected dependency size')
@@ -77,4 +79,4 @@ def recover(kind):
     update(key,status='verified_complete',exit_code=code)
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('kind',choices=['dependencies','coding','math','instruction_following']);p.add_argument('action',choices=['launch','recover']);a=p.parse_args();globals()[a.action](a.kind)
+    p=argparse.ArgumentParser();p.add_argument('kind',choices=['dependencies','coding','math','instruction_following']);p.add_argument('action',choices=['launch','recover']);p.add_argument('--attempt',choices=['v1','v2'],default='v1');a=p.parse_args();globals()[a.action](a.kind,a.attempt)
