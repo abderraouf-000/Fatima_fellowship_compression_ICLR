@@ -13,13 +13,21 @@ from scripts import launch_lfm_domains as base
 from src.mixed_domain_pruning.artifacts import read_checkpoint,save_checkpoint
 PHASE=base.PREP/'seven_skip_160'
 
+def audit_paths(kind, attempt, cohort='initial'):
+    if cohort not in ('initial', 'final') or (kind == 'dependencies' and cohort != 'initial'):
+        raise ValueError('Unsupported audit cohort')
+    suffix='' if cohort == 'initial' else '_final'
+    return ('saved_audit_'+kind+suffix+'_'+attempt,
+            PHASE/f'audit_{kind}{suffix}_bundle.json',
+            PHASE/f'audit_{kind}{suffix}_verified.json')
+
 def update(key,**fields):
     p=PHASE/'ledger.json';v,h=read_checkpoint(p);v['grading_attempts'][key].update(fields);save_checkpoint(p,v,expected_previous_sha256=h)
 
-def launch(kind,attempt='v1'):
+def launch(kind,attempt='v1',cohort='initial'):
     import modal
     from scripts.lfm_pilot_code_grader import RUNTIME_MARKER
-    source=base.verify_source();key='saved_audit_'+kind+'_'+attempt
+    source=base.verify_source();key,bundle_path,result_path=audit_paths(kind,attempt,cohort)
     seconds=900 if kind=='dependencies' else 3600
     rates=json.loads(subprocess.check_output([base.MODAL,'billing','rates','--json'],text=True))
     live=json.loads(subprocess.check_output([base.MODAL,'container','list','--json'],text=True))
@@ -32,11 +40,11 @@ def launch(kind,attempt='v1'):
     if Decimal(v['total_reserved_usd'])>Decimal('160'):raise ValueError('Phase cap exceeded')
     if kind!='dependencies':
         from scripts.lfm_saved_audit_worker import validate
-        bundle=read_checkpoint(PHASE/f'audit_{kind}_bundle.json')[0];validate(bundle)
+        bundle=read_checkpoint(bundle_path)[0];validate(bundle)
         dep=read_checkpoint(PHASE/'audit_dependencies_verified.json')[0]
         if hashlib.sha256((PHASE/'audit_dependencies.tar.gz').read_bytes()).hexdigest()!=dep['sha256']:raise ValueError('Changed dependencies')
     attempts[key]={'reserved_usd':str(amount),'status':'reserved_before_create',**source,'lifetime_seconds':seconds,'cpu':[1,1],'memory_mib':[4096,4096],'network':kind=='dependencies','gpu':False,'secrets':False,'volumes':False,'retries':False}
-    if kind!='dependencies':attempts[key].update(bundle_sha256=bundle['bundle_sha256'],dependencies_sha256=dep['sha256'])
+    if kind!='dependencies':attempts[key].update(bundle_sha256=bundle['bundle_sha256'],dependencies_sha256=dep['sha256'],cohort=cohort,bundle_path=str(bundle_path))
     save_checkpoint(p,v,expected_previous_sha256=h)
     image=modal.Image.from_id(base.IMAGE)
     for name in base.files():image=image.add_local_file(str(ROOT/name),f'/experiment/{name}',copy=False)
@@ -44,7 +52,7 @@ def launch(kind,attempt='v1'):
     if kind=='dependencies':entry+='exec "$P" -B /experiment/scripts/lfm_audit_dependencies.py\n'
     else:
         image=image.add_local_file(str(PHASE/'audit_dependencies.tar.gz'),'/inputs/deps.tar.gz',copy=False)
-        image=image.add_local_file(str(PHASE/f'audit_{kind}_bundle.json'),'/inputs/bundle.json',copy=False)
+        image=image.add_local_file(str(bundle_path),'/inputs/bundle.json',copy=False)
         entry+='mkdir /tmp/audit_runtime\ntar -xzf /inputs/deps.tar.gz -C /tmp/audit_runtime\n'
         entry+=f'exec "$P" -B /experiment/scripts/lfm_saved_audit_worker.py --bundle /inputs/bundle.json --deadline {time.time()+seconds-30}\n'
     try:
@@ -54,9 +62,9 @@ def launch(kind,attempt='v1'):
     except BaseException as error:
         update(key,status='create_failed_or_ambiguous',error=repr(error));raise
 
-def recover(kind,attempt='v1'):
+def recover(kind,attempt='v1',cohort='initial'):
     import modal
-    key='saved_audit_'+kind+'_'+attempt;v,_=read_checkpoint(PHASE/'ledger.json');sb=modal.Sandbox.from_id(v['grading_attempts'][key]['sandbox_id'])
+    key,bundle_path,result_path=audit_paths(kind,attempt,cohort);v,_=read_checkpoint(PHASE/'ledger.json');sb=modal.Sandbox.from_id(v['grading_attempts'][key]['sandbox_id'])
     code=sb.poll()
     if code is None:print('Running');return
     out,err=sb.stdout.read(),sb.stderr.read();save_checkpoint(PHASE/f'{key}_logs_{time.time_ns()}.json',{'exit_code':code,'stdout':out,'stderr':err})
@@ -72,11 +80,13 @@ def recover(kind,attempt='v1'):
         save_checkpoint(PHASE/'audit_dependencies_verified.json',row)
     else:
         from scripts.lfm_saved_audit_worker import verify_results
-        bundle=read_checkpoint(PHASE/f'audit_{kind}_bundle.json')[0]
+        bundle=read_checkpoint(bundle_path)[0]
+        if bundle['bundle_sha256'] != v['grading_attempts'][key]['bundle_sha256']:
+            raise ValueError('Bundle differs from launch reservation')
         report=verify_results(bundle,out)
-        save_checkpoint(PHASE/f'audit_{kind}_verified.json',report)
+        save_checkpoint(result_path,report)
         print(json.dumps(report['summary']))
     update(key,status='verified_complete',exit_code=code)
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('kind',choices=['dependencies','coding','math','instruction_following']);p.add_argument('action',choices=['launch','recover']);p.add_argument('--attempt',choices=['v1','v2','v3'],default='v1');a=p.parse_args();globals()[a.action](a.kind,a.attempt)
+    p=argparse.ArgumentParser();p.add_argument('kind',choices=['dependencies','coding','math','instruction_following']);p.add_argument('action',choices=['launch','recover']);p.add_argument('--attempt',choices=['v1','v2','v3'],default='v1');p.add_argument('--cohort',choices=['initial','final'],default='initial');a=p.parse_args();globals()[a.action](a.kind,a.attempt,a.cohort)

@@ -19,3 +19,20 @@ def test_exact_code():
 
 def test_multiple_blocks():
     with pytest.raises(ValueError):recovered(case('```python\na=1\n```\n```python\nb=2\n```','coding'))
+
+@pytest.mark.parametrize('domain',['coding','math','instruction_following'])
+def test_final_cohort_preserves_initial_paths(domain):
+    from scripts.launch_lfm_saved_audit import audit_paths
+    initial=audit_paths(domain,'v1')
+    final=audit_paths(domain,'v1','final')
+    assert initial[0]==f'saved_audit_{domain}_v1'
+    assert initial[1].name==f'audit_{domain}_bundle.json'
+    assert final[0]==f'saved_audit_{domain}_final_v1'
+    assert final[1].name==f'audit_{domain}_final_bundle.json'
+    assert final[2].name==f'audit_{domain}_final_verified.json'
+    assert not set(initial)&set(final)
+
+def test_invalid_cohorts_rejected():
+    from scripts.launch_lfm_saved_audit import audit_paths
+    with pytest.raises(ValueError):audit_paths('coding','v1','../bad')
+    with pytest.raises(ValueError):audit_paths('dependencies','v1','final')
