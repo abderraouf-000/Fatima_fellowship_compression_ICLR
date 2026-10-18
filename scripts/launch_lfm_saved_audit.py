@@ -64,7 +64,7 @@ def recover(kind):
     if kind=='dependencies':
         row=json.loads(out.strip().splitlines()[-1])
         if not 0<row['bytes']<=64*1024**2:raise ValueError('Unexpected dependency size')
-        with sb.open(row['dependency_archive'],'rb') as f: data=f.read()
+        data=sb.filesystem.read_bytes(row['dependency_archive'])
         if len(data)!=row['bytes'] or hashlib.sha256(data).hexdigest()!=row['sha256']:raise ValueError('Dependency integrity failure')
         with (PHASE/'audit_dependencies.tar.gz').open('xb') as f:f.write(data)
         save_checkpoint(PHASE/'audit_dependencies_verified.json',row)
