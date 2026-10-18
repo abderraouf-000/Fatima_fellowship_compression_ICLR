@@ -1,5 +1,8 @@
 """Merge hash-bound grades only. Never executes, repairs or imputes answers."""
 import argparse
+import copy
+import hashlib
+import json
 from datetime import datetime, timezone
 from pathlib import Path
 import sys
@@ -26,6 +29,27 @@ def bound_rows(bundle, report):
         rows[h]=row
     if set(rows)!=set(expected):raise ValueError('Missing grade')
     return rows
+
+
+def apply_choice_review(bundle, rows, review):
+    if review['bundle_sha256']!=bundle['bundle_sha256']:
+        raise ValueError('Choice review bundle mismatch')
+    result=copy.deepcopy(rows);seen=set()
+    cases={c['response_sha256']:c for c in bundle['cases']}
+    for item in review['rows']:
+        h=item['response_sha256']
+        if h in seen or h not in cases:raise ValueError('Wrong/duplicate reviewed answer')
+        seen.add(h);c=cases[h];r=c['response']
+        if (item['example_sha256']!=c['example_sha256'] or item['question_index']!=r['question_index']
+                or item['condition']!=r['condition'] or r['stop_reason']!='eos'
+                or item['choice'] not in (None,'A','B','C','D')):
+            raise ValueError('Invalid choice review identity')
+        if result[h]['recovered']['passed'] is not False:
+            raise ValueError('Review is only for extraction rejections')
+        result[h]['automatic_recovered']=result[h]['recovered']
+        result[h]['recovered']={'passed':item['choice'] is not None and item['choice']==c['example']['answer'],
+            'prediction':item['choice'],'reason':'manual_explicit_final_choice_audit','basis':item['basis']}
+    return result
 
 
 def merge(domain):
@@ -56,6 +80,11 @@ def merge(domain):
     new_bundle,_=read_checkpoint(PREP/f'grading_{domain}_bundle.json')
     new_report,new_report_hash=read_checkpoint(PREP/f'grading_{domain}_verified.json')
     new_rows=bound_rows(new_bundle,new_report)
+    choice_review_hash=None
+    if domain=='science':
+        raw=(PREP/'science_choice_review.json').read_bytes()
+        choice_review_hash=hashlib.sha256(raw).hexdigest()
+        new_rows=apply_choice_review(new_bundle,new_rows,json.loads(raw))
     if set(old_rows)&set(new_rows):raise ValueError('Regraded old answer')
     # This historical audit's no-thinking policy is withdrawn. Reuse ONLY its
     # explicitly recorded previous grades for the three unmatched EOS answers.
@@ -102,6 +131,7 @@ def merge(domain):
     if seen!={(i,m) for i in range(32) for m in METHODS}:raise ValueError('Not complete 32x4 coverage')
     result={'created_utc':datetime.now(timezone.utc).isoformat(),'domain':domain,'summary':summary,'rows':rows,
             'old_report_sha256':old_report_hash,'new_report_sha256':new_report_hash,
+            'manual_choice_review_sha256':choice_review_hash,
             'policy':'Thinking allowed. Completed correct final answers pass. Cutoffs fail. Strict format separate.',
             'limitations':['32 frozen questions; exploratory, not a full benchmark','Final-boundary extraction without repairs','Bounded CPU test failures do not prove semantic incorrectness']}
     save_checkpoint(PREP/f'merged_{domain}_results.json',result)
