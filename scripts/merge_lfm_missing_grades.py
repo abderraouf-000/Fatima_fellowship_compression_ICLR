@@ -37,6 +37,11 @@ def merge(domain):
     old_rows=bound_rows(old_bundle,old_report);new_rows=bound_rows(new_bundle,new_report)
     if set(old_rows)&set(new_rows):raise ValueError('Regraded old answer')
     prepared,_=read_checkpoint(base.PREP/'prepared'/f'{domain}.json')
+    # This historical audit's no-thinking policy is withdrawn. Reuse ONLY its
+    # explicitly recorded previous grades for the three unmatched EOS answers.
+    historical,historical_hash=read_checkpoint(OLD/'no_thinking_audit_v1.json')
+    supplemental={r['response_sha256']:r for r in historical['rows']
+                  if r['domain']==domain and not r['matched'] and r['stop_reason']=='eos'}
     cases=[]
     for item in manifest['domains'][domain]['saved']:
         response,h=read_checkpoint(Path(manifest['snapshot'])/domain/item['file'])
@@ -50,6 +55,20 @@ def merge(domain):
         if pair in seen or canonical_hash(r)!=h:raise ValueError('Duplicate/changed response')
         seen.add(pair)
         row=old_rows.get(h,new_rows.get(h))
+        if row is None and h in supplemental:
+            prior=supplemental[h]
+            allowed={('math',12,'unpruned'):'manual_exact_fraction_match_13_over_6; unmatched',
+                ('instruction_following',17,'replaceability'):'manual_inspection_and_exact_official_paragraph_rule; unmatched',
+                ('instruction_following',17,'reap'):'manual_inspection_and_exact_official_paragraph_rule; unmatched'}
+            if (prior['question_index'],prior['method'],prior['item_id'])!=(pair[0],pair[1],r['item_id']) or prior['grade_source']!=allowed.get((domain,*pair)):
+                raise ValueError('Unrecognized supplemental manual grade')
+            frozen=prepared['evaluation'][pair[0]]
+            if r['evaluation_content_sha256']!=frozen['content_sha256']:
+                raise ValueError('Changed supplemental original question')
+            row={'response_sha256':h,'example_sha256':case['example_sha256'],
+                'strict':{'passed':prior['previous_strict_pass']},'recovered':{'passed':prior['previous_recovered_pass']},
+                'reason':prior['grade_source'],'evidence_sha256':historical_hash,
+                'note':'Only pre-existing grades reused; withdrawn no-thinking verdict ignored'}
         if row is None:
             if r['stop_reason'] not in ('length','time'):
                 raise ValueError('Previously unmatched EOS requires an existing hash-bound grade: '+str(pair))
