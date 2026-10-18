@@ -1,0 +1,76 @@
+"""Merge hash-bound grades only. Never executes, repairs or imputes answers."""
+import argparse
+from datetime import datetime, timezone
+from pathlib import Path
+import sys
+ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
+from scripts.launch_lfm_missing import PREP, OLD, base
+from scripts.lfm_missing_admission import verify_saved
+from scripts.lfm_saved_audit_worker import validate, METHODS
+from src.mixed_domain_pruning.artifacts import read_checkpoint,save_checkpoint
+from src.mixed_domain_pruning.calibration import canonical_hash
+
+
+def bound_rows(bundle, report):
+    if report['bundle_sha256']!=bundle['bundle_sha256']:
+        raise ValueError('Report/bundle mismatch')
+    validate(bundle)
+    expected={c['response_sha256']:c for c in bundle['cases']}
+    rows={}
+    for row in report['rows']:
+        h=row['response_sha256']
+        if h in rows or h not in expected or row['example_sha256']!=expected[h]['example_sha256']:
+            raise ValueError('Wrong or duplicate grade identity')
+        if any(type(row[k]['passed']) is not bool for k in ('strict','recovered')):
+            raise ValueError('Unresolved grader error')
+        rows[h]=row
+    if set(rows)!=set(expected):raise ValueError('Missing grade')
+    return rows
+
+
+def merge(domain):
+    manifest,_=read_checkpoint(PREP/'manifest.json');verify_saved(manifest,domain)
+    old_bundle,_=read_checkpoint(OLD/f'audit_{domain}_final_bundle.json')
+    old_report,old_report_hash=read_checkpoint(OLD/f'audit_{domain}_final_verified.json')
+    new_bundle,_=read_checkpoint(PREP/f'grading_{domain}_bundle.json')
+    new_report,new_report_hash=read_checkpoint(PREP/f'grading_{domain}_verified.json')
+    old_rows=bound_rows(old_bundle,old_report);new_rows=bound_rows(new_bundle,new_report)
+    if set(old_rows)&set(new_rows):raise ValueError('Regraded old answer')
+    prepared,_=read_checkpoint(base.PREP/'prepared'/f'{domain}.json')
+    cases=[]
+    for item in manifest['domains'][domain]['saved']:
+        response,h=read_checkpoint(Path(manifest['snapshot'])/domain/item['file'])
+        example=prepared['evaluation'][response['question_index']]['example']
+        cases.append({'response':response,'response_sha256':h,'example':example,'example_sha256':canonical_hash(example)})
+    cases+=new_bundle['cases']
+    summary={m:{'strict_correct':0,'correct':0,'total':0,'cutoffs':0,'missing':0} for m in METHODS}
+    rows=[];seen=set()
+    for case in cases:
+        r=case['response'];h=case['response_sha256'];pair=(r['question_index'],r['condition'])
+        if pair in seen or canonical_hash(r)!=h:raise ValueError('Duplicate/changed response')
+        seen.add(pair)
+        row=old_rows.get(h,new_rows.get(h))
+        if row is None:
+            if r['stop_reason'] not in ('length','time'):
+                raise ValueError('Previously unmatched EOS requires an existing hash-bound grade: '+str(pair))
+            row={'response_sha256':h,'example_sha256':case['example_sha256'],
+                 'strict':{'passed':False},'recovered':{'passed':False},'reason':'Frozen cutoff-failure rule; no code execution'}
+        if row['example_sha256']!=case['example_sha256']:raise ValueError('Original test mismatch')
+        if r['stop_reason']!='eos' and (row['strict']['passed'] or row['recovered']['passed']):
+            raise ValueError('Cutoff incorrectly passed')
+        s=summary[r['condition']];s['total']+=1;s['cutoffs']+=r['stop_reason']!='eos'
+        s['strict_correct']+=row['strict']['passed'];s['correct']+=row['recovered']['passed']
+        rows.append(dict(row,question_index=pair[0],condition=pair[1]))
+    if seen!={(i,m) for i in range(32) for m in METHODS}:raise ValueError('Not complete 32x4 coverage')
+    result={'created_utc':datetime.now(timezone.utc).isoformat(),'domain':domain,'summary':summary,'rows':rows,
+            'old_report_sha256':old_report_hash,'new_report_sha256':new_report_hash,
+            'policy':'Thinking allowed. Completed correct final answers pass. Cutoffs fail. Strict format separate.',
+            'limitations':['32 frozen questions; exploratory, not a full benchmark','Final-boundary extraction without repairs','Bounded CPU test failures do not prove semantic incorrectness']}
+    save_checkpoint(PREP/f'merged_{domain}_results.json',result)
+    return result
+
+
+if __name__=='__main__':
+    import json
+    p=argparse.ArgumentParser();p.add_argument('domain',choices=['coding','math','instruction_following'])
+    print(json.dumps(merge(p.parse_args().domain)['summary']))
