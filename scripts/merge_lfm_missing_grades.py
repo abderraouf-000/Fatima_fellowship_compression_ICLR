@@ -128,10 +128,14 @@ def merge(domain):
         s=summary[r['condition']];s['total']+=1;s['cutoffs']+=r['stop_reason']!='eos'
         s['strict_correct']+=row['strict']['passed'];s['correct']+=row['recovered']['passed']
         rows.append(dict(row,question_index=pair[0],condition=pair[1]))
-    if seen!={(i,m) for i in range(32) for m in METHODS}:raise ValueError('Not complete 32x4 coverage')
+    missing={(i,m) for i in range(32) for m in METHODS}-seen
+    expected_missing={tuple(x) for x in new_bundle.get('partial_terminal',{}).get('missing_pairs',[])}
+    if missing != expected_missing:raise ValueError('Coverage differs from admitted missing identities')
+    for m in METHODS:summary[m]['missing']=sum(method==m for _,method in missing)
     result={'created_utc':datetime.now(timezone.utc).isoformat(),'domain':domain,'summary':summary,'rows':rows,
             'old_report_sha256':old_report_hash,'new_report_sha256':new_report_hash,
             'manual_choice_review_sha256':choice_review_hash,
+            'missing_pairs':[list(x) for x in sorted(missing)],
             'policy':'Thinking allowed. Completed correct final answers pass. Cutoffs fail. Strict format separate.',
             'limitations':['32 frozen questions; exploratory, not a full benchmark','Final-boundary extraction without repairs','Bounded CPU test failures do not prove semantic incorrectness']}
     save_checkpoint(PREP/f'merged_{domain}_results.json',result)

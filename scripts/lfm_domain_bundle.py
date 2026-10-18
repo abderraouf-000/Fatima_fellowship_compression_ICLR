@@ -49,7 +49,7 @@ def verify_scoring(model, statistics, masks, prepared, config):
                 raise ValueError('Removed mask/ranking mismatch')
 
 
-def build_bundle(directory, prepared, config, launch, tokenizer, *, skip_manifest=None, audit_indices=None, continuation=None):
+def build_bundle(directory, prepared, config, launch, tokenizer, *, skip_manifest=None, audit_indices=None, continuation=None, partial_terminal=None):
     directory = Path(directory)
     domain = prepared['domain']
     verify_prepared(prepared, config, domain)
@@ -62,6 +62,11 @@ def build_bundle(directory, prepared, config, launch, tokenizer, *, skip_manifes
         if skip_manifest is None or audit_indices is not None:
             raise ValueError('Continuation requires its original phase, not a prefix override')
         pending = set(validate_manifest(continuation, domain))
+    if partial_terminal is not None:
+        from scripts.lfm_missing_admission import partial_pairs
+        if continuation is None:
+            raise ValueError('Partial terminal admission requires continuation')
+        pending = partial_pairs(continuation, domain, partial_terminal)
     if audit_indices is not None:
         if (skip_manifest is None or not isinstance(audit_indices,list) or not audit_indices
                 or any(type(i) is not int or not 0 <= i < 32 for i in audit_indices)
@@ -102,7 +107,7 @@ def build_bundle(directory, prepared, config, launch, tokenizer, *, skip_manifes
     if (status['domain'] != domain or status['prepared_sha256'] != prepared_hash
             or status['protocol_sha256'] != protocol_hash
             or status['completed_blocks'] != 512
-            or (audit_indices is None and (status['status'] != 'generation_complete'
+            or (audit_indices is None and (status['status'] != ('stopped_deadline' if partial_terminal else 'generation_complete')
                                           or status['completed_responses'] != (len(pending) if pending is not None else 128)))):
         raise ValueError('Not a complete, matching domain run')
     if read('protocol.json') != config:
@@ -208,5 +213,8 @@ def build_bundle(directory, prepared, config, launch, tokenizer, *, skip_manifes
         bundle.update(schema='lfm_missing_only_grading_v1', continuation_manifest=continuation,
                       continuation_manifest_sha256=canonical_hash(continuation),
                       scope='Only newly generated exact complement; old answers and grades are immutable')
+    if partial_terminal is not None:
+        bundle.update(partial_terminal=partial_terminal,
+                      scope='Terminal incomplete continuation; grade saved prefix only; missing answers are not failures')
     bundle['bundle_sha256'] = canonical_hash(bundle)
     return bundle
