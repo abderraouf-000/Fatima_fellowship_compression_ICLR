@@ -49,13 +49,18 @@ def verify_scoring(model, statistics, masks, prepared, config):
                 raise ValueError('Removed mask/ranking mismatch')
 
 
-def build_bundle(directory, prepared, config, launch, tokenizer, *, skip_manifest=None):
+def build_bundle(directory, prepared, config, launch, tokenizer, *, skip_manifest=None, audit_indices=None):
     directory = Path(directory)
     domain = prepared['domain']
     verify_prepared(prepared, config, domain)
     prepared_hash = canonical_hash(prepared)
     protocol_hash = canonical_hash(config)
     expected_conditions = ['unpruned', 'replaceability', 'reap', 'least_frequency']
+    if audit_indices is not None:
+        if (skip_manifest is None or not isinstance(audit_indices,list) or not audit_indices
+                or any(type(i) is not int or not 0 <= i < 32 for i in audit_indices)
+                or audit_indices != list(range(len(audit_indices)))):
+            raise ValueError('Saved-answer audit requires a matched frozen prefix')
     if config['conditions'] != expected_conditions:
         raise ValueError('Unexpected conditions')
     if launch['config']['domain'] != domain or launch['config']['protocol_sha256'] != protocol_hash:
@@ -86,8 +91,9 @@ def build_bundle(directory, prepared, config, launch, tokenizer, *, skip_manifes
     status = read('status.json')
     if (status['domain'] != domain or status['prepared_sha256'] != prepared_hash
             or status['protocol_sha256'] != protocol_hash
-            or status['status'] != 'generation_complete'
-            or status['completed_blocks'] != 512 or status['completed_responses'] != 128):
+            or status['completed_blocks'] != 512
+            or (audit_indices is None and (status['status'] != 'generation_complete'
+                                          or status['completed_responses'] != 128))):
         raise ValueError('Not a complete, matching domain run')
     if read('protocol.json') != config:
         raise ValueError('Protocol changed')
@@ -118,6 +124,7 @@ def build_bundle(directory, prepared, config, launch, tokenizer, *, skip_manifes
     cases = []
     expected_names = set()
     for index, frozen in enumerate(prepared['evaluation']):
+        if audit_indices is not None and index not in audit_indices:continue
         example = frozen['example']
         prompt = read(f'prompt_{index:02d}.json')
         rendered = tokenizer.apply_chat_template([{'role':'user','content':example['prompt']}],
@@ -162,7 +169,7 @@ def build_bundle(directory, prepared, config, launch, tokenizer, *, skip_manifes
                 raise ValueError('Parsed answer mismatch')
             cases.append({'example':example, 'response':response,
                           'response_sha256':files[name], 'example_sha256':canonical_hash(example)})
-    if {p.name for p in directory.glob('response_*.json')} != expected_names:
+    if audit_indices is None and {p.name for p in directory.glob('response_*.json')} != expected_names:
         raise ValueError('Unexpected or missing response files')
     bundle = {'schema':'lfm_domain_grading_v1', 'domain':domain, 'protocol_sha256':protocol_hash,
               'prepared_sha256':prepared_hash, 'sandbox_id':launch['sandbox_id'],
@@ -175,5 +182,8 @@ def build_bundle(directory, prepared, config, launch, tokenizer, *, skip_manifes
                                         'sha256':expected_sources['scripts/check_lfm_seven_skip.py'],
                                         'commit':'e61128d', 'reason':'Audited extra read-only recovery helper'},
                       limitations=['Thinking-end prefill does not guarantee suppression of reasoning'])
+    if audit_indices is not None:
+        bundle.update(schema='lfm_saved_matched_audit_v1',audit_indices=audit_indices,
+                      scope='Post-hoc saved matched prefix, not complete benchmark; cutoffs count as failures')
     bundle['bundle_sha256'] = canonical_hash(bundle)
     return bundle

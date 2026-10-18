@@ -78,6 +78,7 @@ def bounded_noncode(domain, case, uid, gid, *, extract_wrappers=False):
                  'result["strict_format_outcome"]=strict\n' if extract_wrappers else 'result=strict\n')
               + 'print(json.dumps(result))\n')
     env = {'PATH':'/usr/bin:/bin','PYTHONHASHSEED':'1234',
+           'PYTHONPATH':os.environ.get('PYTHONPATH',''),
            'NLTK_DATA':os.environ.get('NLTK_DATA','/opt/nltk_data')}
     with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryFile() as output:
         os.chmod(directory,0o755)
