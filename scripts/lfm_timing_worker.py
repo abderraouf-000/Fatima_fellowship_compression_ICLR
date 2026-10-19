@@ -9,6 +9,13 @@ ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
 from src.mixed_domain_pruning.artifacts import read_checkpoint,save_checkpoint
 from src.mixed_domain_pruning.calibration import canonical_hash
 
+def expected_timing_variant(binding,run_variant):
+    if run_variant not in ('standard','prepared_task_index','optimized_resume'):
+        raise ValueError('Unknown timing variant')
+    if binding['mode']=='likelihood':
+        return 'standard' if run_variant=='standard' else 'prepared_task_index'
+    return None if run_variant=='prepared_task_index' else 'standard'
+
 def selected_jobs(study):
     study=Path(study);selection,_=read_checkpoint(study/'timing_requests.json')
     specs={x['domain']:x for x in selection['requests']}
@@ -57,13 +64,15 @@ def run():
         source=source,runtime_source_verified=True))
     jobs=selected_jobs(study);binding=jobs[0]['job']['binding']
     variant=os.environ.get('LFM_TIMING_VARIANT','standard')
-    if variant not in ('standard','prepared_task_index'):raise ValueError('Unknown timing variant')
+    if variant not in ('standard','prepared_task_index','optimized_resume'):raise ValueError('Unknown timing variant')
+    if variant=='optimized_resume':
+        jobs.sort(key=lambda item: item['job']['binding']['mode']!='likelihood')
     finished,digest=read_checkpoint(study/'completed_timing_bindings.json')
     if digest!=os.environ['TIMING_COMPLETED_SHA256']:raise ValueError('Changed resume manifest')
     skipped=set(finished['completed'])
     if not skipped<={canonical_hash(x['job']['binding']) for x in jobs}:raise ValueError('Unknown resume identity')
     repo,revision=binding['model_id'],binding['revision']
-    require_time(lease,300 if variant=='prepared_task_index' else 1200)
+    require_time(lease,1200 if variant=='standard' else 300)
     info=HfApi(token=False).model_info(repo,revision=revision,files_metadata=True)
     if info.sha!=revision:raise ValueError('Model revision mismatch')
     root=Path(snapshot_download(repo,revision=revision,token=False,cache_dir='/tmp/timing-hf',
@@ -91,7 +100,8 @@ def run():
     completed=[]
     for item in jobs:
         j=item['job'];b=j['binding'];requests=sorted(item['requests'],key=lambda r:(-len(r['input_ids']),r['id']))
-        if variant=='prepared_task_index' and b['mode']!='likelihood':continue
+        job_variant=expected_timing_variant(b,variant)
+        if job_variant is None:continue
         if canonical_hash(b) in skipped:continue
         if canonical_hash(json.loads((root/'config.json').read_text()))!=j['model_config_sha256']:
             raise ValueError('Model config changed')
@@ -113,10 +123,10 @@ def run():
                     for offset in range(0,8,batch):results.extend(backend(requests[offset:offset+batch]))
                 else:
                     results=matched_choices(model,tokenizer,domain=b['domain'],requests=requests,harness_root='/harness',batch_size=batch,
-                        prepared_task_index=variant=='prepared_task_index')
+                        prepared_task_index=job_variant=='prepared_task_index')
                     for r,result in zip(requests,results):persist(r,result)
             torch.cuda.synchronize();elapsed=time.perf_counter()-start
-            record=dict(binding=b,timing_variant=variant,batch_size=batch,request_ids=[r['id'] for r in requests],
+            record=dict(binding=b,timing_variant=job_variant,batch_size=batch,request_ids=[r['id'] for r in requests],
                 wall_seconds=elapsed,peak_bytes=torch.cuda.max_memory_allocated(),results=results,
                 includes_checkpoint_and_wrapper_overhead=True)
             save(key,record);pair[batch]=record;completed.append(key)
@@ -124,7 +134,7 @@ def run():
             parity=[a['raw_output_ids']==c['raw_output_ids'] for a,c in zip(pair[1]['results'],pair[8]['results'])]
         else:
             parity=[a['harness_sample']['resps']==c['harness_sample']['resps'] for a,c in zip(pair[1]['results'],pair[8]['results'])]
-        save('pair_'+canonical_hash(b),dict(binding=b,timing_variant=variant,speedup=pair[1]['wall_seconds']/pair[8]['wall_seconds'],
+        save('pair_'+canonical_hash(b),dict(binding=b,timing_variant=job_variant,speedup=pair[1]['wall_seconds']/pair[8]['wall_seconds'],
             exact_parity=parity,batch1_seconds=pair[1]['wall_seconds'],batch8_seconds=pair[8]['wall_seconds'],
             note='Likelihood exact float equality is diagnostic, not tolerance-based correctness'))
     save('complete',dict(completed=completed,elapsed=time.time()-began))

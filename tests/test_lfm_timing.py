@@ -2,6 +2,15 @@ from pathlib import Path
 from scripts.lfm_timing_worker import selected_jobs
 from scripts.launch_lfm_timing import STUDY
 
+def test_optimized_resume_reuses_generation_but_remeasures_likelihood():
+    import pytest
+    from scripts.lfm_timing_worker import expected_timing_variant
+    assert expected_timing_variant({'mode':'generation'},'optimized_resume')=='standard'
+    assert expected_timing_variant({'mode':'likelihood'},'optimized_resume')=='prepared_task_index'
+    assert expected_timing_variant({'mode':'generation'},'prepared_task_index') is None
+    assert expected_timing_variant({'mode':'likelihood'},'standard')=='standard'
+    with pytest.raises(ValueError):expected_timing_variant({'mode':'generation'},'unknown')
+
 def test_provider_terminal_bound_requires_matching_identity_and_chronology(tmp_path):
     import pytest
     from scripts.launch_lfm_timing import terminal_bound_epoch

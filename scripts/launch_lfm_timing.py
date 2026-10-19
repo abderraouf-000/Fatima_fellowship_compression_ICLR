@@ -11,7 +11,7 @@ import shutil
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
 from src.mixed_domain_pruning.artifacts import read_checkpoint,save_checkpoint
 from src.mixed_domain_pruning.calibration import canonical_hash
-from scripts.lfm_timing_worker import selected_jobs
+from scripts.lfm_timing_worker import selected_jobs,expected_timing_variant
 from src.mixed_domain_pruning.efficient_eval import HARNESS_COMMIT
 STUDY=ROOT.parent/'experiment_preparation/lfm_seven_domains_2026-10-18/rauf_matched_v1_verified'
 ATTEMPT_NUMBER=int(os.environ.get('LFM_TIMING_ATTEMPT','1'))
@@ -127,7 +127,7 @@ def freeze_source(src):
 
 def launch():
     import modal
-    if VARIANT not in ('standard','prepared_task_index'):raise ValueError('Unknown timing variant')
+    if VARIANT not in ('standard','prepared_task_index','optimized_resume'):raise ValueError('Unknown timing variant')
     if (ATTEMPT/'ledger.json').exists():raise ValueError('Already reserved: recover, NEVER repeat create')
     selected_jobs(STUDY)
     src=source()
@@ -154,7 +154,7 @@ def launch():
     completed={}
     for pair_path in STUDY.glob('timing_15_v*/recovered/pair_*.json'):
         pair,digest=read_checkpoint(pair_path);key=canonical_hash(pair['binding'])
-        if pair.get('timing_variant','standard')!=VARIANT:continue
+        if pair.get('timing_variant','standard')!=expected_timing_variant(pair['binding'],VARIANT):continue
         if key not in known or len(pair['exact_parity'])!=8:raise ValueError('Unrecognized completed timing pair')
         if key in completed:raise ValueError('Duplicate completed timing pair')
         completed[key]=dict(path=str(pair_path),sha256=digest)
