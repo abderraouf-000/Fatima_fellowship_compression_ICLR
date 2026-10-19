@@ -84,4 +84,9 @@ def summarize():
         result['projections']=proposals
     print(json.dumps(result,indent=2));return result
 
-if __name__=='__main__':summarize()
+if __name__=='__main__':
+    result=summarize()
+    if '--save' in sys.argv:
+        import time
+        from src.mixed_domain_pruning.artifacts import save_checkpoint
+        save_checkpoint(ATTEMPT/f'timing_summary_{time.time_ns()}.json',result)

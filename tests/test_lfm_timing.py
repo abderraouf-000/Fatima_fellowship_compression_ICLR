@@ -64,6 +64,23 @@ def test_retry_budget_preserves_prior_reservations(tmp_path,monkeypatch):
     with pytest.raises(ValueError):launch.reserve_retry(5.45)
     assert read_checkpoint(tmp_path/'timing_15_budget.json')[0]['attempts']['1']['compute_reserved_usd']==5.45
 
+def test_terminal_exposure_keeps_historical_reservations(tmp_path,monkeypatch):
+    import pytest
+    import scripts.launch_lfm_timing as launch
+    from src.mixed_domain_pruning.artifacts import save_checkpoint,read_checkpoint
+    monkeypatch.setattr(launch,'STUDY',tmp_path);monkeypatch.setattr(launch,'ATTEMPT_NUMBER',4)
+    monkeypatch.setattr(launch,'ATTEMPT',tmp_path/'timing_15_v4')
+    old=tmp_path/'timing_15_v1/ledger.json'
+    digest=save_checkpoint(old,dict(status='terminal',exit_code=1,created_epoch=100,
+        terminal_observed_epoch=160,compute_envelope_usd=5.45,sandbox_id='sb-terminal'))
+    save_checkpoint(old.parent/'preflight.json',dict(rates=dict(gpu_hour_cost_a100_80gb=2.5,
+        cpu_hour_cost_sandbox=.1419,mem_gib_hour_cost_sandbox=.024)))
+    assert launch.reserve_after_verified_termination(5.45,4.6036)<7
+    assert read_checkpoint(old)[1]==digest
+    with pytest.raises(ValueError):launch.reserve_after_verified_termination(5.45,4.6036)
+    monkeypatch.setattr(launch,'ATTEMPT_NUMBER',5)
+    with pytest.raises(ValueError):launch.reserve_after_verified_termination(5.45,4.6036)
+
 def test_frozen_baseline_has_no_pruning_hook():
     import pytest
     from src.mixed_domain_pruning.efficient_eval import condition_context

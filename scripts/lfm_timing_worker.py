@@ -51,6 +51,10 @@ def run():
         packages={n:md.version(n) for n in ('torch','transformers','datasets','pyarrow','accelerate')},
         source=read_checkpoint('/study/source.json')[0]))
     jobs=selected_jobs(study);binding=jobs[0]['job']['binding']
+    finished,digest=read_checkpoint(study/'completed_timing_bindings.json')
+    if digest!=os.environ['TIMING_COMPLETED_SHA256']:raise ValueError('Changed resume manifest')
+    skipped=set(finished['completed'])
+    if not skipped<={canonical_hash(x['job']['binding']) for x in jobs}:raise ValueError('Unknown resume identity')
     repo,revision=binding['model_id'],binding['revision']
     require_time(lease,1200)
     info=HfApi(token=False).model_info(repo,revision=revision,files_metadata=True)
@@ -80,6 +84,7 @@ def run():
     completed=[]
     for item in jobs:
         j=item['job'];b=j['binding'];requests=sorted(item['requests'],key=lambda r:(-len(r['input_ids']),r['id']))
+        if canonical_hash(b) in skipped:continue
         if canonical_hash(json.loads((root/'config.json').read_text()))!=j['model_config_sha256']:
             raise ValueError('Model config changed')
         if canonical_hash(tokenizer.chat_template)!=j['chat_template_sha256']:raise ValueError('Tokenizer changed')
