@@ -2,6 +2,16 @@ from pathlib import Path
 from scripts.lfm_timing_worker import selected_jobs
 from scripts.launch_lfm_timing import STUDY
 
+def test_domain_cost_projection_counts_baseline_once_and_both_ratios():
+    import pytest
+    from scripts.summarize_lfm_timing import domain_projection_hours
+    protocol={'domains':{'math':{'mode':'generation','full_questions':500}}}
+    rows=[dict(domain='math',batch1_seconds=80,batch8_seconds=20) for _ in range(7)]
+    row=domain_projection_hours(protocol,rows)[0]
+    assert row['total_evaluations']==3500
+    assert row['batch8_gpu_hours_before_margin_and_startup']==pytest.approx(8750/3600)
+    with pytest.raises(ValueError):domain_projection_hours(protocol,rows[:-1])
+
 def test_budget_censored_timing_block_cannot_enter_complete_pairs():
     import pytest
     from scripts.lfm_timing_worker import require_complete_timing_block

@@ -6,6 +6,17 @@ ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
 from scripts.launch_lfm_timing import ATTEMPT,STUDY
 from src.mixed_domain_pruning.artifacts import read_checkpoint
 
+def domain_projection_hours(protocol,rows):
+    projections=[]
+    for domain,spec in protocol['domains'].items():
+        measured=[r for r in rows if r['domain']==domain]
+        if len(measured)!=7:raise ValueError('Need all seven conditions for domain projection')
+        projections.append(dict(domain=domain,mode=spec['mode'],questions_per_condition=spec['full_questions'],
+            conditions=7,total_evaluations=7*spec['full_questions'],
+            **{f'batch{batch}_gpu_hours_before_margin_and_startup':sum(
+                r[f'batch{batch}_seconds']/8*spec['full_questions']/3600 for r in measured) for batch in (1,8)}))
+    return projections
+
 def schedule_hours(plan,rows,batch,loading):
     per_question={(r['domain'],r['method'],r['ratio']):r[f'batch{batch}_seconds']/8 for r in rows}
     scheduled=[]
@@ -120,6 +131,7 @@ def summarize():
             warning='NOT a measured full-run quote or maximum. Assumes ALL six pruned conditions cost the same as baseline; this is unverified. Batch8 answer equivalence is not established. Extreme-length sample and repeated wrapper overhead may bias scaling. CPU grading and queue time are not timed.',
             scenarios=scenarios)
     if all_pairs:
+        result['domain_projections']=domain_projection_hours(protocol,rows)
         rates=read_checkpoint(ATTEMPT/'preflight.json')[0]['rates']
         loading=loading_hours()
         plan,plan_hash=read_checkpoint(STUDY/'worker_plan.json')
