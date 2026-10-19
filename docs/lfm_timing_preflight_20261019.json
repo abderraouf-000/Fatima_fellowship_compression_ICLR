@@ -1,0 +1,28 @@
+{
+  "status": "not_launched_requires_model_download_exception",
+  "user_authorized_timing_cap_usd": 15,
+  "full_evaluation_authorized": false,
+  "paid_creates_this_preflight": 0,
+  "new_reservations": 0,
+  "live_containers_at_check": [],
+  "model_cache_evidence": {
+    "local_pinned_snapshot": "Only chat_template.jinja, config.json, tokenizer.json and tokenizer_config.json; no weights",
+    "qwen3-score-hf-cache/hub": "Qwen3-30B-A3B, not LFM24B",
+    "experiment-one-hf-cache/hub": "OLMoE, not LFM24B",
+    "lfm-calibration-vol/hf-cache": "LFM2.5-8B-A1B, not LFM24B; old volume untouched",
+    "lfm-seven-domain-data-20261018": "prepared data only",
+    "previous_lfm_workers": "HF_HOME under ephemeral /tmp; calibration and masks persisted separately"
+  },
+  "function_lifetime_issue": "Modal documents container-crash rescheduling separately from configured Function retries. Per-attempt startup/execution timeouts are not sufficient to prove a whole-attempt dollar maximum.",
+  "sources": ["https://modal.com/docs/guide/retries", "https://modal.com/docs/guide/timeouts", "https://modal.com/docs/guide/sandboxes"],
+  "authenticated_hourly_rates": {"a100_80gb": 2.5, "function_cpu_core": 0.0473, "function_memory_gib": 0.008, "sandbox_cpu_core": 0.1419, "sandbox_memory_gib": 0.024},
+  "proposed_alternative_not_launched": {
+    "resource": "One existing-image A100-80GB Sandbox, hard 4 CPU and 64GiB, no relaunch",
+    "maximum_lifetime_seconds": 4200,
+    "compute_usd_before_margin": 5.3708666667,
+    "total_cap_usd": 15,
+    "requires": "Permission for a remote-only download of the pinned LFM24B weights; verified dependencies, source and permanent reservation before create",
+    "measurement": "Same frozen batch-one versus batch-eight requests; loading/setup included in lifetime; incomplete timing remains partial, no full experiment"
+  },
+  "throughput": "Batch size eight is not an assumed eightfold speedup. No pretrained measurement yet."
+}
