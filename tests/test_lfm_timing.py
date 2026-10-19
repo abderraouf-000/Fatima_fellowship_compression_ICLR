@@ -2,6 +2,18 @@ from pathlib import Path
 from scripts.lfm_timing_worker import selected_jobs
 from scripts.launch_lfm_timing import STUDY
 
+def test_timing_diagnostics_do_not_confuse_float_parity_with_choice():
+    import pytest
+    from scripts.summarize_lfm_timing import paired_diagnostics
+    def block(scores):
+        return dict(request_ids=['q'],peak_bytes=2**30,results=[dict(harness_sample={
+            'resps':[[[s,False]] for s in scores],'acc':1.,'acc_norm':1.})])
+    result=paired_diagnostics(block([-1,-2]),block([-1.1,-2.1]))
+    assert result['unnormalized_choice_agreement']==1
+    assert result['official_metric_counts']['acc']=={'batch1':1.,'batch8':1.}
+    wrong=block([-1,-2]);wrong['request_ids']=['different']
+    with pytest.raises(ValueError):paired_diagnostics(block([-1,-2]),wrong)
+
 def test_timing_uses_frozen_subset_and_all_conditions():
     jobs=selected_jobs(STUDY)
     assert len(jobs)==49
