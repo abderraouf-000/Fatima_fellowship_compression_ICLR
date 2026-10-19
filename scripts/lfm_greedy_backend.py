@@ -13,7 +13,7 @@ from scripts.efficient_harness_backend import context_limit
 class GreedyBatchBackend:
     greedy_batch_safe = True
 
-    def __init__(self, model, tokenizer, settings, lease, *, clock=time.time, on_result=None):
+    def __init__(self, model, tokenizer, settings, lease, *, clock=time.time, on_result=None, allow_budget_tail=False):
         if settings.get('do_sample') is not False:
             raise ValueError('Matched batching requires explicit greedy decoding')
         if type(settings.get('max_new_tokens')) is not int or settings['max_new_tokens'] <= 0:
@@ -24,12 +24,14 @@ class GreedyBatchBackend:
             raise ValueError('Bound response time')
         self.model, self.tokenizer, self.settings, self.lease, self.clock = model, tokenizer, settings, lease, clock
         self.on_result=on_result
+        self.allow_budget_tail=allow_budget_tail
 
     def __call__(self, requests):
         if not requests or len(requests) > 8: raise ValueError('Batch must contain 1..8 rows')
         if self.model.training: raise ValueError('Model must be in eval mode')
         bound = self.settings.get('per_answer_seconds',900)
-        require_time(self.lease, bound)
+        if self.allow_budget_tail:require_time(self.lease,0,now=self.clock())
+        else:require_time(self.lease,bound)
         ids = [r['input_ids'] for r in requests]
         if any(not x or any(type(t) is not int or t < 0 for t in x) for x in ids):
             raise ValueError('Invalid frozen prompt tokens')
@@ -58,15 +60,17 @@ class GreedyBatchBackend:
                 generated_tokens=len(generated),stop_reason=reason,elapsed_seconds=elapsed,
                 batch_size=len(ids),prompt_tokens=len(ids[i]),do_sample=False)
         callback=self.on_result
+        budget_deadline=self.lease['provider_hard_deadline_epoch']-60 if self.allow_budget_tail else None
 
         class Terminal(StoppingCriteria):
             def __call__(self, input_ids, scores, **kwargs):
-                elapsed = clock()-start
+                now=clock();elapsed = now-start
                 for i in range(len(ids)):
                     if endings[i] is not None: continue
                     generated = input_ids[i,width:].tolist()
                     reason = None
-                    if elapsed >= bound: reason = 'time'
+                    if budget_deadline is not None and now>=budget_deadline: reason = 'budget_deadline'
+                    elif elapsed >= bound: reason = 'time'
                     elif generated and generated[-1] in eos_ids: reason = 'eos'
                     elif any(s in tokenizer.decode(generated,skip_special_tokens=False) for s in stops): reason = 'stop_sequence'
                     elif len(generated)>=maximum:reason='length'

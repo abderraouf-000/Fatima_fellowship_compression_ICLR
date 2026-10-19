@@ -16,6 +16,10 @@ def expected_timing_variant(binding,run_variant):
         return 'standard' if run_variant=='standard' else 'prepared_task_index'
     return None if run_variant=='prepared_task_index' else 'standard'
 
+def require_complete_timing_block(results):
+    if len(results)!=8 or any(r.get('stop_reason')=='budget_deadline' for r in results):
+        raise TimeoutError('Timing budget ended; raw partials saved, incomplete block excluded')
+
 def selected_jobs(study):
     study=Path(study);selection,_=read_checkpoint(study/'timing_requests.json')
     specs={x['domain']:x for x in selection['requests']}
@@ -110,7 +114,7 @@ def run():
         for batch in (8,1):
             # MC likelihood has no autoregressive 900-second answer to reserve.
             # Provider lifetime still bounds the entire process in either mode.
-            require_time(lease,900 if b['mode']=='generation' else 120)
+            require_time(lease,30)
             key=canonical_hash(dict(binding=b,batch=batch,requests=requests))
             torch.cuda.reset_peak_memory_stats();torch.cuda.synchronize();start=time.perf_counter()
             results=[]
@@ -119,12 +123,14 @@ def run():
                     path=out/(key+'_'+canonical_hash(r)+'.json')
                     if not path.exists():save_checkpoint(path,dict(binding=b,batch_size=batch,request=r,result=result));volume.commit()
                 if b['mode']=='generation':
-                    backend=GreedyBatchBackend(model,tokenizer,j['generation'],lease,on_result=persist)
+                    backend=GreedyBatchBackend(model,tokenizer,j['generation'],lease,on_result=persist,allow_budget_tail=True)
                     for offset in range(0,8,batch):results.extend(backend(requests[offset:offset+batch]))
                 else:
                     results=matched_choices(model,tokenizer,domain=b['domain'],requests=requests,harness_root='/harness',batch_size=batch,
                         prepared_task_index=job_variant=='prepared_task_index')
                     for r,result in zip(requests,results):persist(r,result)
+                require_complete_timing_block(results)
+                require_time(lease,0)
             torch.cuda.synchronize();elapsed=time.perf_counter()-start
             record=dict(binding=b,timing_variant=job_variant,batch_size=batch,request_ids=[r['id'] for r in requests],
                 wall_seconds=elapsed,peak_bytes=torch.cuda.max_memory_allocated(),results=results,

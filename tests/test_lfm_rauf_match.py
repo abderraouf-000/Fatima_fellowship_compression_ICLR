@@ -63,6 +63,24 @@ def test_time_cutoff_and_prompt_validation():
     with pytest.raises(ValueError):GreedyBatchBackend(ScriptedModel(),Tokens(),dict(do_sample=True),lease())
     with pytest.raises(ValueError):GreedyBatchBackend(ScriptedModel(),Tokens(),settings(),lease())([request(0,[1])|{'decoded_input':'wrong'}])
 
+def test_timing_tail_stops_before_provider_deadline_and_preserves_partial():
+    ticks=iter([0,0,11,12])
+    short=dict(approved=True,reservation_recorded=True,provider_hard_deadline_epoch=70)
+    saved=[]
+    backend=GreedyBatchBackend(ScriptedModel(),Tokens(),settings(),short,
+        clock=lambda:next(ticks),allow_budget_tail=True,on_result=lambda r,v:saved.append(v))
+    result=backend([request(0,[1])])[0]
+    assert result['stop_reason']=='budget_deadline'
+    assert result['raw_output_ids']==[8]
+    assert saved and saved[0]['stop_reason']=='budget_deadline'
+
+def test_timing_tail_does_not_change_completed_generation():
+    rows=[request(0,[1]),request(1,[1,4])]
+    strict=GreedyBatchBackend(ScriptedModel(),Tokens(),settings(),lease())(rows)
+    tail=GreedyBatchBackend(ScriptedModel(),Tokens(),settings(),lease(),allow_budget_tail=True)(rows)
+    assert [r['raw_output_ids'] for r in tail]==[r['raw_output_ids'] for r in strict]
+    assert [r['stop_reason'] for r in tail]==[r['stop_reason'] for r in strict]
+
 def test_both_ratios_rank_ties_and_zero_observations():
     stats={'layers':{'2':{'counts':[0]+[1]*63,'sums':{'reap':[0]+[2]*63,'replaceability_only':[0]+[3]*63}}}}
     masks25=derive_masks(stats,.25);masks50=derive_masks(stats,.5)

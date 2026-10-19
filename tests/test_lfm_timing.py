@@ -2,6 +2,14 @@ from pathlib import Path
 from scripts.lfm_timing_worker import selected_jobs
 from scripts.launch_lfm_timing import STUDY
 
+def test_budget_censored_timing_block_cannot_enter_complete_pairs():
+    import pytest
+    from scripts.lfm_timing_worker import require_complete_timing_block
+    require_complete_timing_block([{'stop_reason':'eos'}]*8)
+    with pytest.raises(TimeoutError):require_complete_timing_block([{'stop_reason':'eos'}]*7)
+    with pytest.raises(TimeoutError):
+        require_complete_timing_block([{'stop_reason':'eos'}]*7+[{'stop_reason':'budget_deadline'}])
+
 def test_optimized_resume_reuses_generation_but_remeasures_likelihood():
     import pytest
     from scripts.lfm_timing_worker import expected_timing_variant
