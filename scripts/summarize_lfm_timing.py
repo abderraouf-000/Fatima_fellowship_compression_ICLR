@@ -6,6 +6,18 @@ ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
 from scripts.launch_lfm_timing import ATTEMPT,STUDY
 from src.mixed_domain_pruning.artifacts import read_checkpoint
 
+def schedule_hours(plan,rows,batch,loading):
+    per_question={(r['domain'],r['method'],r['ratio']):r[f'batch{batch}_seconds']/8 for r in rows}
+    scheduled=[]
+    for jobs in plan['assignments']:
+        seconds=0
+        for job in jobs:
+            b=job['binding'];a,z=job['request_slice']
+            if not 0<=a<z:raise ValueError('Invalid scheduled coverage')
+            seconds+=(z-a)*per_question[b['domain'],b['method'],b['pruning_fraction']]
+        scheduled.append(seconds/3600*1.25+loading)
+    return scheduled
+
 def paired_diagnostics(one,eight):
     """Distinguish numerical/token identity from task-level agreement."""
     if one['request_ids']!=eight['request_ids']:raise ValueError('Mismatched timing questions')
@@ -32,8 +44,16 @@ def summarize():
     pairs=[];blocks=[]
     folders=sorted(STUDY.glob('timing_15_v*/recovered')) if '--all-attempts' in sys.argv else [ATTEMPT/'recovered']
     def loading_hours():
-        values=[read_checkpoint(f/'loaded.json')[0]['elapsed_since_start']/3600
-            for f in folders if (f/'loaded.json').exists()]
+        values=[]
+        for f in folders:
+            if not (f/'loaded.json').exists():continue
+            loaded=read_checkpoint(f/'loaded.json')[0]
+            started=read_checkpoint(f/'started.json')[0]
+            attempt_ledger=read_checkpoint(f.parent/'ledger.json')[0]
+            # Includes upload/setup before worker entry as a conservative bound,
+            # not a claim that every second before provisioning was billed.
+            setup=max(0,started['epoch']-attempt_ledger['created_epoch'])
+            values.append((setup+loaded['elapsed_since_start'])/3600)
         if not values:raise ValueError('Missing loading measurements')
         return max(values)
     for folder in folders:
@@ -41,6 +61,18 @@ def summarize():
             obj,_=read_checkpoint(p)
             if p.name.startswith('pair_'):pairs.append((obj,folder))
             elif 'wall_seconds' in obj and 'batch_size' in obj:blocks.append((obj,folder))
+    use_optimized='--optimized-choices' in sys.argv
+    chosen={};variants=set()
+    for pair,folder in pairs:
+        b=pair['binding'];key=(b['domain'],b['method'],b['pruning_fraction'])
+        variant=pair.get('timing_variant','standard')
+        if variant not in ('standard','prepared_task_index'):raise ValueError('Unknown execution variant')
+        if b['protocol_sha256']!=read_checkpoint(STUDY/'protocol.json')[1]:raise ValueError('Wrong protocol')
+        if variant=='prepared_task_index' and not use_optimized:continue
+        if (key,variant) in variants:raise ValueError('Duplicate timing pair within execution variant')
+        variants.add((key,variant))
+        if key not in chosen or variant=='prepared_task_index':chosen[key]=(pair,folder)
+    pairs=list(chosen.values())
     rows=[];hours={1:0.,8:0.};seen=set()
     for pair,folder in pairs:
         b=pair['binding'];domain=b['domain'];key=(domain,b['method'],b['pruning_fraction'])
@@ -50,12 +82,15 @@ def summarize():
         matched={x['batch_size']:x for x,origin in blocks if origin==folder and x['binding']==b}
         if set(matched)!={1,8}:raise ValueError('Pair without both saved timing blocks')
         rows.append(dict(domain=domain,method=b['method'],ratio=b['pruning_fraction'],attempt=folder.parent.name,
+            timing_variant=pair.get('timing_variant','standard'),
             batch1_seconds=pair['batch1_seconds'],batch8_seconds=pair['batch8_seconds'],
             measured_speedup=pair['speedup'],exact_parity=sum(pair['exact_parity']),questions=8,
             diagnostics=paired_diagnostics(matched[1],matched[8])))
         for batch in (1,8):hours[batch]+=pair[f'batch{batch}_seconds']/8*protocol['domains'][domain]['full_questions']/3600
-    all_pairs=len(seen)==49
+    optimized_count=sum(r['timing_variant']=='prepared_task_index' for r in rows)
+    all_pairs=len(seen)==49 and (not use_optimized or optimized_count==14)
     result=dict(measured_pairs=len(pairs),planned_pairs=49,complete_blocks=len(blocks),rows=rows,
+        optimized_likelihood_pairs=optimized_count,
         full_run_estimate_available=all_pairs,full_evaluation_launched=False,
         caveat='Extreme-length sample, single pass, includes persistence/wrapper overhead. Projected full costs are estimates, not measured full bills or guaranteed deadlines.',
         permanent_reservation_usd=ledger['permanent_reserved_usd'])
@@ -80,14 +115,20 @@ def summarize():
     if all_pairs:
         rates=read_checkpoint(ATTEMPT/'preflight.json')[0]['rates']
         loading=loading_hours()
+        plan,plan_hash=read_checkpoint(STUDY/'worker_plan.json')
+        if plan['protocol_sha256']!=read_checkpoint(STUDY/'protocol.json')[1]:raise ValueError('Wrong schedule protocol')
         proposals=[]
-        for resource,cpu,ram in [('Function','cpu_hour_cost','mem_gib_hour_cost'),('Sandbox','cpu_hour_cost_sandbox','mem_gib_hour_cost_sandbox')]:
-            rate=float(rates['gpu_hour_cost_a100_80gb'])+4*float(rates[cpu])+64*float(rates[ram])
-            gpu_hours=hours[8]*1.25+loading*7
-            proposals.append(dict(resource=resource,projected_compute_usd=gpu_hours*rate,
-                provisional_grading_storage_egress_usd=37,projected_total_usd=gpu_hours*rate+37,
-                ideal_balanced_seven_worker_hours=gpu_hours/7,margin=0.25,
-                function_lifetime_safety_unresolved=resource=='Function'))
+        for batch in (1,8):
+            scheduled=schedule_hours(plan,rows,batch,loading)
+            for resource,cpu,ram in [('Function','cpu_hour_cost','mem_gib_hour_cost'),('Sandbox','cpu_hour_cost_sandbox','mem_gib_hour_cost_sandbox')]:
+                rate=float(rates['gpu_hour_cost_a100_80gb'])+4*float(rates[cpu])+64*float(rates[ram])
+                gpu_hours=sum(scheduled)
+                proposals.append(dict(resource=resource,batch_size=batch,projected_compute_usd=gpu_hours*rate,
+                    provisional_grading_storage_egress_usd=37,projected_total_usd=gpu_hours*rate+37,
+                    calibration_new_usd=0,startup_hours_per_worker_conservative=loading,
+                    scheduled_worker_hours=scheduled,generation_eta_hours=max(scheduled),
+                    worker_plan_sha256=plan_hash,margin=0.25,queue_and_cpu_grading_time_unmeasured=True,
+                    function_lifetime_safety_unresolved=resource=='Function'))
         result['projections']=proposals
     print(json.dumps(result,indent=2));return result
 

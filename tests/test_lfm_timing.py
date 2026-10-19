@@ -2,6 +2,30 @@ from pathlib import Path
 from scripts.lfm_timing_worker import selected_jobs
 from scripts.launch_lfm_timing import STUDY
 
+def test_timing_upload_source_is_frozen_before_create(tmp_path,monkeypatch):
+    import hashlib
+    import pytest
+    import scripts.launch_lfm_timing as launch
+    root=tmp_path/'repo';root.mkdir();(root/'a.py').write_text('original')
+    monkeypatch.setattr(launch,'ROOT',root);monkeypatch.setattr(launch,'ATTEMPT',tmp_path/'attempt')
+    source={'files':{'a.py':hashlib.sha256(b'original').hexdigest()}}
+    staged=launch.freeze_source(source)
+    (root/'a.py').write_text('later edit')
+    assert (staged/'a.py').read_text()=='original'
+    assert launch.freeze_source(source)==staged
+    with pytest.raises(ValueError):launch.freeze_source({'files':{'a.py':'0'*64}})
+
+def test_timing_schedule_uses_actual_worker_load_not_perfect_balance():
+    import pytest
+    from scripts.summarize_lfm_timing import schedule_hours
+    binding=dict(domain='math',method='unpruned',pruning_fraction=0)
+    plan={'assignments':[[dict(binding=binding,request_slice=[0,3])],
+        [dict(binding=binding,request_slice=[3,8])]]}
+    rows=[dict(domain='math',method='unpruned',ratio=0,batch8_seconds=16)]
+    hours=schedule_hours(plan,rows,8,.1)
+    assert hours==pytest.approx([6/3600*1.25+.1,10/3600*1.25+.1])
+    assert max(hours)>sum(hours)/2
+
 def test_timing_diagnostics_do_not_confuse_float_parity_with_choice():
     import pytest
     from scripts.summarize_lfm_timing import paired_diagnostics

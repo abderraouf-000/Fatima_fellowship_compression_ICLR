@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 import os
+import shutil
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
 from src.mixed_domain_pruning.artifacts import read_checkpoint,save_checkpoint
 from src.mixed_domain_pruning.calibration import canonical_hash
@@ -20,6 +21,7 @@ IMAGE='im-kkPBL08aPkFveTcQeaBiHv'
 VOLUME='lfm-rauf-timing-15-20261019'+('' if ATTEMPT_NUMBER==1 else f'-v{ATTEMPT_NUMBER}')
 MODAL='/Users/tausifiqbal/Library/Python/3.13/bin/modal'
 HARNESS=Path('/tmp/lfm-rauf-harness-20261019')
+VARIANT=os.environ.get('LFM_TIMING_VARIANT','standard')
 
 def reserve_retry(compute):
     """Suballocate the existing $15 envelope; never refund earlier attempt bounds."""
@@ -94,11 +96,25 @@ def source():
         if required not in files:raise ValueError('Uncommitted timing source')
     return dict(commit=head,files=files)
 
+def freeze_source(src):
+    """Upload a hash-checked snapshot, never a concurrently edited checkout."""
+    root=ATTEMPT/'runtime_source'
+    for name,expected in src['files'].items():
+        target=root/name
+        if not target.resolve().is_relative_to(root.resolve()):raise ValueError('Invalid source path')
+        target.parent.mkdir(parents=True,exist_ok=True)
+        if not target.exists():shutil.copyfile(ROOT/name,target)
+        if hashlib.sha256(target.read_bytes()).hexdigest()!=expected:
+            raise ValueError('Source changed before staging: '+name)
+    return root
+
 def launch():
     import modal
+    if VARIANT not in ('standard','prepared_task_index'):raise ValueError('Unknown timing variant')
     if (ATTEMPT/'ledger.json').exists():raise ValueError('Already reserved: recover, NEVER repeat create')
     selected_jobs(STUDY)
     src=source()
+    staged_source=freeze_source(src)
     if subprocess.check_output(['git','rev-parse','HEAD'],cwd=HARNESS,text=True).strip()!=HARNESS_COMMIT:
         raise ValueError('Wrong harness checkout')
     subprocess.run(['git','diff','--exit-code','HEAD','--'],cwd=HARNESS,check=True,stdout=subprocess.DEVNULL)
@@ -121,6 +137,7 @@ def launch():
     completed={}
     for pair_path in STUDY.glob('timing_15_v*/recovered/pair_*.json'):
         pair,digest=read_checkpoint(pair_path);key=canonical_hash(pair['binding'])
+        if pair.get('timing_variant','standard')!=VARIANT:continue
         if key not in known or len(pair['exact_parity'])!=8:raise ValueError('Unrecognized completed timing pair')
         if key in completed:raise ValueError('Duplicate completed timing pair')
         completed[key]=dict(path=str(pair_path),sha256=digest)
@@ -152,6 +169,7 @@ def launch():
     save_checkpoint(ATTEMPT/'preflight.json',dict(rates=rates,containers=live,packages=packages,command=command))
     allocation=(reserve_after_verified_termination(compute,rate) if ATTEMPT_NUMBER>=4 else reserve_retry(compute))
     ledger=dict(cap_usd=15,permanent_reserved_usd=compute,status='reserved_before_create',
+        timing_variant=VARIANT,
         allocation_note='Compute suballocation within existing $15 envelope; not a new $15 budget.',
         exposure_policy=('confirmed_terminal_duration_upper_bounds' if ATTEMPT_NUMBER>=4 else 'gross_prior_lifetime_bounds'),
         cumulative_allocated_usd=allocation,
@@ -162,7 +180,7 @@ def launch():
     save_checkpoint(ATTEMPT/'ledger.json',ledger)
     try:
         image=modal.Image.from_id(IMAGE)
-        for name in src['files']:image=image.add_local_file(str(ROOT/name),'/experiment/'+name,copy=False)
+        for name in src['files']:image=image.add_local_file(str(staged_source/name),'/experiment/'+name,copy=False)
         image=image.add_local_dir(str(HARNESS),'/harness',copy=False,ignore=['**/__pycache__/**','**/.pytest_cache/**'])
         for name in ('protocol.json','timing_requests.json'):
             image=image.add_local_file(str(STUDY/name),'/study/'+name,copy=False)
@@ -182,6 +200,7 @@ def launch():
                  'HF_HUB_DISABLE_IMPLICIT_TOKEN':'1','TOKENIZERS_PARALLELISM':'false','PYTHONDONTWRITEBYTECODE':'1',
                  'TIMING_VOLUME':VOLUME,'TIMING_VOLUME_VERSION':'2','TIMING_DEADLINE':str(deadline),
                  'TIMING_COMPLETED_SHA256':completed_hash,
+                 'LFM_TIMING_VARIANT':VARIANT,
                  'LFM_HARNESS_MANIFEST':'/study/harness_source.json','LFM_HARNESS_MANIFEST_SHA256':harness_hash},
             tags={'study':'rauf-matched-timing-only','cap':'15'})
         ledger.update(status='submitted',sandbox_id=sb.object_id,submitted_epoch=time.time(),deadline_epoch=deadline)

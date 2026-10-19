@@ -45,18 +45,25 @@ def run():
     lease=dict(approved=True,reservation_recorded=True,provider_hard_deadline_epoch=deadline)
     def save(name,payload):
         save_checkpoint(out/(name+'.json'),payload);volume.commit();print(name,flush=True)
+    source,_=read_checkpoint('/study/source.json')
+    for name,expected in source['files'].items():
+        path=(ROOT/name).resolve()
+        if not path.is_relative_to(ROOT) or hashlib.sha256(path.read_bytes()).hexdigest()!=expected:
+            raise ValueError('Uploaded runtime source mismatch: '+name)
     verify_harness('/harness')
     if not torch.cuda.is_available():raise RuntimeError('GPU required')
     save('started',dict(epoch=began,deadline=deadline,device=torch.cuda.get_device_name(),
         packages={n:md.version(n) for n in ('torch','transformers','datasets','pyarrow','accelerate')},
-        source=read_checkpoint('/study/source.json')[0]))
+        source=source,runtime_source_verified=True))
     jobs=selected_jobs(study);binding=jobs[0]['job']['binding']
+    variant=os.environ.get('LFM_TIMING_VARIANT','standard')
+    if variant not in ('standard','prepared_task_index'):raise ValueError('Unknown timing variant')
     finished,digest=read_checkpoint(study/'completed_timing_bindings.json')
     if digest!=os.environ['TIMING_COMPLETED_SHA256']:raise ValueError('Changed resume manifest')
     skipped=set(finished['completed'])
     if not skipped<={canonical_hash(x['job']['binding']) for x in jobs}:raise ValueError('Unknown resume identity')
     repo,revision=binding['model_id'],binding['revision']
-    require_time(lease,1200)
+    require_time(lease,300 if variant=='prepared_task_index' else 1200)
     info=HfApi(token=False).model_info(repo,revision=revision,files_metadata=True)
     if info.sha!=revision:raise ValueError('Model revision mismatch')
     root=Path(snapshot_download(repo,revision=revision,token=False,cache_dir='/tmp/timing-hf',
@@ -84,13 +91,16 @@ def run():
     completed=[]
     for item in jobs:
         j=item['job'];b=j['binding'];requests=sorted(item['requests'],key=lambda r:(-len(r['input_ids']),r['id']))
+        if variant=='prepared_task_index' and b['mode']!='likelihood':continue
         if canonical_hash(b) in skipped:continue
         if canonical_hash(json.loads((root/'config.json').read_text()))!=j['model_config_sha256']:
             raise ValueError('Model config changed')
         if canonical_hash(tokenizer.chat_template)!=j['chat_template_sha256']:raise ValueError('Tokenizer changed')
         pair={}
         for batch in (8,1):
-            require_time(lease,900)
+            # MC likelihood has no autoregressive 900-second answer to reserve.
+            # Provider lifetime still bounds the entire process in either mode.
+            require_time(lease,900 if b['mode']=='generation' else 120)
             key=canonical_hash(dict(binding=b,batch=batch,requests=requests))
             torch.cuda.reset_peak_memory_stats();torch.cuda.synchronize();start=time.perf_counter()
             results=[]
@@ -102,10 +112,11 @@ def run():
                     backend=GreedyBatchBackend(model,tokenizer,j['generation'],lease,on_result=persist)
                     for offset in range(0,8,batch):results.extend(backend(requests[offset:offset+batch]))
                 else:
-                    results=matched_choices(model,tokenizer,domain=b['domain'],requests=requests,harness_root='/harness',batch_size=batch)
+                    results=matched_choices(model,tokenizer,domain=b['domain'],requests=requests,harness_root='/harness',batch_size=batch,
+                        prepared_task_index=variant=='prepared_task_index')
                     for r,result in zip(requests,results):persist(r,result)
             torch.cuda.synchronize();elapsed=time.perf_counter()-start
-            record=dict(binding=b,batch_size=batch,request_ids=[r['id'] for r in requests],
+            record=dict(binding=b,timing_variant=variant,batch_size=batch,request_ids=[r['id'] for r in requests],
                 wall_seconds=elapsed,peak_bytes=torch.cuda.max_memory_allocated(),results=results,
                 includes_checkpoint_and_wrapper_overhead=True)
             save(key,record);pair[batch]=record;completed.append(key)
@@ -113,7 +124,7 @@ def run():
             parity=[a['raw_output_ids']==c['raw_output_ids'] for a,c in zip(pair[1]['results'],pair[8]['results'])]
         else:
             parity=[a['harness_sample']['resps']==c['harness_sample']['resps'] for a,c in zip(pair[1]['results'],pair[8]['results'])]
-        save('pair_'+canonical_hash(b),dict(binding=b,speedup=pair[1]['wall_seconds']/pair[8]['wall_seconds'],
+        save('pair_'+canonical_hash(b),dict(binding=b,timing_variant=variant,speedup=pair[1]['wall_seconds']/pair[8]['wall_seconds'],
             exact_parity=parity,batch1_seconds=pair[1]['wall_seconds'],batch8_seconds=pair[8]['wall_seconds'],
             note='Likelihood exact float equality is diagnostic, not tolerance-based correctness'))
     save('complete',dict(completed=completed,elapsed=time.time()-began))

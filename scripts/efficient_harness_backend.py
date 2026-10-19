@@ -16,7 +16,7 @@ TASKS = {'commonsense': 'hellaswag', 'science': 'arc_challenge'}
 TASK_FILES = {'commonsense': 'hellaswag/hellaswag.yaml', 'science': 'arc/arc_challenge.yaml'}
 
 
-def matched_choices(model, tokenizer, *, domain, requests, harness_root, batch_size):
+def matched_choices(model, tokenizer, *, domain, requests, harness_root, batch_size, prepared_task_index=True):
     """Official evaluator on already verified local rows, no dataset fetching.
 
     Fresh wrapper/task per shard prevents cross-mask cache reuse. Official local
@@ -34,7 +34,7 @@ def matched_choices(model, tokenizer, *, domain, requests, harness_root, batch_s
         if ids!=request['input_ids']: raise ValueError('Upstream prompt changed after export')
     lm=HFLM(pretrained=model,tokenizer=tokenizer,batch_size=batch_size,trust_remote_code=False)
     result=evaluator.simple_evaluate(model=lm,tasks=[task],num_fewshot=0,
-        task_manager=TaskManager(include_defaults=False),
+        task_manager=TaskManager(include_defaults=not prepared_task_index),
         random_seed=0,numpy_random_seed=1234,torch_random_seed=1234,fewshot_random_seed=1234,
         apply_chat_template=False,confirm_run_unsafe_code=False,bootstrap_iters=0,
         log_samples=True,cache_requests=False)
