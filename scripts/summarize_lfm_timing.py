@@ -36,6 +36,13 @@ def paired_diagnostics(one,eight):
         for n,rows in ((1,a),(8,b)):
             result[f'generated_tokens_batch{n}']=sum(r['generated_tokens'] for r in rows)
             result[f'cutoffs_batch{n}']=sum(r['stop_reason'] in ('length','time') for r in rows)
+        for n,block in ((1,one),(8,eight)):
+            seconds=block['wall_seconds']
+            if seconds<=0:raise ValueError('Nonpositive measured duration')
+            result[f'end_to_end_tokens_per_second_batch{n}']=result[f'generated_tokens_batch{n}']/seconds
+        rate1=result['end_to_end_tokens_per_second_batch1']
+        result['token_throughput_ratio']=result['end_to_end_tokens_per_second_batch8']/rate1 if rate1 else None
+        result['throughput_note']='Includes padding/stopped-row work and persistence; output lengths differ. Not isolated decode-kernel speed.'
         result['correctness_graded']=False
     return result
 

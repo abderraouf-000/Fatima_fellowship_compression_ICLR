@@ -26,6 +26,17 @@ def test_timing_schedule_uses_actual_worker_load_not_perfect_balance():
     assert hours==pytest.approx([6/3600*1.25+.1,10/3600*1.25+.1])
     assert max(hours)>sum(hours)/2
 
+def test_timing_diagnostics_report_output_throughput_separately():
+    from scripts.summarize_lfm_timing import paired_diagnostics
+    def block(tokens,seconds):
+        return dict(request_ids=['a'],peak_bytes=1,wall_seconds=seconds,
+            results=[dict(final_text='a',generated_tokens=tokens,stop_reason='eos')])
+    result=paired_diagnostics(block(10,10),block(20,5))
+    assert result['token_throughput_ratio']==4
+    assert result['end_to_end_tokens_per_second_batch8']==4
+    assert result['correctness_graded'] is False
+
+
 def test_timing_diagnostics_do_not_confuse_float_parity_with_choice():
     import pytest
     from scripts.summarize_lfm_timing import paired_diagnostics
