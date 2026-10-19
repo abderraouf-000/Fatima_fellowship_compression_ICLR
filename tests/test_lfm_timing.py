@@ -2,6 +2,18 @@ from pathlib import Path
 from scripts.lfm_timing_worker import selected_jobs
 from scripts.launch_lfm_timing import STUDY
 
+def test_missing_timing_sensitivity_is_explicit_and_domain_specific():
+    from scripts.summarize_lfm_timing import missing_condition_sensitivity
+    jobs=[dict(job=dict(binding=dict(domain='math',method=m,pruning_fraction=r)))
+          for m,r in [('unpruned',0),('reap',.5),('reap',.25)]]
+    rows=[dict(domain='math',method='unpruned',ratio=0,batch8_seconds=10),
+          dict(domain='math',method='reap',ratio=.5,batch8_seconds=20)]
+    low,high,missing=missing_condition_sensitivity(jobs,rows,8)
+    assert len(missing)==1 and missing[0]['ratio']==.25
+    assert low[-1]['batch8_seconds']==10 and high[-1]['batch8_seconds']==20
+    assert missing_condition_sensitivity(jobs,[],8) is None
+    assert len(rows)==2
+
 def test_complete_unpaired_block_can_support_only_its_own_batch_projection():
     import copy
     import pytest

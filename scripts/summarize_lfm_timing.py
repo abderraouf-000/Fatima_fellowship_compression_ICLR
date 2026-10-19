@@ -56,6 +56,23 @@ def schedule_hours(plan,rows,batch,loading):
         scheduled.append(seconds/3600*1.25+loading)
     return scheduled
 
+def missing_condition_sensitivity(jobs,measured,batch):
+    """Explicit assumption envelope, NOT a measured quote/confidence bound."""
+    key=lambda b:(b['domain'],b['method'],b['pruning_fraction'])
+    known={(r['domain'],r['method'],r['ratio']):r for r in measured}
+    low=list(measured);high=list(measured);missing=[]
+    field=f'batch{batch}_seconds'
+    for job in jobs:
+        b=job['job']['binding']
+        if key(b) in known:continue
+        seconds=[r[field] for r in measured if r['domain']==b['domain']]
+        if not seconds:return None
+        row=dict(domain=b['domain'],method=b['method'],ratio=b['pruning_fraction'])
+        low.append(dict(row,**{field:min(seconds)}))
+        high.append(dict(row,**{field:max(seconds)}))
+        missing.append(dict(row,assumed_seconds_low=min(seconds),assumed_seconds_high=max(seconds)))
+    return low,high,missing
+
 def paired_diagnostics(one,eight):
     """Distinguish numerical/token identity from task-level agreement."""
     if one['request_ids']!=eight['request_ids']:raise ValueError('Mismatched timing questions')
@@ -135,7 +152,8 @@ def summarize():
     optimized_count=sum(r['timing_variant']=='prepared_task_index' for r in rows)
     all_pairs=len(seen)==49 and (not use_optimized or optimized_count==14)
     from scripts.lfm_timing_worker import selected_jobs
-    batch_rows={batch:admitted_batch_rows(blocks,selected_jobs(STUDY),batch,use_optimized) for batch in (1,8)}
+    jobs=selected_jobs(STUDY)
+    batch_rows={batch:admitted_batch_rows(blocks,jobs,batch,use_optimized) for batch in (1,8)}
     full_batches=[batch for batch in (1,8) if len(batch_rows[batch])==49]
     result=dict(measured_pairs=len(pairs),planned_pairs=49,complete_blocks=len(blocks),rows=rows,
         optimized_likelihood_pairs=optimized_count,
@@ -184,6 +202,28 @@ def summarize():
                     eligible_under_current_no_automatic_retry_rule=resource=='Sandbox',
                     function_caveat=('Provider automatically reschedules infrastructure crashes/preemptions independently of application retries; reference pricing only, not launch-ready under current rule.' if resource=='Function' else None)))
         result['projections']=proposals
+    if len(full_batches)<2:
+        rates=read_checkpoint(ATTEMPT/'preflight.json')[0]['rates']
+        loading=loading_hours()
+        plan,plan_hash=read_checkpoint(STUDY/'worker_plan.json')
+        if plan['protocol_sha256']!=read_checkpoint(STUDY/'protocol.json')[1]:raise ValueError('Wrong schedule protocol')
+        sensitivity=[]
+        for batch in (1,8):
+            if batch in full_batches:continue
+            assumed=missing_condition_sensitivity(jobs,batch_rows[batch],batch)
+            if assumed is None:continue
+            low,high,missing=assumed
+            for resource,cpu,ram in [('Function','cpu_hour_cost','mem_gib_hour_cost'),('Sandbox','cpu_hour_cost_sandbox','mem_gib_hour_cost_sandbox')]:
+                rate=float(rates['gpu_hour_cost_a100_80gb'])+4*float(rates[cpu])+64*float(rates[ram])
+                schedules=[schedule_hours(plan,rs,batch,loading) for rs in (low,high)]
+                sensitivity.append(dict(batch_size=batch,resource=resource,missing_conditions=missing,
+                    total_usd_scenarios=[sum(s)*rate+37 for s in schedules],
+                    generation_eta_hours_scenarios=[max(s) for s in schedules],
+                    measured_conditions=len(batch_rows[batch]),margin=.25,
+                    ancillary_assumed_usd=37,worker_plan_sha256=plan_hash))
+        result['incomplete_scope_sensitivity']=dict(
+            warning='NOT a fully measured quote, guaranteed maximum, or confidence interval. Missing conditions are assumed to fall between the fastest and slowest measured condition in the SAME domain; real values may fall outside. Extreme-length sample bias, queue and grading time remain unresolved. Function lifecycle safety remains unresolved.',
+            scenarios=sensitivity)
     print(json.dumps(result,indent=2));return result
 
 if __name__=='__main__':
