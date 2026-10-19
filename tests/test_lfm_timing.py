@@ -2,6 +2,23 @@ from pathlib import Path
 from scripts.lfm_timing_worker import selected_jobs
 from scripts.launch_lfm_timing import STUDY
 
+def test_provider_terminal_bound_requires_matching_identity_and_chronology(tmp_path):
+    import pytest
+    from scripts.launch_lfm_timing import terminal_bound_epoch
+    from src.mixed_domain_pruning.artifacts import save_checkpoint
+    ledger=dict(sandbox_id='sb-test',exit_code=1,created_epoch=100,terminal_observed_epoch=500)
+    assert terminal_bound_epoch(ledger,tmp_path)==500
+    evidence=dict(sandbox_id='sb-test',app_id='ap-RIGtQ0a0hndnWQ8Mw8p1vv',exit_code=1,
+        source='Modal TaskGetInfo plus Sandbox.poll',started_at=110,finished_at=200,observed_epoch=550)
+    digest=save_checkpoint(tmp_path/'provider_terminal.json',evidence)
+    assert terminal_bound_epoch(ledger,tmp_path)==200
+    evidence['finished_at']=501
+    digest=save_checkpoint(tmp_path/'provider_terminal.json',evidence,expected_previous_sha256=digest)
+    with pytest.raises(ValueError):terminal_bound_epoch(ledger,tmp_path)
+    evidence.update(finished_at=200,sandbox_id='wrong')
+    save_checkpoint(tmp_path/'provider_terminal.json',evidence,expected_previous_sha256=digest)
+    with pytest.raises(ValueError):terminal_bound_epoch(ledger,tmp_path)
+
 def test_timing_upload_source_is_frozen_before_create(tmp_path,monkeypatch):
     import hashlib
     import pytest

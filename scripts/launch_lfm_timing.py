@@ -44,6 +44,23 @@ def reserve_retry(compute):
     save_checkpoint(path,budget,expected_previous_sha256=previous)
     return total
 
+def terminal_bound_epoch(ledger,directory):
+    """Use exact provider end when available; preserve observation fallback."""
+    observed=ledger['terminal_observed_epoch']
+    path=Path(directory)/'provider_terminal.json'
+    if not path.exists():return observed
+    evidence,_=read_checkpoint(path)
+    if (evidence.get('sandbox_id')!=ledger['sandbox_id'] or
+        evidence.get('app_id')!='ap-RIGtQ0a0hndnWQ8Mw8p1vv' or
+        evidence.get('exit_code')!=ledger['exit_code'] or
+        evidence.get('source')!='Modal TaskGetInfo plus Sandbox.poll'):
+        raise ValueError('Wrong provider terminal identity')
+    finished=evidence['finished_at']
+    if not ledger['created_epoch']<=evidence['started_at']<=finished<=min(observed,evidence['observed_epoch']):
+        raise ValueError('Invalid provider terminal chronology')
+    return finished
+
+
 def reserve_after_verified_termination(compute,current_rate):
     """Bound actual exposure, retaining every historical reservation unchanged.
 
@@ -61,7 +78,7 @@ def reserve_after_verified_termination(compute,current_rate):
         old,h=read_checkpoint(p)
         if old.get('status')!='terminal' or old.get('exit_code') is None:
             raise ValueError('Only independently confirmed terminal jobs can be bounded')
-        observed=old['terminal_observed_epoch'];created=old['created_epoch']
+        observed=terminal_bound_epoch(old,p.parent);created=old['created_epoch']
         if observed<created:raise ValueError('Invalid terminal observation')
         rates=read_checkpoint(p.parent/'preflight.json')[0]['rates']
         prior_rate=float(rates['gpu_hour_cost_a100_80gb'])+4*float(rates['cpu_hour_cost_sandbox'])+64*float(rates['mem_gib_hour_cost_sandbox'])

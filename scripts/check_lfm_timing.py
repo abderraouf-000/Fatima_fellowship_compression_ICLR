@@ -4,11 +4,30 @@ from pathlib import Path
 import sys
 import time
 import subprocess
+import asyncio
 from concurrent.futures import ThreadPoolExecutor
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
 from scripts.launch_lfm_timing import ATTEMPT
 from src.mixed_domain_pruning.artifacts import read_checkpoint,save_checkpoint
 from src.mixed_domain_pruning.calibration import canonical_hash
+
+async def provider_terminal_evidence(ledger,exit_code):
+    """Read provider timestamps, never infer termination from worker logs."""
+    from modal.client import _Client
+    from modal_proto import api_pb2
+    client=await _Client.from_env()
+    sb=ledger['sandbox_id']
+    task=await client.stub.SandboxGetTaskId(api_pb2.SandboxGetTaskIdRequest(sandbox_id=sb,timeout=5),retry=None,timeout=15)
+    info=await client.stub.TaskGetInfo(api_pb2.TaskGetInfoRequest(task_id=task.task_id),retry=None,timeout=15)
+    observed=time.time()
+    if info.app_id!='ap-RIGtQ0a0hndnWQ8Mw8p1vv' or info.info.sandbox_id!=sb:
+        raise ValueError('Provider terminal identity mismatch')
+    if not ledger['created_epoch']<=info.info.started_at<=info.info.finished_at<=observed:
+        raise ValueError('Provider terminal timestamps invalid')
+    if exit_code is None:raise ValueError('Provider poll must confirm terminal status')
+    return dict(sandbox_id=sb,task_id=task.task_id,app_id=info.app_id,
+        started_at=info.info.started_at,finished_at=info.info.finished_at,
+        observed_epoch=observed,exit_code=exit_code,source='Modal TaskGetInfo plus Sandbox.poll')
 
 def check():
     import modal
@@ -36,6 +55,10 @@ def check():
     old=read_checkpoint(path)[1] if path.exists() else None
     save_checkpoint(path,status,expected_previous_sha256=old)
     if code is not None:
+        terminal=ATTEMPT/'provider_terminal.json'
+        if not terminal.exists():
+            try:save_checkpoint(terminal,asyncio.run(provider_terminal_evidence(ledger,code)))
+            except Exception as error:print('Provider timestamp unavailable; retain conservative observation bound:',repr(error))
         logs=ATTEMPT/'terminal_logs.json'
         if not logs.exists():save_checkpoint(logs,dict(stdout=sb.stdout.read(),stderr=sb.stderr.read(),exit_code=code))
         billing=ATTEMPT/'billing_initial.json'
