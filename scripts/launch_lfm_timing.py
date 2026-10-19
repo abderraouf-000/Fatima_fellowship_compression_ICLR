@@ -9,6 +9,7 @@ import time
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
 from src.mixed_domain_pruning.artifacts import read_checkpoint,save_checkpoint
 from scripts.lfm_timing_worker import selected_jobs
+from src.mixed_domain_pruning.efficient_eval import HARNESS_COMMIT
 STUDY=ROOT.parent/'experiment_preparation/lfm_seven_domains_2026-10-18/rauf_matched_v1_verified'
 ATTEMPT=STUDY/'timing_15_v1'
 IMAGE='im-kkPBL08aPkFveTcQeaBiHv'
@@ -35,6 +36,14 @@ def launch():
     if (ATTEMPT/'ledger.json').exists():raise ValueError('Already reserved: recover, NEVER repeat create')
     selected_jobs(STUDY)
     src=source()
+    if subprocess.check_output(['git','rev-parse','HEAD'],cwd=HARNESS,text=True).strip()!=HARNESS_COMMIT:
+        raise ValueError('Wrong harness checkout')
+    harness_files={}
+    for name in subprocess.check_output(['git','ls-files'],cwd=HARNESS,text=True).splitlines():
+        raw=(HARNESS/name).read_bytes()
+        if raw!=subprocess.check_output(['git','show','HEAD:'+name],cwd=HARNESS):raise ValueError('Dirty harness '+name)
+        harness_files[name]=hashlib.sha256(raw).hexdigest()
+    harness_hash=save_checkpoint(ATTEMPT/'harness_source.json',dict(commit=HARNESS_COMMIT,files=harness_files))
     rates=json.loads(subprocess.check_output([MODAL,'billing','rates','--json'],text=True))
     live=json.loads(subprocess.check_output([MODAL,'container','list','--json'],text=True))
     if live:raise ValueError('Live containers require reconciliation before launch')
@@ -77,15 +86,18 @@ def launch():
         for folder in ('inputs','jobs'):
             for path in (STUDY/folder).glob('*.json'):image=image.add_local_file(str(path),'/study/'+folder+'/'+path.name,copy=False)
         image=image.add_local_file(str(ATTEMPT/'source.json'),'/study/source.json',copy=False)
+        image=image.add_local_file(str(ATTEMPT/'harness_source.json'),'/study/harness_source.json',copy=False)
         app=modal.App.lookup('lfm-seven-domains-20261018',create_if_missing=False)
         volume=modal.Volume.from_name(VOLUME,create_if_missing=True,version=2);volume.hydrate()
+        if volume._get_metadata().version!=2:raise ValueError('Volume must be verified v2')
         deadline=time.time()+4200
         sb=modal.Sandbox.create('/bin/bash','-c',command,app=app,image=image,name='lfm-rauf-timing-15-v1',
             timeout=4200,cpu=(4,4),memory=(65536,65536),gpu='A100-80GB',secrets=[],
             volumes={'/results':volume},workdir='/experiment',include_oidc_identity_token=False,
             env={'PYTHONPATH':'/experiment:/harness','HF_HOME':'/tmp/timing-hf',
                  'HF_HUB_DISABLE_IMPLICIT_TOKEN':'1','TOKENIZERS_PARALLELISM':'false','PYTHONDONTWRITEBYTECODE':'1',
-                 'TIMING_VOLUME':VOLUME,'TIMING_DEADLINE':str(deadline)},
+                 'TIMING_VOLUME':VOLUME,'TIMING_VOLUME_VERSION':'2','TIMING_DEADLINE':str(deadline),
+                 'LFM_HARNESS_MANIFEST':'/study/harness_source.json','LFM_HARNESS_MANIFEST_SHA256':harness_hash},
             tags={'study':'rauf-matched-timing-only','cap':'15'})
         ledger.update(status='submitted',sandbox_id=sb.object_id,submitted_epoch=time.time(),deadline_epoch=deadline)
         _,h=read_checkpoint(ATTEMPT/'ledger.json');save_checkpoint(ATTEMPT/'ledger.json',ledger,expected_previous_sha256=h)

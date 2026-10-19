@@ -7,6 +7,8 @@ from pathlib import Path
 import json
 import subprocess
 import time
+import os
+import hashlib
 
 from src.mixed_domain_pruning.efficient_eval import HARNESS_COMMIT, require_time
 
@@ -56,12 +58,30 @@ def context_limit(config):
     return limit
 
 
+def verify_harness_manifest(root,path,expected_hash):
+    from src.mixed_domain_pruning.artifacts import read_checkpoint
+    root=Path(root).resolve();manifest,digest=read_checkpoint(path)
+    if digest!=expected_hash or manifest.get('commit')!=HARNESS_COMMIT:
+        raise ValueError('Unapproved harness manifest')
+    files=manifest.get('files',{})
+    if 'lm_eval/__init__.py' not in files or 'pyproject.toml' not in files:
+        raise ValueError('Incomplete harness manifest')
+    for name,sha in files.items():
+        p=(root/name).resolve()
+        if not p.is_relative_to(root) or not p.is_file() or hashlib.sha256(p.read_bytes()).hexdigest()!=sha:
+            raise ValueError('Harness source changed: '+name)
+    actual={str(p.relative_to(root)) for p in (root/'lm_eval').rglob('*') if p.suffix in ('.py','.yaml')}
+    if not actual<=files.keys():raise ValueError('Unexpected executable/task harness source')
+
 def verify_harness(root):
     root = Path(root).resolve()
-    sha = subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
-    dirty = subprocess.check_output(['git','status','--porcelain','--untracked-files=no'],cwd=root,text=True)
-    if sha != HARNESS_COMMIT or dirty:
-        raise ValueError('Use the exact clean pinned harness checkout')
+    if os.environ.get('LFM_HARNESS_MANIFEST'):
+        verify_harness_manifest(root,os.environ['LFM_HARNESS_MANIFEST'],os.environ.get('LFM_HARNESS_MANIFEST_SHA256'))
+    else:
+        sha = subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
+        dirty = subprocess.check_output(['git','status','--porcelain','--untracked-files=no'],cwd=root,text=True)
+        if sha != HARNESS_COMMIT or dirty:
+            raise ValueError('Use the exact clean pinned harness checkout')
     import lm_eval
     if root not in Path(lm_eval.__file__).resolve().parents:
         raise ValueError('Imported harness is not the verified checkout')

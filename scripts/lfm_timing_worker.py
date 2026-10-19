@@ -38,8 +38,8 @@ def run():
     from scripts.efficient_harness_backend import verify_harness,matched_choices
     from scripts.lfm_greedy_backend import GreedyBatchBackend
     from src.mixed_domain_pruning.efficient_eval import pruning_context,require_time
-    import modal
-    volume=modal.Volume.from_name(os.environ['TIMING_VOLUME'],create_if_missing=False)
+    from scripts.lfm_bounded_canary import VolumeV2Committer
+    volume=VolumeV2Committer('/results',verified_version=int(os.environ['TIMING_VOLUME_VERSION']))
     out=Path('/results');study=Path('/study');began=time.time()
     deadline=float(os.environ['TIMING_DEADLINE'])
     lease=dict(approved=True,reservation_recorded=True,provider_hard_deadline_epoch=deadline)
@@ -117,7 +117,7 @@ if __name__=='__main__':
     try:run()
     except BaseException as error:
         try:
-            import modal
+            from scripts.lfm_bounded_canary import VolumeV2Committer
             save_checkpoint('/results/failure.json',dict(error=repr(error),epoch=time.time()))
-            modal.Volume.from_name(os.environ['TIMING_VOLUME'],create_if_missing=False).commit()
+            VolumeV2Committer('/results',verified_version=int(os.environ['TIMING_VOLUME_VERSION'])).commit()
         finally:raise

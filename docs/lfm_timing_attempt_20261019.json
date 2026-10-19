@@ -1,0 +1,23 @@
+{
+  "sandbox_id": "sb-dvnbFhOuUYA4n6LwxL3NfX",
+  "source_commit_at_launch": "b22cffa",
+  "status": "failed_during_setup_exit_1",
+  "full_evaluation_launched": false,
+  "model_download_started": false,
+  "model_loaded": false,
+  "timing_pairs": 0,
+  "measured_full_run_cost_or_eta_available": false,
+  "initial_provider_reported_lfm_app_interval_usd": 0.09465298,
+  "billing_caveat": "App/hour usage, not sandbox-specific final invoice; late adjustments possible.",
+  "permanent_reserved_usd": 15,
+  "primary_failure": "Existing image has no git executable; runtime harness verification called git before weight download.",
+  "secondary_failure": "Error reporting attempted authenticated Modal Volume.commit from a credential-free Sandbox.",
+  "offline_fixes": [
+    "Verify every pinned harness source file against a launcher-bound SHA256 manifest instead of requiring git in container.",
+    "Reuse existing VolumeV2Committer mount sync, not authenticated Modal resource APIs."
+  ],
+  "targeted_tests_passed": 4,
+  "automatic_retry": false,
+  "next_paid_action_requires_user_approval": true,
+  "evidence": "../experiment_preparation/lfm_seven_domains_2026-10-18/rauf_matched_v1_verified/timing_15_v1"
+}

@@ -18,3 +18,24 @@ def test_launcher_has_only_timing_entrypoint():
     assert 'full_evaluation_authorized=False' in code
     assert code.count('modal.Sandbox.create(')==1
     assert 'from_registry' not in code and '.remote(' not in code
+
+def test_harness_manifest_checks_without_git(tmp_path):
+    import hashlib
+    import pytest
+    from src.mixed_domain_pruning.artifacts import save_checkpoint
+    from src.mixed_domain_pruning.efficient_eval import HARNESS_COMMIT
+    from scripts.efficient_harness_backend import verify_harness_manifest
+    root=tmp_path/'harness';(root/'lm_eval').mkdir(parents=True)
+    (root/'lm_eval/__init__.py').write_text('version=1')
+    (root/'pyproject.toml').write_text('version="1"')
+    files={str(p.relative_to(root)):hashlib.sha256(p.read_bytes()).hexdigest() for p in root.rglob('*') if p.is_file()}
+    path=tmp_path/'manifest.json';digest=save_checkpoint(path,dict(commit=HARNESS_COMMIT,files=files))
+    verify_harness_manifest(root,path,digest)
+    with pytest.raises(ValueError):verify_harness_manifest(root,path,'0'*64)
+    (root/'lm_eval/new.py').write_text('unexpected=True')
+    with pytest.raises(ValueError):verify_harness_manifest(root,path,digest)
+
+def test_worker_never_needs_modal_credentials():
+    code=Path('scripts/lfm_timing_worker.py').read_text()
+    assert 'modal.Volume' not in code
+    assert 'VolumeV2Committer' in code and "TIMING_VOLUME_VERSION" in code
