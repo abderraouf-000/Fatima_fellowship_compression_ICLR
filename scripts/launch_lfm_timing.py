@@ -6,16 +6,39 @@ from pathlib import Path
 import subprocess
 import sys
 import time
+import os
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
 from src.mixed_domain_pruning.artifacts import read_checkpoint,save_checkpoint
 from scripts.lfm_timing_worker import selected_jobs
 from src.mixed_domain_pruning.efficient_eval import HARNESS_COMMIT
 STUDY=ROOT.parent/'experiment_preparation/lfm_seven_domains_2026-10-18/rauf_matched_v1_verified'
-ATTEMPT=STUDY/'timing_15_v1'
+ATTEMPT_NUMBER=int(os.environ.get('LFM_TIMING_ATTEMPT','1'))
+ATTEMPT=STUDY/f'timing_15_v{ATTEMPT_NUMBER}'
 IMAGE='im-kkPBL08aPkFveTcQeaBiHv'
-VOLUME='lfm-rauf-timing-15-20261019'
+VOLUME='lfm-rauf-timing-15-20261019'+('' if ATTEMPT_NUMBER==1 else f'-v{ATTEMPT_NUMBER}')
 MODAL='/Users/tausifiqbal/Library/Python/3.13/bin/modal'
 HARNESS=Path('/tmp/lfm-rauf-harness-20261019')
+
+def reserve_retry(compute):
+    """Suballocate the existing $15 envelope; never refund earlier attempt bounds."""
+    path=STUDY/'timing_15_budget.json'
+    if path.exists():budget,previous=read_checkpoint(path)
+    else:
+        first,first_hash=read_checkpoint(STUDY/'timing_15_v1/ledger.json')
+        budget=dict(cap_usd=15,permanent_envelope_usd=15,ancillary_hold_usd=1,
+            authorization='User authorized fixing and retrying timing autonomously within the SAME $15 total, never full evaluation.',
+            original_envelope_ledger_sha256=first_hash,
+            note='Suballocations of original envelope, not additional spending. Original ledger preserved. Prior compute worst cases never refunded.',
+            attempts={'1':dict(compute_reserved_usd=first['compute_envelope_usd'],sandbox_id=first['sandbox_id'])})
+        previous=None
+    key=str(ATTEMPT_NUMBER)
+    if key in budget['attempts']:raise ValueError('Attempt already reserved: never repeat ambiguous create')
+    total=sum(x['compute_reserved_usd'] for x in budget['attempts'].values())+compute+budget['ancillary_hold_usd']
+    if total>15:raise ValueError('Cumulative worst-case timing cap exhausted')
+    budget['attempts'][key]=dict(compute_reserved_usd=compute,status='reserved_before_create')
+    budget['total_allocated_usd']=total
+    save_checkpoint(path,budget,expected_previous_sha256=previous)
+    return total
 
 def source():
     head=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
@@ -46,11 +69,15 @@ def launch():
     harness_hash=save_checkpoint(ATTEMPT/'harness_source.json',dict(commit=HARNESS_COMMIT,files=harness_files))
     rates=json.loads(subprocess.check_output([MODAL,'billing','rates','--json'],text=True))
     live=json.loads(subprocess.check_output([MODAL,'container','list','--json'],text=True))
-    if live:raise ValueError('Live containers require reconciliation before launch')
+    # Unrelated live apps are preserved. Every earlier timing sandbox must be terminal.
+    for prior in STUDY.glob('timing_15_v*/ledger.json'):
+        old,_=read_checkpoint(prior)
+        if not old.get('sandbox_id') or modal.Sandbox.from_id(old['sandbox_id']).poll() is None:
+            raise ValueError('Prior timing attempt active or ambiguous')
     rate=float(rates['gpu_hour_cost_a100_80gb'])+4*float(rates['cpu_hour_cost_sandbox'])+64*float(rates['mem_gib_hour_cost_sandbox'])
     # 70 min whole lifetime + 60s billing margin; all ancillary within remaining hold.
     compute=4260*rate/3600
-    if compute+9>15:raise ValueError('Current rates exceed cap')
+    if compute+1>15:raise ValueError('Current rates exceed cap')
     lock=read_checkpoint(STUDY/'offline_dependency_lock.json')[0]['packages']
     packages={k:v for k,v in lock.items() if k not in ('lm_eval',)}
     packages.update({'transformers':'5.12.1','huggingface-hub':'1.33.0','tokenizers':'0.22.2',
@@ -71,9 +98,12 @@ def launch():
         'exec "$TIMING_PY" -B scripts/lfm_timing_worker.py\n')
     save_checkpoint(ATTEMPT/'source.json',src)
     save_checkpoint(ATTEMPT/'preflight.json',dict(rates=rates,containers=live,packages=packages,command=command))
-    ledger=dict(cap_usd=15,permanent_reserved_usd=15,status='reserved_before_create',
-        authorization='User explicitly approved remote pinned-weight download and batch1/8 timing only, within $15.',
-        full_evaluation_authorized=False,compute_envelope_usd=compute,ancillary_hold_usd=15-compute,
+    allocation=reserve_retry(compute)
+    ledger=dict(cap_usd=15,permanent_reserved_usd=compute,status='reserved_before_create',
+        allocation_note='Compute suballocation within existing $15 envelope; not a new $15 budget.',
+        cumulative_allocated_usd=allocation,
+        authorization='User authorized remote pinned-weight timing and autonomous fixes/retries within the same $15 total.',
+        full_evaluation_authorized=False,compute_envelope_usd=compute,shared_ancillary_hold_usd=1,
         lifetime_seconds=4200,cpu=[4,4],memory_mib=[65536,65536],image=IMAGE,volume=VOLUME,
         source=src,no_retries=True,no_children=True,no_image_builds=True,created_epoch=time.time())
     save_checkpoint(ATTEMPT/'ledger.json',ledger)
@@ -91,7 +121,7 @@ def launch():
         volume=modal.Volume.from_name(VOLUME,create_if_missing=True,version=2);volume.hydrate()
         if volume._get_metadata().version!=2:raise ValueError('Volume must be verified v2')
         deadline=time.time()+4200
-        sb=modal.Sandbox.create('/bin/bash','-c',command,app=app,image=image,name='lfm-rauf-timing-15-v1',
+        sb=modal.Sandbox.create('/bin/bash','-c',command,app=app,image=image,name=f'lfm-rauf-timing-15-v{ATTEMPT_NUMBER}',
             timeout=4200,cpu=(4,4),memory=(65536,65536),gpu='A100-80GB',secrets=[],
             volumes={'/results':volume},workdir='/experiment',include_oidc_identity_token=False,
             env={'PYTHONPATH':'/experiment:/harness','HF_HOME':'/tmp/timing-hf',

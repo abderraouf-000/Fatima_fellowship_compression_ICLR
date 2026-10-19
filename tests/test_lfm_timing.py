@@ -14,7 +14,7 @@ def test_timing_uses_frozen_subset_and_all_conditions():
 
 def test_launcher_has_only_timing_entrypoint():
     code=Path('scripts/launch_lfm_timing.py').read_text()
-    assert 'timeout=4200' in code and "permanent_reserved_usd=15" in code
+    assert 'timeout=4200' in code and "permanent_envelope_usd=15" in code
     assert 'full_evaluation_authorized=False' in code
     assert code.count('modal.Sandbox.create(')==1
     assert 'from_registry' not in code and '.remote(' not in code
@@ -39,3 +39,15 @@ def test_worker_never_needs_modal_credentials():
     code=Path('scripts/lfm_timing_worker.py').read_text()
     assert 'modal.Volume' not in code
     assert 'VolumeV2Committer' in code and "TIMING_VOLUME_VERSION" in code
+
+def test_retry_budget_preserves_prior_reservations(tmp_path,monkeypatch):
+    import pytest
+    import scripts.launch_lfm_timing as launch
+    from src.mixed_domain_pruning.artifacts import save_checkpoint,read_checkpoint
+    monkeypatch.setattr(launch,'STUDY',tmp_path);monkeypatch.setattr(launch,'ATTEMPT_NUMBER',2)
+    save_checkpoint(tmp_path/'timing_15_v1/ledger.json',dict(compute_envelope_usd=5.45,sandbox_id='sb-test'))
+    assert launch.reserve_retry(5.45)==pytest.approx(11.9)
+    with pytest.raises(ValueError):launch.reserve_retry(5.45)
+    monkeypatch.setattr(launch,'ATTEMPT_NUMBER',3)
+    with pytest.raises(ValueError):launch.reserve_retry(5.45)
+    assert read_checkpoint(tmp_path/'timing_15_budget.json')[0]['attempts']['1']['compute_reserved_usd']==5.45
