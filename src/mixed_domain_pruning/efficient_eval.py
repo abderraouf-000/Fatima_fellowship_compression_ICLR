@@ -152,6 +152,20 @@ def verify_lfm_reuse(directory, prepared, config, expected):
 
 
 @contextmanager
+def condition_context(model, job):
+    """The baseline has no pruning hook; pruned conditions require explicit masks."""
+    b=job['binding']
+    if b['method']=='unpruned':
+        if b.get('pruning_fraction',0)!=0 or job['removed']:
+            raise ValueError('Baseline must have no removed experts')
+        if job['calibration_model_id']!=b['model_id']:raise ValueError('Wrong model calibration')
+        yield
+    else:
+        if not job['removed']:raise ValueError('Pruned condition requires explicit masks')
+        with pruning_context(model,job['family'],job['removed'],
+                calibration_model_id=job['calibration_model_id'],model_id=b['model_id']):yield
+
+@contextmanager
 def pruning_context(model, family, removed, *, calibration_model_id, model_id):
     if calibration_model_id != model_id:
         raise ValueError('Never apply another model\'s calibration/masks')

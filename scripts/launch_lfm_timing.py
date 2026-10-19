@@ -13,6 +13,7 @@ from scripts.lfm_timing_worker import selected_jobs
 from src.mixed_domain_pruning.efficient_eval import HARNESS_COMMIT
 STUDY=ROOT.parent/'experiment_preparation/lfm_seven_domains_2026-10-18/rauf_matched_v1_verified'
 ATTEMPT_NUMBER=int(os.environ.get('LFM_TIMING_ATTEMPT','1'))
+LIFETIME=int(os.environ.get('LFM_TIMING_SECONDS','4200'))
 ATTEMPT=STUDY/f'timing_15_v{ATTEMPT_NUMBER}'
 IMAGE='im-kkPBL08aPkFveTcQeaBiHv'
 VOLUME='lfm-rauf-timing-15-20261019'+('' if ATTEMPT_NUMBER==1 else f'-v{ATTEMPT_NUMBER}')
@@ -79,7 +80,8 @@ def launch():
             raise ValueError('Prior timing attempt active or ambiguous')
     rate=float(rates['gpu_hour_cost_a100_80gb'])+4*float(rates['cpu_hour_cost_sandbox'])+64*float(rates['mem_gib_hour_cost_sandbox'])
     # 70 min whole lifetime + 60s billing margin; all ancillary within remaining hold.
-    compute=4260*rate/3600
+    if not 1200<=LIFETIME<=4200:raise ValueError('Timing lifetime outside bounds')
+    compute=(LIFETIME+60)*rate/3600
     if compute+1>15:raise ValueError('Current rates exceed cap')
     lock=read_checkpoint(STUDY/'offline_dependency_lock.json')[0]['packages']
     packages={k:v for k,v in lock.items() if k not in ('lm_eval',)}
@@ -107,7 +109,7 @@ def launch():
         cumulative_allocated_usd=allocation,
         authorization='User authorized remote pinned-weight timing and autonomous fixes/retries within the same $15 total.',
         full_evaluation_authorized=False,compute_envelope_usd=compute,shared_ancillary_hold_usd=1,
-        lifetime_seconds=4200,cpu=[4,4],memory_mib=[65536,65536],image=IMAGE,volume=VOLUME,
+        lifetime_seconds=LIFETIME,cpu=[4,4],memory_mib=[65536,65536],image=IMAGE,volume=VOLUME,
         source=src,no_retries=True,no_children=True,no_image_builds=True,created_epoch=time.time())
     save_checkpoint(ATTEMPT/'ledger.json',ledger)
     try:
@@ -123,9 +125,9 @@ def launch():
         app=modal.App.lookup('lfm-seven-domains-20261018',create_if_missing=False)
         volume=modal.Volume.from_name(VOLUME,create_if_missing=True,version=2);volume.hydrate()
         if volume._get_metadata().version!=2:raise ValueError('Volume must be verified v2')
-        deadline=time.time()+4200
+        deadline=time.time()+LIFETIME
         sb=modal.Sandbox.create('/bin/bash','-c',command,app=app,image=image,name=f'lfm-rauf-timing-15-v{ATTEMPT_NUMBER}',
-            timeout=4200,cpu=(4,4),memory=(65536,65536),gpu='A100-80GB',secrets=[],
+            timeout=LIFETIME,cpu=(4,4),memory=(65536,65536),gpu='A100-80GB',secrets=[],
             volumes={'/results':volume},workdir='/experiment',include_oidc_identity_token=False,
             env={'PYTHONPATH':'/experiment:/harness','HF_HOME':'/tmp/timing-hf',
                  'HF_HUB_DISABLE_IMPLICIT_TOKEN':'1','TOKENIZERS_PARALLELISM':'false','PYTHONDONTWRITEBYTECODE':'1',

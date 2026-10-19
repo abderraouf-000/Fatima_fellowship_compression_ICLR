@@ -14,7 +14,7 @@ def test_timing_uses_frozen_subset_and_all_conditions():
 
 def test_launcher_has_only_timing_entrypoint():
     code=Path('scripts/launch_lfm_timing.py').read_text()
-    assert 'timeout=4200' in code and "permanent_envelope_usd=15" in code
+    assert 'timeout=LIFETIME' in code and "permanent_envelope_usd=15" in code
     assert 'full_evaluation_authorized=False' in code
     assert code.count('modal.Sandbox.create(')==1
     assert 'from_registry' not in code and '.remote(' not in code
@@ -51,3 +51,27 @@ def test_retry_budget_preserves_prior_reservations(tmp_path,monkeypatch):
     monkeypatch.setattr(launch,'ATTEMPT_NUMBER',3)
     with pytest.raises(ValueError):launch.reserve_retry(5.45)
     assert read_checkpoint(tmp_path/'timing_15_budget.json')[0]['attempts']['1']['compute_reserved_usd']==5.45
+
+def test_frozen_baseline_has_no_pruning_hook():
+    import pytest
+    from src.mixed_domain_pruning.efficient_eval import condition_context
+    jobs=selected_jobs(STUDY)
+    for entry in jobs[:7]:
+        job=entry['job']
+        assert job['removed']=={}
+        with condition_context(object(),job):pass
+        wrong=dict(job,binding=dict(job['binding'],method='reap',pruning_fraction=.5))
+        with pytest.raises(ValueError):
+            with condition_context(object(),wrong):pass
+
+def test_all_frozen_masks_on_tiny_full_layer_layout():
+    from transformers import Lfm2MoeConfig,Lfm2MoeForCausalLM
+    from src.mixed_domain_pruning.efficient_eval import condition_context
+    config=Lfm2MoeConfig(vocab_size=32,hidden_size=16,intermediate_size=32,moe_intermediate_size=16,
+        num_hidden_layers=40,num_dense_layers=2,num_experts=64,num_experts_per_tok=4,
+        num_attention_heads=4,num_key_value_heads=2,bos_token_id=1,eos_token_id=2,pad_token_id=0,
+        layer_types=['conv','conv','full_attention','conv']*10)
+    model=Lfm2MoeForCausalLM(config).eval()
+    for entry in selected_jobs(STUDY):
+        with condition_context(model,entry['job']):pass
+    assert not any(hasattr(m,'_mixed_domain_pruning_mask') for m in model.modules())

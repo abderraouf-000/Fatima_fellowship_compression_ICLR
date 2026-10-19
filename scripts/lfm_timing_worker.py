@@ -37,7 +37,7 @@ def run():
     from huggingface_hub import snapshot_download,HfApi
     from scripts.efficient_harness_backend import verify_harness,matched_choices
     from scripts.lfm_greedy_backend import GreedyBatchBackend
-    from src.mixed_domain_pruning.efficient_eval import pruning_context,require_time
+    from src.mixed_domain_pruning.efficient_eval import condition_context,require_time
     from scripts.lfm_bounded_canary import VolumeV2Committer
     volume=VolumeV2Committer('/results',verified_version=int(os.environ['TIMING_VOLUME_VERSION']))
     out=Path('/results');study=Path('/study');began=time.time()
@@ -89,7 +89,7 @@ def run():
             key=canonical_hash(dict(binding=b,batch=batch,requests=requests))
             torch.cuda.reset_peak_memory_stats();torch.cuda.synchronize();start=time.perf_counter()
             results=[]
-            with pruning_context(model,'lfm',j['removed'],calibration_model_id=j['calibration_model_id'],model_id=repo):
+            with condition_context(model,j):
                 def persist(r,result):
                     path=out/(key+'_'+canonical_hash(r)+'.json')
                     if not path.exists():save_checkpoint(path,dict(binding=b,batch_size=batch,request=r,result=result));volume.commit()

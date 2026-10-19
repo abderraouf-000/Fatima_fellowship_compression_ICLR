@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from src.mixed_domain_pruning.artifacts import read_checkpoint, save_checkpoint
 from src.mixed_domain_pruning.calibration import canonical_hash
-from src.mixed_domain_pruning.efficient_eval import pruning_context
+from src.mixed_domain_pruning.efficient_eval import condition_context
 from src.mixed_domain_pruning.efficient_workflow import seal_plan, merge, reserve_quote, run_worker, likelihood_grades
 
 
@@ -50,8 +50,7 @@ def execute_loaded(model, tokenizer, family, plan, worker, root, lease, *, harne
         if job['chat_template_sha256'] != canonical_hash(tokenizer.chat_template):
             raise ValueError('Changed tokenizer template')
     def mask_factory(job):
-        return pruning_context(model, family, job['removed'],
-            calibration_model_id=job['calibration_model_id'], model_id=job['binding']['model_id'])
+        return condition_context(model,job)
     def backend_factory(job, store):
         if job['binding']['mode'] == 'generation':
             if job.get('matched_greedy'):
