@@ -128,7 +128,9 @@ def summarize():
                     calibration_new_usd=0,startup_hours_per_worker_conservative=loading,
                     scheduled_worker_hours=scheduled,generation_eta_hours=max(scheduled),
                     worker_plan_sha256=plan_hash,margin=0.25,queue_and_cpu_grading_time_unmeasured=True,
-                    function_lifetime_safety_unresolved=resource=='Function'))
+                    function_lifetime_safety_unresolved=resource=='Function',
+                    eligible_under_current_no_automatic_retry_rule=resource=='Sandbox',
+                    function_caveat=('Provider automatically reschedules infrastructure crashes/preemptions independently of application retries; reference pricing only, not launch-ready under current rule.' if resource=='Function' else None)))
         result['projections']=proposals
     print(json.dumps(result,indent=2));return result
 
