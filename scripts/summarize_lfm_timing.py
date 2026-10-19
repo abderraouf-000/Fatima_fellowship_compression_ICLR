@@ -6,7 +6,7 @@ ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
 from scripts.launch_lfm_timing import ATTEMPT,STUDY
 from src.mixed_domain_pruning.artifacts import read_checkpoint
 
-def domain_projection_hours(protocol,rows):
+def domain_projection_hours(protocol,rows,batches=(1,8)):
     projections=[]
     for domain,spec in protocol['domains'].items():
         measured=[r for r in rows if r['domain']==domain]
@@ -14,8 +14,35 @@ def domain_projection_hours(protocol,rows):
         projections.append(dict(domain=domain,mode=spec['mode'],questions_per_condition=spec['full_questions'],
             conditions=7,total_evaluations=7*spec['full_questions'],
             **{f'batch{batch}_gpu_hours_before_margin_and_startup':sum(
-                r[f'batch{batch}_seconds']/8*spec['full_questions']/3600 for r in measured) for batch in (1,8)}))
+                r[f'batch{batch}_seconds']/8*spec['full_questions']/3600 for r in measured) for batch in batches}))
     return projections
+
+def admitted_batch_rows(blocks,jobs,batch,optimized):
+    """A complete batch block supports timing even if its paired block is absent.
+
+    Never infer a paired speedup or include budget-censored/partial responses.
+    Prefer the most recent complete block for an otherwise identical condition.
+    """
+    from src.mixed_domain_pruning.calibration import canonical_hash
+    expected={canonical_hash(j['job']['binding']):j for j in jobs}
+    chosen={}
+    for block,folder in blocks:
+        if block['batch_size']!=batch:continue
+        key=canonical_hash(block['binding'])
+        if key not in expected:raise ValueError('Unknown timing binding')
+        job=expected[key]
+        required='prepared_task_index' if optimized and block['binding']['mode']=='likelihood' else 'standard'
+        if block.get('timing_variant','standard')!=required:continue
+        requests=sorted(job['requests'],key=lambda r:(-len(r['input_ids']),r['id']))
+        if block['request_ids']!=[r['id'] for r in requests]:raise ValueError('Wrong timing request identities')
+        if len(block['results'])!=8 or any(r.get('stop_reason')=='budget_deadline' for r in block['results']):
+            raise ValueError('Incomplete/censored block cannot support cost projection')
+        if block['wall_seconds']<=0:raise ValueError('Nonpositive block duration')
+        attempt=int(folder.parent.name.rsplit('v',1)[1])
+        if key not in chosen or attempt>chosen[key][0]:chosen[key]=(attempt,block,folder)
+    return [dict(domain=b['binding']['domain'],method=b['binding']['method'],
+                 ratio=b['binding']['pruning_fraction'],attempt=f.parent.name,
+                 **{f'batch{batch}_seconds':b['wall_seconds']}) for _,b,f in chosen.values()]
 
 def schedule_hours(plan,rows,batch,loading):
     per_question={(r['domain'],r['method'],r['ratio']):r[f'batch{batch}_seconds']/8 for r in rows}
@@ -107,9 +134,14 @@ def summarize():
         for batch in (1,8):hours[batch]+=pair[f'batch{batch}_seconds']/8*protocol['domains'][domain]['full_questions']/3600
     optimized_count=sum(r['timing_variant']=='prepared_task_index' for r in rows)
     all_pairs=len(seen)==49 and (not use_optimized or optimized_count==14)
+    from scripts.lfm_timing_worker import selected_jobs
+    batch_rows={batch:admitted_batch_rows(blocks,selected_jobs(STUDY),batch,use_optimized) for batch in (1,8)}
+    full_batches=[batch for batch in (1,8) if len(batch_rows[batch])==49]
     result=dict(measured_pairs=len(pairs),planned_pairs=49,complete_blocks=len(blocks),rows=rows,
         optimized_likelihood_pairs=optimized_count,
-        full_run_estimate_available=all_pairs,full_evaluation_launched=False,
+        paired_comparison_complete=all_pairs,
+        complete_condition_coverage_by_batch={str(batch):len(batch_rows[batch]) for batch in (1,8)},
+        full_run_estimate_available=bool(full_batches),full_evaluation_launched=False,
         caveat='Extreme-length sample, single pass, includes persistence/wrapper overhead. Projected full costs are estimates, not measured full bills or guaranteed deadlines.',
         permanent_reservation_usd=ledger['permanent_reserved_usd'])
     baseline=[r for r in rows if r['method']=='unpruned']
@@ -130,15 +162,16 @@ def summarize():
         result['baseline_only_conditional_scenarios']=dict(
             warning='NOT a measured full-run quote or maximum. Assumes ALL six pruned conditions cost the same as baseline; this is unverified. Batch8 answer equivalence is not established. Extreme-length sample and repeated wrapper overhead may bias scaling. CPU grading and queue time are not timed.',
             scenarios=scenarios)
-    if all_pairs:
-        result['domain_projections']=domain_projection_hours(protocol,rows)
+    if full_batches:
+        result['domain_projections_by_batch']={str(batch):domain_projection_hours(protocol,batch_rows[batch],(batch,)) for batch in full_batches}
+        if all_pairs:result['domain_projections']=domain_projection_hours(protocol,rows)
         rates=read_checkpoint(ATTEMPT/'preflight.json')[0]['rates']
         loading=loading_hours()
         plan,plan_hash=read_checkpoint(STUDY/'worker_plan.json')
         if plan['protocol_sha256']!=read_checkpoint(STUDY/'protocol.json')[1]:raise ValueError('Wrong schedule protocol')
         proposals=[]
-        for batch in (1,8):
-            scheduled=schedule_hours(plan,rows,batch,loading)
+        for batch in full_batches:
+            scheduled=schedule_hours(plan,batch_rows[batch],batch,loading)
             for resource,cpu,ram in [('Function','cpu_hour_cost','mem_gib_hour_cost'),('Sandbox','cpu_hour_cost_sandbox','mem_gib_hour_cost_sandbox')]:
                 rate=float(rates['gpu_hour_cost_a100_80gb'])+4*float(rates[cpu])+64*float(rates[ram])
                 gpu_hours=sum(scheduled)

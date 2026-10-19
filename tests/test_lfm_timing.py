@@ -2,6 +2,25 @@ from pathlib import Path
 from scripts.lfm_timing_worker import selected_jobs
 from scripts.launch_lfm_timing import STUDY
 
+def test_complete_unpaired_block_can_support_only_its_own_batch_projection():
+    import copy
+    import pytest
+    from scripts.summarize_lfm_timing import admitted_batch_rows
+    binding=dict(mode='generation',domain='math',method='unpruned',pruning_fraction=0)
+    requests=[dict(id=str(i),input_ids=[1]) for i in range(8)]
+    jobs=[dict(job=dict(binding=binding),requests=requests)]
+    block=dict(binding=binding,batch_size=8,request_ids=[r['id'] for r in requests],
+        results=[dict(stop_reason='eos') for _ in range(8)],wall_seconds=10)
+    blocks=[(block,Path('/evidence/timing_15_v6/recovered'))]
+    rows=admitted_batch_rows(blocks,jobs,8,True)
+    assert len(rows)==1 and rows[0]['batch8_seconds']==10
+    assert 'batch1_seconds' not in rows[0]
+    assert admitted_batch_rows(blocks,jobs,1,True)==[]
+    wrong=copy.deepcopy(block);wrong['results'][0]['stop_reason']='budget_deadline'
+    with pytest.raises(ValueError):admitted_batch_rows([(wrong,blocks[0][1])],jobs,8,True)
+    wrong=copy.deepcopy(block);wrong['request_ids'][0]='unknown'
+    with pytest.raises(ValueError):admitted_batch_rows([(wrong,blocks[0][1])],jobs,8,True)
+
 def test_optimization_audit_does_not_conflate_batch_or_condition_changes():
     import copy
     import pytest
