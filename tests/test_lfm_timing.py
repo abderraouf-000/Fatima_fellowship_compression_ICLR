@@ -2,6 +2,23 @@ from pathlib import Path
 from scripts.lfm_timing_worker import selected_jobs
 from scripts.launch_lfm_timing import STUDY
 
+def test_optimization_audit_does_not_conflate_batch_or_condition_changes():
+    import copy
+    import pytest
+    from scripts.audit_lfm_timing_optimization import compare_blocks
+    before=dict(binding={'condition':'a'},batch_size=8,request_ids=list(range(8)),
+        results=[{'harness_sample':{'acc':1}}]*8,wall_seconds=20)
+    after=copy.deepcopy(before)
+    after.update(timing_variant='prepared_task_index',wall_seconds=10)
+    assert compare_blocks(before,after)['exact_sample_matches']==8
+    after['results'][0]={'harness_sample':{'acc':0}}
+    assert compare_blocks(before,after)['exact_sample_matches']==7
+    after['batch_size']=1
+    with pytest.raises(ValueError):compare_blocks(before,after)
+    after['batch_size']=8
+    after['binding']={'condition':'b'}
+    with pytest.raises(ValueError):compare_blocks(before,after)
+
 def test_domain_cost_projection_counts_baseline_once_and_both_ratios():
     import pytest
     from scripts.summarize_lfm_timing import domain_projection_hours
