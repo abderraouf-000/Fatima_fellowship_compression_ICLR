@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import time
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
 from scripts.launch_lfm_timing import ATTEMPT
 from src.mixed_domain_pruning.artifacts import read_checkpoint,save_checkpoint
@@ -16,8 +17,7 @@ def check():
     sb=modal.Sandbox.from_id(ledger['sandbox_id']);code=sb.poll()
     volume=modal.Volume.from_name(ledger['volume'],create_if_missing=False)
     out=ATTEMPT/'recovered';records={}
-    for entry in volume.iterdir('/'):
-        if not entry.path.endswith('.json'):continue
+    def recover(entry):
         name=Path(entry.path).name
         if name!=entry.path.lstrip('/'):raise ValueError('Unexpected nested timing file')
         if (out/name).exists():obj,h=read_checkpoint(out/name)
@@ -25,7 +25,10 @@ def check():
             raw=b''.join(volume.read_file(entry.path));e=json.loads(raw)
             if e['schema_version']!=1 or canonical_hash(e['payload'])!=e['payload_sha256']:raise ValueError('Bad remote checksum')
             obj=e['payload'];h=save_checkpoint(out/name,obj)
-        records[name]=h
+        return name,h
+    entries=[e for e in volume.iterdir('/') if e.path.endswith('.json')]
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        records=dict(pool.map(recover,entries))
     status=dict(epoch=time.time(),sandbox_id=ledger['sandbox_id'],exit_code=code,files=records,
         pairs=sum(n.startswith('pair_') for n in records),loaded='loaded.json' in records,
         failed='failure.json' in records,complete='complete.json' in records)

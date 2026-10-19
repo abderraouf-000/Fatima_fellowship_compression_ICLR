@@ -24,6 +24,7 @@ def matched_choices(model, tokenizer, *, domain, requests, harness_root, batch_s
     """
     verify_harness(harness_root)
     from lm_eval import evaluator
+    from lm_eval.tasks import TaskManager
     from lm_eval.models.huggingface import HFLM
     from scripts.export_lfm_rauf_inputs import prompt_task
     task,docs=prompt_task(domain,harness_root,[r['example']['raw'] for r in requests])
@@ -33,6 +34,7 @@ def matched_choices(model, tokenizer, *, domain, requests, harness_root, batch_s
         if ids!=request['input_ids']: raise ValueError('Upstream prompt changed after export')
     lm=HFLM(pretrained=model,tokenizer=tokenizer,batch_size=batch_size,trust_remote_code=False)
     result=evaluator.simple_evaluate(model=lm,tasks=[task],num_fewshot=0,
+        task_manager=TaskManager(include_defaults=False),
         random_seed=0,numpy_random_seed=1234,torch_random_seed=1234,fewshot_random_seed=1234,
         apply_chat_template=False,confirm_run_unsafe_code=False,bootstrap_iters=0,
         log_samples=True,cache_requests=False)

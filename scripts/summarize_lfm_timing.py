@@ -30,19 +30,26 @@ def paired_diagnostics(one,eight):
 def summarize():
     protocol,_=read_checkpoint(STUDY/'protocol.json');ledger,_=read_checkpoint(ATTEMPT/'ledger.json')
     pairs=[];blocks=[]
-    for p in (ATTEMPT/'recovered').glob('*.json'):
-        obj,_=read_checkpoint(p)
-        if p.name.startswith('pair_'):pairs.append(obj)
-        elif 'wall_seconds' in obj and 'batch_size' in obj:blocks.append(obj)
+    folders=sorted(STUDY.glob('timing_15_v*/recovered')) if '--all-attempts' in sys.argv else [ATTEMPT/'recovered']
+    def loading_hours():
+        values=[read_checkpoint(f/'loaded.json')[0]['elapsed_since_start']/3600
+            for f in folders if (f/'loaded.json').exists()]
+        if not values:raise ValueError('Missing loading measurements')
+        return max(values)
+    for folder in folders:
+        for p in folder.glob('*.json'):
+            obj,_=read_checkpoint(p)
+            if p.name.startswith('pair_'):pairs.append((obj,folder))
+            elif 'wall_seconds' in obj and 'batch_size' in obj:blocks.append((obj,folder))
     rows=[];hours={1:0.,8:0.};seen=set()
-    for pair in pairs:
+    for pair,folder in pairs:
         b=pair['binding'];domain=b['domain'];key=(domain,b['method'],b['pruning_fraction'])
         if key in seen:raise ValueError('Duplicate timing pair')
         if b['protocol_sha256']!=read_checkpoint(STUDY/'protocol.json')[1]:raise ValueError('Wrong protocol')
         seen.add(key)
-        matched={x['batch_size']:x for x in blocks if x['binding']==b}
+        matched={x['batch_size']:x for x,origin in blocks if origin==folder and x['binding']==b}
         if set(matched)!={1,8}:raise ValueError('Pair without both saved timing blocks')
-        rows.append(dict(domain=domain,method=b['method'],ratio=b['pruning_fraction'],
+        rows.append(dict(domain=domain,method=b['method'],ratio=b['pruning_fraction'],attempt=folder.parent.name,
             batch1_seconds=pair['batch1_seconds'],batch8_seconds=pair['batch8_seconds'],
             measured_speedup=pair['speedup'],exact_parity=sum(pair['exact_parity']),questions=8,
             diagnostics=paired_diagnostics(matched[1],matched[8])))
@@ -55,7 +62,7 @@ def summarize():
     baseline=[r for r in rows if r['method']=='unpruned']
     if len(baseline)==7:
         rates=read_checkpoint(ATTEMPT/'preflight.json')[0]['rates']
-        loading=read_checkpoint(ATTEMPT/'recovered/loaded.json')[0]['elapsed_since_start']/3600
+        loading=loading_hours()
         scenarios=[]
         for batch in (1,8):
             domain_hours={r['domain']:r[f'batch{batch}_seconds']/8*
@@ -72,7 +79,7 @@ def summarize():
             scenarios=scenarios)
     if all_pairs:
         rates=read_checkpoint(ATTEMPT/'preflight.json')[0]['rates']
-        loading=read_checkpoint(ATTEMPT/'recovered/loaded.json')[0]['elapsed_since_start']/3600
+        loading=loading_hours()
         proposals=[]
         for resource,cpu,ram in [('Function','cpu_hour_cost','mem_gib_hour_cost'),('Sandbox','cpu_hour_cost_sandbox','mem_gib_hour_cost_sandbox')]:
             rate=float(rates['gpu_hour_cost_a100_80gb'])+4*float(rates[cpu])+64*float(rates[ram])

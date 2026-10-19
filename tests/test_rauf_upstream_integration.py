@@ -57,6 +57,13 @@ def test_actual_evaluator_aggregates_local_official_arc(monkeypatch):
     assert result['results']['arc_challenge']['acc,none']==1.0
     assert result['results']['arc_challenge']['acc_norm,none']==1.0
     assert len(result['samples']['arc_challenge'])==2
+    from lm_eval.tasks import TaskManager
+    task_fast,_=prompt_task('science',HARNESS,rows)
+    fast=evaluator.simple_evaluate(model=FixtureLM(),tasks=[task_fast],num_fewshot=0,
+        task_manager=TaskManager(include_defaults=False),
+        bootstrap_iters=0,log_samples=True,confirm_run_unsafe_code=False)
+    assert fast['samples']==result['samples']
+    assert fast['results']==result['results']
 
 def test_matched_choices_full_bridge_is_serializable(model,monkeypatch,tmp_path):
     from tokenizers import Tokenizer
