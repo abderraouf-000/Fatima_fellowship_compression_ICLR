@@ -61,11 +61,14 @@ def launch():
     src=source()
     if subprocess.check_output(['git','rev-parse','HEAD'],cwd=HARNESS,text=True).strip()!=HARNESS_COMMIT:
         raise ValueError('Wrong harness checkout')
+    subprocess.run(['git','diff','--exit-code','HEAD','--'],cwd=HARNESS,check=True,stdout=subprocess.DEVNULL)
     harness_files={}
     for name in subprocess.check_output(['git','ls-files'],cwd=HARNESS,text=True).splitlines():
         raw=(HARNESS/name).read_bytes()
-        if raw!=subprocess.check_output(['git','show','HEAD:'+name],cwd=HARNESS):raise ValueError('Dirty harness '+name)
         harness_files[name]=hashlib.sha256(raw).hexdigest()
+    subprocess.run(['git','diff','--exit-code','HEAD','--'],cwd=HARNESS,check=True,stdout=subprocess.DEVNULL)
+    if subprocess.check_output(['git','rev-parse','HEAD'],cwd=HARNESS,text=True).strip()!=HARNESS_COMMIT:
+        raise ValueError('Harness changed during source hashing')
     harness_hash=save_checkpoint(ATTEMPT/'harness_source.json',dict(commit=HARNESS_COMMIT,files=harness_files))
     rates=json.loads(subprocess.check_output([MODAL,'billing','rates','--json'],text=True))
     live=json.loads(subprocess.check_output([MODAL,'container','list','--json'],text=True))
