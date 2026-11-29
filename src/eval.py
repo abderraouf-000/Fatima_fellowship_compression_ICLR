@@ -97,6 +97,7 @@ def load_calibration_texts(
     dataset="wikitext",
     include_answers=False,
     include_question=True,
+    seed=1234,
 ):
     if "," in dataset:
         mixture = parse_calibration_mixture(dataset)
@@ -114,6 +115,7 @@ def load_calibration_texts(
                     dataset=mixture_dataset,
                     include_answers=include_answers,
                     include_question=include_question,
+                    seed=seed,
                 )
             )
         if not mixed_batches:
@@ -129,6 +131,7 @@ def load_calibration_texts(
             tokenizer=tokenizer,
             batch_size=batch_size,
             include_answers=include_answers,
+            seed=seed,
         )
 
     elif dataset == "alpaca":
@@ -138,6 +141,7 @@ def load_calibration_texts(
             tokenizer=tokenizer,
             batch_size=batch_size,
             include_answers=include_answers,
+            seed=seed,
         )
 
     elif dataset == "CodeAlpaca":
@@ -148,6 +152,7 @@ def load_calibration_texts(
             batch_size=batch_size,
             include_answers=include_answers,
             dataset_type="codealpaca",
+            seed=seed,
         )
 
     elif dataset == "codealpaca_prose":
@@ -158,6 +163,7 @@ def load_calibration_texts(
             batch_size=batch_size,
             include_answers=include_answers,
             dataset_type="codealpaca_prose",
+            seed=seed,
         )
 
     elif dataset.startswith("alpaca_reformulated"):
@@ -168,6 +174,7 @@ def load_calibration_texts(
             tokenizer=tokenizer,
             batch_size=batch_size,
             reformulation_rate=reformulation_rate,
+            seed=seed,
         )
 
     elif dataset == "gsm8k_prose":
@@ -178,6 +185,18 @@ def load_calibration_texts(
             batch_size=batch_size,
             include_answers=include_answers,
             include_question=include_question,
+            seed=seed,
+        )
+
+    elif dataset == "allenai/tulu-3-sft-personas-math":
+        return load_tulu_3_sft_personas_math_texts(
+            calib_size=calib_size,
+            model=model,
+            tokenizer=tokenizer,
+            batch_size=batch_size,
+            include_answers=include_answers,
+            include_question=include_question,
+            seed=seed,
         )
 
     elif dataset == "wikitext":
@@ -200,7 +219,7 @@ def load_calibration_texts(
         model=model, tokenizer=tokenizer, long_texts=joined_texts, min_threshold=512
     )
 
-    np.random.seed(1234)
+    np.random.seed(seed)
     num_chunks = chunked.shape[0]
     indices = np.random.choice(
         num_chunks, size=min(int(calib_size), num_chunks), replace=False
@@ -524,6 +543,83 @@ def load_alpaca_reformulated_texts(
         batch_tensor = tokens[i : i + batch_size]
         batches.append(batch_tensor.to(device="cuda"))
     # batched_tokens = tokens.view(-1, batch_size, max_length).to(device="cuda")
+    return batches
+
+
+def load_tulu_3_sft_personas_math_texts(
+    calib_size,
+    model,
+    tokenizer,
+    batch_size,
+    seed=1234,
+    include_answers=False,
+    include_question=True,
+):
+    dataset = load_dataset("allenai/tulu-3-sft-personas-math", split="train")
+    dataset = dataset.shuffle(seed=seed)
+
+    def format_sample(sample):
+        messages = sample["messages"]
+        if not include_question:
+            messages = [message for message in messages if message["role"] != "user"]
+        if not include_answers:
+            messages = [
+                message for message in messages if message["role"] != "assistant"
+            ]
+
+
+
+        if tokenizer.chat_template is not None:
+            return (
+                tokenizer.apply_chat_template(
+                    messages,
+                    tokenize=False,
+                    add_generation_prompt=True,
+                )
+                + tokenizer.eos_token
+            )
+
+        
+
+        prompt = sample["prompt"] if include_question else ""
+        answer = next(
+            (
+                message["content"]
+                for message in sample["messages"]
+                if message["role"] == "assistant"
+            ),
+            "",
+        )
+        response = answer if include_answers else ""
+        return (
+            "Below is a mathematical reasoning problem. "
+            "Provide a detailed solution.\n\n"
+            f"### Problem:\n{prompt}\n\n"
+            f"### Response:\n{response}\n"
+        ) + tokenizer.eos_token
+
+    max_length = min(1028, model.config.max_position_embeddings)
+    n_tokens = max_length * calib_size
+    tokens = []
+
+    for sample in dataset:
+        text = format_sample(sample)
+        tokens.extend(tokenizer(text, add_special_tokens=False)["input_ids"])
+        if len(tokens) >= n_tokens:
+            break
+
+    tokens = torch.tensor(tokens[:n_tokens], dtype=torch.long)
+    required_tokens = calib_size * max_length
+    if tokens.numel() < required_tokens:
+        raise ValueError(
+            f"Not enough calibration tokens for allenai/tulu-3-sft-personas-math: "
+            f"requested {required_tokens:,}, available {tokens.numel():,}"
+        )
+
+    tokens = tokens.view(calib_size, max_length)
+    batches = []
+    for i in range(0, calib_size, batch_size):
+        batches.append(tokens[i : i + batch_size].to(device="cuda"))
     return batches
 
 

@@ -10,6 +10,7 @@ class CompressionConfig:
     factorize_src_model: str = ""
     nystrom_src_model: str = ""
     tokenizer_src: str = ""
+    seed: int = 42
     output_dir: str = "compressed_output"
 
     calibrate: bool = False

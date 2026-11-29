@@ -66,6 +66,43 @@ experiments_volume = modal.Volume.from_name(
 )
 
 
+@app.function(
+    image=image,
+    timeout=60 * 30,
+    volumes={"/outputs": experiments_volume},
+)
+def visualize_cosine_redundancy():
+    """Create cosine-redundancy plots from the saved Qwen experiment."""
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, PROJECT_ROOT)
+    from src.visualizers.visualize_utils import plot_cosine_redundancy
+
+    experiment_dir = Path(
+        "/outputs/Qwen3-30B-A3B_saving/CodeAlpaca/Qwen_CodeAlpaca_only"
+    )
+    cosine_statistics_dir = experiment_dir / "tensors" / "cosine_statistics"
+    plots_dir = experiment_dir / "plots"
+
+    statistics_paths = sorted(cosine_statistics_dir.glob("layer_*_cosine_statistics.pt"))
+    if not statistics_paths:
+        raise FileNotFoundError(
+            f"No cosine statistics found in {cosine_statistics_dir}"
+        )
+
+    for statistics_path in statistics_paths:
+        layer_idx = int(statistics_path.stem.split("_")[1])
+        plot_cosine_redundancy(
+            cosine_statistics_dir=cosine_statistics_dir,
+            layer_idx=layer_idx,
+            plots_dir=plots_dir,
+        )
+
+    experiments_volume.commit()
+    print(f"Saved cosine-redundancy plots to {plots_dir}")
+
+
 # ============================================================
 # Paths and model settings
 # ============================================================
@@ -77,6 +114,7 @@ MODEL_ID = "Qwen/Qwen3-30B-A3B"
 
 # Qwen3-30B-A3B has 128 routed experts and uses top-8 routing.
 NUM_EXPERTS_PER_TOKEN = 8
+DEFAULT_SEED = 47
 
 
 # ============================================================
@@ -93,7 +131,11 @@ NUM_EXPERTS_PER_TOKEN = 8
         "/outputs": experiments_volume,
     },
 )
-def run_qwen3_moe():
+
+
+def run_qwen3_moe(seed: int = DEFAULT_SEED):
+
+
     print("=" * 70)
     print("Starting Qwen3-30B-A3B calibration and pruning experiments")
     print("=" * 70)
@@ -101,9 +143,17 @@ def run_qwen3_moe():
     from pathlib import Path
 
     plots_dir = Path(
-        "/outputs/OLMoE_saving/GSM8K/"
-        "MLP_subspace_explainability_metric_validation_2"
+        # "/outputs/Qwen3-30B-A3B_saving/alpaca_30__GSM8K_35__CodeAlpaca_35"
+        # "/mixed_calibration_Qwen_2"
+        "/outputs/Qwen3-30B-A3B_saving/CodeAlpaca/mixed_calibration_Qwen_Code_only/tensors/activations"
+        # "/outputs/OLMoE_saving/GSM8K/"
+        # "iterative_new_reap_score_add_squarednorm_invertcosine_replacement_aware_high_scale_new_6"
     )
+
+    # plots_dir = Path(
+    #     "/outputs/OLMoE_saving/GSM8K/"
+    #     "iterative_new_reap_score_add_squarednorm_invertcosine_replacement_aware_high_scale_new_6"
+    # )
 
     if plots_dir.exists():
 
@@ -119,11 +169,16 @@ def run_qwen3_moe():
     # The calibration experiment must run first. Evaluation experiments below
     # intentionally use the same experiment name so they load its artifacts.
 
-    calibration_experiment_name = "mixed_calibration_Qwen_Code_only";
+
+
+    calibration_experiment_name = "mixed_calibration_Qwen_math_only_Tulu_math_2";
+
+
+
 
     experiments = [
         # {
-        #     "Description": "Mixed calibration for Qwen REAP and HOPE statistics",
+        #     "Description": "Mixed calibration for Qwen REAP and replaceability statistics",
         #     "prune_experts": False,
         #     "iterative_pruning": False,
         #     "experts_per_iteration": 1,
@@ -145,15 +200,17 @@ def run_qwen3_moe():
 
     # Evaluate the same calibrated model with each saved pruning signal.
     evaluation_strategies = [
-        "hope_score_add",
-        # "hope_score_add_unnormalized",
+        "replaceablity_only_score",
+        # "replaceability_score_norm_unsquared",
         "reap_score",
-        # "least_frequency",
+        # "reap_squared",
+        "least_frequency",
     ]
 
+
+    
+    
     experiments.extend(
-
-
         {
             "Description": f"Non-iterative pruning evaluation: {strategy}",
             "prune_experts": True,
@@ -169,7 +226,7 @@ def run_qwen3_moe():
             "explainability_type": "selected",
             "resume_from_latest_iteration": False,
             "normalize_explainability_scores": False,
-            "compression_ratio": 0.25,
+            "compression_ratio": 0.5,
             "exclude_hitters": False,
             "calibrate": False,
         }
@@ -177,17 +234,20 @@ def run_qwen3_moe():
 
     )
 
-    # Set this to entries such as
-    # "alpaca:20,gsm8k:30,CodeAlpaca:50".
 
+    # calibration_mixtures = ["alpaca:30,GSM8K:35,CodeAlpaca:35"];
     calibration_mixtures = [];
     
     # calibration_mixtures = [
-        # "alpaca:30,GSM8K:35,CodeAlpaca:35",
+        # "allenai/tulu-3-sft-personas-math:50,CodeA`lpaca:50",
     # ]
 
-    calibration_datasets = ["CodeAlpaca"]
+    calibration_datasets = ["allenai/tulu-3-sft-personas-math"];
+
+    # calibration_datasets = [];
+
     task_eval_datasets = ["minerva_math500"]
+    # task_eval_datasets = ["mathqa"]
     task_eval_limits = [None]
 
     calibration_runs = (
@@ -215,6 +275,8 @@ def run_qwen3_moe():
                 "512",
                 "--calibs_batch_size",
                 "1",
+                "--seed",
+                str(experiment.get("seed", seed)),
                 "--output_dir",
                 OUTPUT_DIR,
                 "--note",
@@ -305,4 +367,4 @@ def run_qwen3_moe():
 
 @app.local_entrypoint()
 def main():
-    run_qwen3_moe.remote()
+    run_qwen3_moe.remote(seed=DEFAULT_SEED)

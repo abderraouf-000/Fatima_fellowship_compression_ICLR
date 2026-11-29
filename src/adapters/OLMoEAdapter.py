@@ -59,7 +59,7 @@ class OlmoeAllExperts(OlmoeExperts):
             device="cpu",
         )
 
-        self.new_reap_score_sum = torch.zeros(
+        self.reap_squared_score_sum = torch.zeros(
             self.num_experts,
             dtype=torch.float64,
             device="cpu",
@@ -76,134 +76,63 @@ class OlmoeAllExperts(OlmoeExperts):
             dtype=torch.float64,
             device="cpu",
         )
-        self.hope_score_sum = torch.zeros(
+        self.reap_squared_scores = torch.zeros(
             self.num_experts,
             dtype=torch.float64,
             device="cpu",
         )
-        self.hope_score = torch.zeros(
+        self.replaceablity_only_score_sum = torch.zeros(
             self.num_experts,
             dtype=torch.float64,
             device="cpu",
         )
-        self.hope_score_add_sum = torch.zeros(
+        self.replaceability_score_norm_unsquared_sum = torch.zeros(
+            self.num_experts, dtype=torch.float64, device="cpu"
+        )
+        self.replaceablity_amplified_score_sum = torch.zeros(
             self.num_experts,
             dtype=torch.float64,
             device="cpu",
         )
-        self.hope_score_add = torch.zeros(
+        self.replaceablity_only_score = torch.zeros(
             self.num_experts,
             dtype=torch.float64,
             device="cpu",
         )
-        self.hope_score_add_unnormalized = torch.zeros(
+        self.replaceability_score_norm_unsquared = torch.zeros(
+            self.num_experts, dtype=torch.float64, device="cpu"
+        )
+        self.replaceablity_amplified_score = torch.zeros(
             self.num_experts,
             dtype=torch.float64,
             device="cpu",
         )
-        self.hope_score_add_balanced_10pct = torch.zeros(
+        self.replaceability_score_norm_unsquared_unnormalized = torch.zeros(
+            self.num_experts, dtype=torch.float64, device="cpu"
+        )
+        self.replaceablity_amplified_score_unnormalized = torch.zeros(
             self.num_experts,
             dtype=torch.float64,
             device="cpu",
         )
-        self.new_reap_scores = torch.zeros(
-            self.num_experts,
-            dtype=torch.float64,
-            device="cpu",
-        )
-        self.new_reap_scores_add = torch.zeros(
-            self.num_experts,
-            dtype=torch.float64,
-            device="cpu",
-        )
-        self.ai_proposed_new_reap_scores = torch.zeros(
-            self.num_experts,
-            dtype=torch.float64,
-            device="cpu",
-        )
-        self.ai_proposed_parallelism_reap_scores = torch.zeros(
-            self.num_experts,
-            dtype=torch.float64,
-            device="cpu",
-        )
-
-        self.new_reap_scores_add_squarednorm_invertcosine = torch.zeros(
-            self.num_experts,
-            dtype=torch.float64,
-            device="cpu",
-        )
-        self.new_reap_scores_add_squarednorm_cosine = torch.zeros(
-            self.num_experts,
-            dtype=torch.float64,
-            device="cpu",
-        )
-        self.new_reap_scores_add_squarednorm_invertcosine_minus = torch.zeros(
-            self.num_experts,
-            dtype=torch.float64,
-            device="cpu",
-        )
-        self.replacement_aware_new_reap_scores_add_squarednorm_invertcosine = torch.zeros(
-            self.num_experts,
-            dtype=torch.float64,
-            device="cpu",
-        )
-
-        self.new_reap_scores_dot_product = torch.zeros(
-            self.num_experts,
-            dtype=torch.float64,
-            device="cpu",
-        );
-
-        self.new_reap_scores_add_squarednorm_invertcosine_sum = torch.zeros(
-            self.num_experts,
-            dtype=torch.float64,
-            device="cpu",
-        )
-        self.new_reap_scores_add_squarednorm_cosine_sum = torch.zeros(
-            self.num_experts,
-            dtype=torch.float64,
-            device="cpu",
-        )
-        self.new_reap_scores_add_squarednorm_invertcosine_minus_sum = torch.zeros(
-            self.num_experts,
-            dtype=torch.float64,
-            device="cpu",
-        )
-        self.replacement_aware_new_reap_scores_add_squarednorm_invertcosine_sum = torch.zeros(
-            self.num_experts,
-            dtype=torch.float64,
-            device="cpu",
-        )
-        self.new_reap_score_sum_add = torch.zeros(
-            self.num_experts,
-            dtype=torch.float64,
-            device="cpu",
-        )
-        self.ai_proposed_new_reap_score_sum = torch.zeros(
-            self.num_experts,
-            dtype=torch.float64,
-            device="cpu",
-        )
-        self.ai_proposed_parallelism_reap_score_sum = torch.zeros(
-            self.num_experts,
-            dtype=torch.float64,
-            device="cpu",
-        )
-        self.new_reap_score_sum_minus = torch.zeros(
-            self.num_experts,
-            dtype=torch.float64,
-            device="cpu",
-        )
-        self.new_reap_score_dot_product_sum = torch.zeros(
-            self.num_experts,
-            dtype=torch.float64,
-            device="cpu",
-        )
-
 
 
         self.reap_norms = [[] for _ in range(self.num_experts)]
-        self.hope_score_add_values = [[] for _ in range(self.num_experts)]
+        self.score_terms = {
+            name: [[] for _ in range(self.num_experts)]
+            for name in (
+                "routing_weights",
+                "expert_output_norm",
+                "expert_contribution_norm",
+                "cosine_coverage",
+                "coverage_factor",
+                "cosine_redundancy",
+                "uniqueness_factor",
+                "replaceablity_only_score",
+                "replaceability_score_norm_unsquared",
+                "replaceablity_amplified_score",
+            )
+        }
         self.total_token_count = 0
         self.replacement_aware_experts = set()
 
@@ -215,35 +144,23 @@ class OlmoeAllExperts(OlmoeExperts):
     def reset_reap_statistics(self):
 
         self.reap_score_sum.zero_()
-        self.new_reap_score_sum.zero_()
+        self.reap_squared_score_sum.zero_()
         self.reap_token_count.zero_()
         self.reap_scores.zero_()
-        self.hope_score_sum.zero_()
-        self.hope_score.zero_()
-        self.hope_score_add_sum.zero_()
-        self.hope_score_add.zero_()
-        self.hope_score_add_unnormalized.zero_()
-        self.hope_score_add_balanced_10pct.zero_()
-        self.new_reap_scores.zero_()
-        self.new_reap_scores_add.zero_()
-        self.ai_proposed_new_reap_scores.zero_()
-        self.ai_proposed_parallelism_reap_scores.zero_()
-        self.new_reap_scores_add_squarednorm_invertcosine.zero_()
-        self.new_reap_scores_add_squarednorm_cosine.zero_()
-        self.new_reap_scores_add_squarednorm_invertcosine_minus.zero_()
-        self.replacement_aware_new_reap_scores_add_squarednorm_invertcosine.zero_()
-        self.new_reap_scores_dot_product.zero_()
-        self.new_reap_scores_add_squarednorm_invertcosine_sum.zero_()
-        self.new_reap_scores_add_squarednorm_cosine_sum.zero_()
-        self.new_reap_scores_add_squarednorm_invertcosine_minus_sum.zero_()
-        self.replacement_aware_new_reap_scores_add_squarednorm_invertcosine_sum.zero_()
-        self.new_reap_score_sum_add.zero_()
-        self.ai_proposed_new_reap_score_sum.zero_()
-        self.ai_proposed_parallelism_reap_score_sum.zero_()
-        self.new_reap_score_sum_minus.zero_()
-        self.new_reap_score_dot_product_sum.zero_()
+        self.reap_squared_scores.zero_()
+        self.replaceablity_only_score_sum.zero_()
+        self.replaceability_score_norm_unsquared_sum.zero_()
+        self.replaceablity_amplified_score_sum.zero_()
+        self.replaceablity_only_score.zero_()
+        self.replaceability_score_norm_unsquared.zero_()
+        self.replaceablity_amplified_score.zero_()
+        self.replaceability_score_norm_unsquared_unnormalized.zero_()
+        self.replaceablity_amplified_score_unnormalized.zero_()
         self.reap_norms = [[] for _ in range(self.num_experts)]
-        self.hope_score_add_values = [[] for _ in range(self.num_experts)]
+        self.score_terms = {
+            name: [[] for _ in range(self.num_experts)]
+            for name in self.score_terms
+        }
         self.total_token_count = 0
 
     @torch.no_grad()
@@ -411,6 +328,14 @@ class OlmoeAllExperts(OlmoeExperts):
                 reap_contribution.detach().to(torch.float64).sum().cpu()
             )
 
+            self.reap_squared_score_sum[expert_idx] += (
+                (routing_weights  * expert_output_norm).square()
+                .detach()
+                .to(torch.float64)
+                .sum()
+                .cpu()
+            )
+
 
             # --------------------------------------------------------
             # Accumulate number of selected tokens
@@ -486,94 +411,57 @@ class OlmoeAllExperts(OlmoeExperts):
 
             uniqueness_factor = 1.0 - cosine_redundancy**2
 
-
-            # ---------------------------------------------------------
-            # Combined score
-            # ---------------------------------------------------------
-
-            combined_score = (
-                expert_contribution_norm**2
-                * coverage_factor
-                * uniqueness_factor
-            )
-
-            self.hope_score_sum[expert_idx] += (
-                combined_score
-                .detach()
-                .to(torch.float64)
-                .sum()
-                .cpu()
-            );
-
-            combined_score_add = (
+            replaceablity_only_score = (
                 expert_contribution_norm**2
                 * (uniqueness_factor)
             )
+            replaceability_score_norm_unsquared = (
+                expert_contribution_norm * uniqueness_factor
+            )
+            replaceablity_amplified_score = (
+                expert_contribution_norm**2
+                * uniqueness_factor**4
+            )
 
-            self.hope_score_add_sum[expert_idx] += (
-                combined_score_add
+            self.replaceablity_only_score_sum[expert_idx] += (
+                replaceablity_only_score
                 .detach()
                 .to(torch.float64)
                 .sum()
                 .cpu()
             )
-            self.hope_score_add_values[expert_idx].append(
-                combined_score_add.detach().to(torch.float64).cpu()
+            self.replaceability_score_norm_unsquared_sum[expert_idx] += (
+                replaceability_score_norm_unsquared.detach()
+                .to(torch.float64)
+                .sum()
+                .cpu()
             )
+            self.replaceablity_amplified_score_sum[expert_idx] += (
+                replaceablity_amplified_score
+                .detach()
+                .to(torch.float64)
+                .sum()
+                .cpu()
+            )
+            score_terms = {
+                "routing_weights": routing_weights,
+                "expert_output_norm": expert_output_norm,
+                "expert_contribution_norm": expert_contribution_norm,
+                "cosine_coverage": cosine_coverage,
+                "coverage_factor": coverage_factor,
+                "cosine_redundancy": cosine_redundancy,
+                "uniqueness_factor": uniqueness_factor,
+                "replaceablity_only_score": replaceablity_only_score,
+                "replaceability_score_norm_unsquared": replaceability_score_norm_unsquared,
+                "replaceablity_amplified_score": replaceablity_amplified_score,
+            }
 
             
-            cosine_alignment = torch.nn.functional.cosine_similarity(
-                expert_outputs.float(), final_outputs.float(), dim=-1
-            )
-
-            new_reap_contribution = routing_weights * expert_output_norm * (cosine_alignment + 1);
-            new_reap_contribution_add = routing_weights * expert_output_norm +  2 * abs(cosine_alignment);
-        
-
-            new_reap_contribution_add_squarednorm_invertcosine = routing_weights * expert_output_norm**2 + 2 * (cosine_alignment);
-
-            new_reap_contribution_add_squarednorm_cosine = combined_score;
-
-
-
-            if replacement_hidden_states is None:
-                replacement_cosine = torch.zeros_like(cosine_alignment);
-
-
-            
-            else:
-                replacement_cosine = torch.nn.functional.cosine_similarity(
-                    expert_outputs.float(),
-                    replacement_hidden_states[token_idx].float(),
-                    dim=-1,
+            for term_name, term_values in score_terms.items():
+                self.score_terms[term_name][expert_idx].append(
+                    term_values.detach().to(torch.float64).cpu()
                 )
 
-            replacement_aware_new_reap_contribution = (
-                new_reap_contribution_add_squarednorm_invertcosine
-                + replacement_cosine
-            )
-
-            self.new_reap_score_sum[expert_idx] += (
-                new_reap_contribution.detach().to(torch.float64).sum().cpu()
-            )
-
-            self.new_reap_score_sum_add[expert_idx] += (
-                new_reap_contribution_add.detach().to(torch.float64).sum().cpu()
-            )
-
-            self.new_reap_scores_add_squarednorm_invertcosine_sum[expert_idx] += (
-                new_reap_contribution_add_squarednorm_invertcosine.detach().to(torch.float64).sum().cpu()
-            )
-            self.new_reap_scores_add_squarednorm_cosine_sum[expert_idx] += (
-                new_reap_contribution_add_squarednorm_cosine.detach().to(torch.float64).sum().cpu()
-            )
-            self.replacement_aware_new_reap_scores_add_squarednorm_invertcosine_sum[expert_idx] += (
-                replacement_aware_new_reap_contribution.detach().to(torch.float64).sum().cpu()
-            )
-
-            # self.new_reap_score_dot_product_sum[expert_idx] += (
-            #     new_reap_contribution_dot_product.detach().to(torch.float64).sum().cpu()
-            # )
 
         return final_hidden_states   # outside the loop
         
@@ -590,6 +478,11 @@ class OlmoeAllExperts(OlmoeExperts):
                 --------------------------------
                          |X_e|
 
+            REAP_squared_e =
+                sum_x pi_e(x) * ||E_e(x)||_2^2
+                --------------------------------
+                         |X_e|
+
         Returns:
             torch.Tensor:
                 REAP scores with shape [num_experts].
@@ -597,15 +490,11 @@ class OlmoeAllExperts(OlmoeExperts):
 
         # Reset in case this method is called more than once.
         self.reap_scores.zero_()
-        self.hope_score.zero_()
-        self.hope_score_add.zero_()
-        self.hope_score_add_unnormalized.zero_()
-        self.hope_score_add_balanced_10pct.zero_()
-        self.new_reap_scores.zero_()
-        self.new_reap_scores_add.zero_()
-        self.new_reap_scores_add_squarednorm_invertcosine.zero_()
-        self.new_reap_scores_add_squarednorm_cosine.zero_()
-        self.replacement_aware_new_reap_scores_add_squarednorm_invertcosine.zero_()
+        self.replaceablity_only_score.zero_()
+        self.replaceability_score_norm_unsquared.zero_()
+        self.replaceablity_amplified_score.zero_()
+        self.replaceability_score_norm_unsquared_unnormalized.zero_()
+        self.replaceablity_amplified_score_unnormalized.zero_()
 
         # Do this expert-by-expert rather than using boolean indexing.
         # This avoids triggering torch.nonzero() in problematic
@@ -617,45 +506,30 @@ class OlmoeAllExperts(OlmoeExperts):
                 self.reap_scores[expert_idx] = self.reap_score_sum[
                     expert_idx
                 ] / count.to(torch.float64)
-                self.hope_score[expert_idx] = self.hope_score_sum[
+                self.reap_squared_scores[expert_idx] = self.reap_squared_score_sum[
                     expert_idx
                 ] / count.to(torch.float64)
-                self.hope_score_add[expert_idx] = self.hope_score_add_sum[
+                self.replaceablity_only_score[expert_idx] = (
+                    self.replaceablity_only_score_sum[
                     expert_idx
-                ] / count.to(torch.float64)
-                self.hope_score_add_unnormalized[expert_idx] = (
-                    self.hope_score_add_sum[expert_idx]
+                    ]
+                    / count.to(torch.float64)
                 )
-
-                values = torch.cat(self.hope_score_add_values[expert_idx])
-                target_count = max(
-                    1,
-                    round(self.total_token_count * HOPE_BALANCED_SAMPLE_RATIO),
+                self.replaceability_score_norm_unsquared[expert_idx] = (
+                    self.replaceability_score_norm_unsquared_sum[expert_idx]
+                    / count.to(torch.float64)
                 )
-                if values.numel() >= target_count:
-                    sample_indices = torch.linspace(
-                        0,
-                        values.numel() - 1,
-                        steps=target_count,
-                    ).round().long()
-                else:
-                    sample_indices = torch.arange(target_count) % values.numel()
-                self.hope_score_add_balanced_10pct[expert_idx] = values[
-                    sample_indices
-                ].mean()
-                self.new_reap_scores[expert_idx] = self.new_reap_score_sum[
-                    expert_idx
-                ] / count.to(torch.float64)
-                self.new_reap_scores_add[expert_idx] = self.new_reap_score_sum_add[
-                    expert_idx
-                ] / count.to(torch.float64)
-
-
-                self.new_reap_scores_add_squarednorm_invertcosine[expert_idx] = self.new_reap_scores_add_squarednorm_invertcosine_sum[expert_idx] / count.to(torch.float64)
-                self.new_reap_scores_add_squarednorm_cosine[expert_idx] = self.new_reap_scores_add_squarednorm_cosine_sum[expert_idx] / count.to(torch.float64)
-                self.replacement_aware_new_reap_scores_add_squarednorm_invertcosine[expert_idx] = self.replacement_aware_new_reap_scores_add_squarednorm_invertcosine_sum[expert_idx] / count.to(torch.float64)
-
-        return self.reap_scores, self.new_reap_scores, self.new_reap_scores_add, self.new_reap_scores_add_squarednorm_invertcosine
+                self.replaceablity_amplified_score[expert_idx] = (
+                    self.replaceablity_amplified_score_sum[expert_idx]
+                    / count.to(torch.float64)
+                )
+                self.replaceability_score_norm_unsquared_unnormalized[expert_idx] = (
+                    self.replaceability_score_norm_unsquared_sum[expert_idx]
+                )
+                self.replaceablity_amplified_score_unnormalized[expert_idx] = (
+                    self.replaceablity_amplified_score_sum[expert_idx]
+                )
+        return self.reap_scores
 
 
 
@@ -689,18 +563,36 @@ class OlmoeAllExperts(OlmoeExperts):
 
         return {
             "score_sum": self.reap_score_sum.detach().cpu().clone(),
+            "squared_score_sum": self.reap_squared_score_sum.detach().cpu().clone(),
             "token_count": self.reap_token_count.detach().cpu().clone(),
             "scores": self.reap_scores.detach().cpu().clone(),
-            "hope_score": self.hope_score.detach().cpu().clone(),
-            "hope_score_add": self.hope_score_add.detach().cpu().clone(),
-            "hope_score_add_unnormalized": self.hope_score_add_unnormalized.detach().cpu().clone(),
-            "hope_score_add_balanced_10pct": self.hope_score_add_balanced_10pct.detach().cpu().clone(),
-            "new_scores": self.new_reap_scores.detach().cpu().clone(),
-            "new_scores_add": self.new_reap_scores_add.detach().cpu().clone(),
-            "new_score_add_squarednorm_invertcosine": self.new_reap_scores_add_squarednorm_invertcosine.detach().cpu().clone(),
-            "new_score_add_squarednorm_cosine": self.new_reap_scores_add_squarednorm_cosine.detach().cpu().clone(),
-            "replacement_aware_new_reap_score_add_squarednorm_invertcosine": self.replacement_aware_new_reap_scores_add_squarednorm_invertcosine.detach().cpu().clone(),
+            "scores_squared": self.reap_squared_scores.detach().cpu().clone(),
+            "replaceablity_only_score": self.replaceablity_only_score.detach().cpu().clone(),
+            "replaceability_score_norm_unsquared": self.replaceability_score_norm_unsquared.detach().cpu().clone(),
+            "replaceablity_amplified_score": self.replaceablity_amplified_score.detach().cpu().clone(),
+            "replaceability_score_norm_unsquared_unnormalized": self.replaceability_score_norm_unsquared_unnormalized.detach().cpu().clone(),
+            "replaceablity_amplified_score_unnormalized": self.replaceablity_amplified_score_unnormalized.detach().cpu().clone(),
             "norms": norms,
+            "score_terms": {
+                term_name: [
+                    torch.cat(expert_terms, dim=0)
+                    if expert_terms
+                    else torch.empty(0, dtype=torch.float64)
+                    for expert_terms in per_expert_terms
+                ]
+                for term_name, per_expert_terms in self.score_terms.items()
+            },
+            "cosine_statistics": {
+                term_name: [
+                    torch.cat(expert_terms, dim=0)
+                    if expert_terms
+                    else torch.empty(0, dtype=torch.float64)
+                    for expert_terms in per_expert_terms
+                ]
+                for term_name, per_expert_terms in self.score_terms.items()
+                if term_name.startswith("cosine_")
+                or term_name in ("coverage_factor", "uniqueness_factor")
+            },
         }
 
 

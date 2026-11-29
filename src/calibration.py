@@ -22,6 +22,7 @@ def load_calibs(
     load_calibs_from="",
     calibs_save_path="",
     target_layers: list[int] = [],  # optional param for compressing target layers
+    seed: int = 1234,
 ):
     
     gate_logits, experts_activations, attention_activations = __calibrate_model(
@@ -30,6 +31,7 @@ def load_calibs(
         batch_size=batch_size,
         dataset=dataset,
         include_answers=include_answers,
+        seed=seed,
         target_layers=target_layers,
     )
 
@@ -44,6 +46,7 @@ def __calibrate_model(
     target_layers: list[int] = [],
     dataset="wikitext",
     include_answers: bool = False,
+    seed: int = 1234,
 ):
     model, _ = adapter.model, adapter.tokenizer
     print(f"------------- Adapter : {adapter}")
@@ -91,6 +94,7 @@ def __calibrate_model(
             include_answers=adapter.config.include_answers
             if hasattr(adapter.config, "include_answers")
             else False,
+            seed=seed,
         )
 
     logger.info(f"Detected architecture: {arch}")

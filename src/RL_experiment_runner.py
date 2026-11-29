@@ -1,7 +1,10 @@
 import json
 import logging
 import os
+import random
 from pathlib import Path
+
+import numpy as np
 
 from src.adapters.OLMoEAdapter import CustomSparseMoEBlock, drop_experts_in_layer
 from src.adapters.QwenMoEAdapter import Qwen3MoeCustomSparseMoeBlock
@@ -20,6 +23,21 @@ from argparse import Namespace
 from src.model_utils import (
     reload_compressed_model,
 )
+
+
+def _get_replaceability_score(statistics):
+    """Get the persisted replaceability-only score."""
+    
+    if "replaceablity_only_score" in statistics:
+        return statistics["replaceablity_only_score"];
+    
+    elif "hope_score_add" in statistics:
+        return statistics["hope_score_add"];
+    
+    raise KeyError(
+        "REAP statistics do not contain a replaceability-only score; "
+        "expected: replaceablity_only_score"
+    )
 
 
 def _print_previous_evaluation_results(metrics_directory: Path) -> None:
@@ -46,12 +64,7 @@ def _get_pruning_scores(
     """Return one score per expert; lower scores are pruned first."""
     score_by_strategy = {
         "reap_score": statistics["scores"],
-        "hope_score": statistics["hope_score"],
-        "hope_score_add": statistics["hope_score_add"],
-        "hope_score_add_unnormalized": statistics[
-            "hope_score_add_unnormalized"
-        ],
-        "new_reap_score": statistics["new_scores"],
+        "replaceablity_only_score": _get_replaceability_score(statistics),
         "least_frequency": selection_frequency,
         "most_frequency": -selection_frequency,
         "least_routing_score": routing_probs.mean(dim=0),
@@ -59,6 +72,37 @@ def _get_pruning_scores(
         "least_routing_probability": routing_probs.mean(dim=0),
         "most_frequent_routing_score": -routing_probs.mean(dim=0),
     }
+    if strategy == "reap_squared":
+        try:
+            return statistics["scores_squared"]
+        except KeyError as error:
+            raise KeyError(
+                "REAP statistics do not contain 'scores_squared'; "
+                "recalibrate the model before using reap_squared."
+            ) from error
+    if strategy in {
+        "replaceablity_amplified_score",
+        "replaceablity_amplified_score_unnormalized",
+    }:
+        key = strategy
+        try:
+            return statistics[key]
+        except KeyError as error:
+            raise KeyError(
+                f"REAP statistics do not contain {key!r}; "
+                "recalibrate the model before using this strategy."
+            ) from error
+    if strategy in {
+        "replaceability_score_norm_unsquared",
+        "replaceability_score_norm_unsquared_unnormalized",
+    }:
+        try:
+            return statistics[strategy]
+        except KeyError as error:
+            raise KeyError(
+                f"REAP statistics do not contain {strategy!r}; "
+                "recalibrate the model before using this strategy."
+            ) from error
     if strategy == "random":
         return torch.rand(selection_frequency.shape)
     try:
@@ -68,6 +112,191 @@ def _get_pruning_scores(
         raise ValueError(
             f"Unknown pruning strategy {strategy!r}. Supported strategies: {supported}"
         ) from error
+
+
+def _analyze_pruned_expert_sets(
+    subspace_explainability_dirs,
+    layer_indices,
+    compression_ratio,
+    exclude_hitters,
+    num_experts_per_token,
+):
+    """Compare expert sets selected by every persisted pruning score."""
+    analysis = {
+        "compression_ratio": compression_ratio,
+        "exclude_hitters": exclude_hitters,
+        "layers": {},
+    }
+
+    for layer_idx in layer_indices:
+
+        statistics_path = (
+            Path(subspace_explainability_dirs["reap_statistics"])
+            / f"expert_reap_statistics_{layer_idx}.pt"
+        );
+
+        gate_logits_path = (
+            Path(subspace_explainability_dirs["gate_logits"])
+            / f"layer_{layer_idx}_gate_logits.pt"
+        );
+
+        if not statistics_path.exists() or not gate_logits_path.exists():
+            print(
+                f"Skipping score-set analysis for layer {layer_idx}: "
+                f"missing {statistics_path if not statistics_path.exists() else gate_logits_path}"
+            )
+            continue
+
+        statistics = torch.load(statistics_path, map_location="cpu");
+        gate_logits = torch.load(gate_logits_path, map_location="cpu").float()
+        num_experts = gate_logits.shape[-1]
+        n_experts_to_prune = int(num_experts * compression_ratio);
+
+
+        if n_experts_to_prune <= 0 or n_experts_to_prune >= (
+            num_experts - num_experts_per_token
+        ):
+            print(
+                f"Skipping score-set analysis for layer {layer_idx}: "
+                f"invalid prune count {n_experts_to_prune}"
+            )
+            continue
+
+        routing_scores = torch.softmax(gate_logits, dim=-1).mean(dim=0)
+        selection_frequency = torch.bincount(
+            torch.topk(
+                gate_logits,
+                k=min(num_experts_per_token, num_experts),
+                dim=-1,
+            ).indices.reshape(-1),
+            minlength=num_experts,
+        ).float()
+        expert_norms = torch.tensor(
+            [
+                values.float().mean().item() if values.numel() else 0.0
+                for values in statistics["norms"]
+            ]
+        )
+        token_count = statistics["token_count"].float()
+
+        protected_experts = set()
+        if exclude_hitters:
+            protected_experts = set(
+                torch.topk(
+                    selection_frequency,
+                    k=min(num_experts_per_token, num_experts),
+                ).indices.tolist()
+            )
+
+        score_tensors = {
+            "reap_score": statistics["scores"],
+            "reap_squared": statistics.get("scores_squared"),
+            "replaceablity_only_score": statistics.get(
+                "replaceablity_only_score"
+            ) if "replaceablity_only_score" in statistics else statistics.get("hope_score_add"),
+            "replaceability_score_norm_unsquared": statistics.get(
+                "replaceability_score_norm_unsquared"
+            ),
+            "replaceablity_amplified_score": statistics.get(
+                "replaceablity_amplified_score"
+            ),
+        }
+        score_tensors = {
+            name: values.float()
+            for name, values in score_tensors.items()
+            if values is not None
+        }
+
+        pruned_sets = {}
+        score_statistics = {}
+        for score_name, scores in score_tensors.items():
+            sorted_indices = torch.argsort(scores).tolist()
+            pruned = [
+                expert_idx
+                for expert_idx in sorted_indices
+                if expert_idx not in protected_experts
+            ][:n_experts_to_prune]
+            pruned_sets[score_name] = pruned
+            selected_scores = scores[pruned]
+            score_correlations = {}
+            for statistic_name, values in {
+                "routing_score": routing_scores,
+                "selection_frequency": selection_frequency,
+                "expert_norm": expert_norms,
+                "token_count": token_count,
+            }.items():
+                if scores.std(unbiased=False) == 0 or values.std(unbiased=False) == 0:
+                    score_correlations[statistic_name] = None
+                else:
+                    score_correlations[statistic_name] = torch.corrcoef(
+                        torch.stack([scores, values])
+                    )[0, 1].item()
+            score_statistics[score_name] = {
+                "min": scores.min().item(),
+                "max": scores.max().item(),
+                "mean": scores.mean().item(),
+                "std": scores.std(unbiased=False).item(),
+                "pruned_mean": selected_scores.mean().item(),
+                "pruned_min": selected_scores.min().item(),
+                "pruned_max": selected_scores.max().item(),
+                "pruned_routing_mean": routing_scores[pruned].mean().item(),
+                "pruned_frequency_mean": selection_frequency[pruned].mean().item(),
+                "pruned_norm_mean": expert_norms[pruned].mean().item(),
+                "pruned_token_count_mean": token_count[pruned].mean().item(),
+                "correlations": score_correlations,
+            }
+
+        overlap = {}
+        score_names = list(pruned_sets)
+        for left_idx, left_name in enumerate(score_names):
+            left_set = set(pruned_sets[left_name])
+            overlap[left_name] = {}
+            for right_name in score_names[left_idx:]:
+                right_set = set(pruned_sets[right_name])
+                intersection = left_set & right_set
+                union = left_set | right_set
+                overlap[left_name][right_name] = {
+                    "intersection_size": len(intersection),
+                    "intersection": sorted(intersection),
+                    "union_size": len(union),
+                    "jaccard": len(intersection) / len(union) if union else 1.0,
+                    "overlap_coefficient": (
+                        len(intersection) / min(len(left_set), len(right_set))
+                        if left_set and right_set
+                        else 0.0
+                    ),
+                }
+
+        analysis["layers"][str(layer_idx)] = {
+            "num_experts": num_experts,
+            "num_experts_to_prune": n_experts_to_prune,
+            "protected_experts": sorted(protected_experts),
+            "pruned_sets": pruned_sets,
+            "score_statistics": score_statistics,
+            "overlap": overlap,
+            "global_statistics": {
+                "routing_score_mean": routing_scores.mean().item(),
+                "routing_score_std": routing_scores.std(unbiased=False).item(),
+                "selection_frequency_mean": selection_frequency.mean().item(),
+                "selection_frequency_std": selection_frequency.std(
+                    unbiased=False
+                ).item(),
+                "expert_norm_mean": expert_norms.mean().item(),
+                "expert_norm_std": expert_norms.std(unbiased=False).item(),
+                "token_count_mean": token_count.mean().item(),
+                "token_count_std": token_count.std(unbiased=False).item(),
+            },
+        }
+
+    output_path = (
+        Path(subspace_explainability_dirs["plots"])
+        / "pruned_expert_score_set_analysis.json"
+    )
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(json.dumps(analysis, indent=2), encoding="utf-8")
+    print(f"Saved pruned expert score-set analysis to {output_path}")
+    return analysis;
+
 
 
 os.environ["HF_ALLOW_CODE_EVAL"] = "1"
@@ -134,7 +363,7 @@ EXPLAINABILITY_RANKS = [16]
 PARAMETRIC_PRUNING = False
 
 # Layers to generate routing/explainability scatter plots for.
-PLOT_LAYERS = list(range(16))
+PLOT_LAYERS = list(range(LAYERS_PER_STEP))
 
 
 
@@ -173,6 +402,7 @@ def _iteratively_prune_experts(
     
     non_iterative_strategies = {
         "reap_score",
+        "reap_squared",
         "least_frequency",
         "most_frequency",
         "least_routing_score",
@@ -290,6 +520,7 @@ def _iteratively_prune_experts(
                 ),
                 target_layers=target_layers,
                 include_answers=adapter.config.include_answers,
+                seed=config.seed,
             )
 
 
@@ -481,6 +712,12 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
     if not config:
         config = CompressionConfig.from_args()
 
+    random.seed(config.seed)
+    np.random.seed(config.seed)
+    torch.manual_seed(config.seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(config.seed)
+
     print(config.to_dict())
 
     model, tokenizer = reload_compressed_model(config.model)
@@ -510,6 +747,15 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
             else config.dataset
         ),
     )
+
+    if config.calibrate:
+        calibration_config_path = (
+            subspace_explainability_dirs["config"] / "calibration_config.json"
+        )
+        with calibration_config_path.open("w", encoding="utf-8") as config_file:
+            json.dump(config.to_dict(), config_file, indent=2)
+            config_file.write("\n")
+        print(f"Saved calibration config to {calibration_config_path}")
 
     plot_layers = PLOT_LAYERS
 
@@ -543,6 +789,9 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
         ### Display previous evaluation results, they are json files, just extract the key "results"
         _print_previous_evaluation_results(
             subspace_explainability_dirs["metrics_pruned"]
+        )
+        _print_previous_evaluation_results(
+            subspace_explainability_dirs["metrics_original"]
         )
 
 
@@ -740,30 +989,16 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 continue
 
 
-            reap_scores = torch.load(
+            reap_statistics = torch.load(
                 reap_statistics_path,
                 map_location="cpu",
-            )["scores"].float()
+            )
 
-            new_reap_scores = torch.load(
-                reap_statistics_path,
-                map_location="cpu",
-            )["new_scores"].float()
+            reap_scores = reap_statistics["scores"].float()
+            replaceablity_only_scores = _get_replaceability_score(
+                reap_statistics
+            ).float()
 
-            hope_scores = torch.load(
-                reap_statistics_path,
-                map_location="cpu",
-            )["hope_score"].float()
-
-            hope_scores_add = torch.load(
-                reap_statistics_path,
-                map_location="cpu",
-            )["hope_score_add"].float()
-
-            hope_scores_add_unnormalized = torch.load(
-                reap_statistics_path,
-                map_location="cpu",
-            )["hope_score_add_unnormalized"].float()
 
             assert reap_scores.shape == normalized_routing_score.shape, (
                 f"Shape mismatch at layer "
@@ -772,34 +1007,11 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 f"REAP={reap_scores.shape}"
             )
 
-            assert new_reap_scores.shape == normalized_routing_score.shape, (
+            assert replaceablity_only_scores.shape == normalized_routing_score.shape, (
                 f"Shape mismatch at layer "
                 f"{pruned_layer_idx}: "
                 f"routing={normalized_routing_score.shape}, "
-                f"New REAP={new_reap_scores.shape}"
-            )
-
-            assert hope_scores.shape == normalized_routing_score.shape, (
-                f"Shape mismatch at layer "
-                f"{pruned_layer_idx}: "
-                f"routing={normalized_routing_score.shape}, "
-                f"HOPE={hope_scores.shape}"
-            )
-
-            assert hope_scores_add.shape == normalized_routing_score.shape, (
-                f"Shape mismatch at layer "
-                f"{pruned_layer_idx}: "
-                f"routing={normalized_routing_score.shape}, "
-                f"HOPE (add)={hope_scores_add.shape}"
-            )
-
-            assert (
-                hope_scores_add_unnormalized.shape
-                == normalized_routing_score.shape
-            ), (
-                f"Shape mismatch at layer {pruned_layer_idx}: "
-                f"HOPE (add unnormalized)="
-                f"{hope_scores_add_unnormalized.shape}"
+                f"replaceability-only={replaceablity_only_scores.shape}"
             )
 
             if config.pruning_strategy == "least_frequency":
@@ -814,21 +1026,77 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 experts_scores = reap_scores
                 score_description = "reap_score"
 
-            elif config.pruning_strategy == "hope_score":
-                experts_scores = hope_scores
-                score_description = "hope_score"
+            elif config.pruning_strategy == "reap_squared":
+                try:
+                    experts_scores = reap_statistics["scores_squared"].float()
+                except KeyError as error:
+                    raise KeyError(
+                        "REAP statistics do not contain 'scores_squared'; "
+                        "recalibrate the model before using reap_squared."
+                    ) from error
+                assert experts_scores.shape == normalized_routing_score.shape, (
+                    f"Shape mismatch at layer "
+                    f"{pruned_layer_idx}: "
+                    f"routing={normalized_routing_score.shape}, "
+                    f"REAP squared={experts_scores.shape}"
+                )
+                score_description = "reap_squared"
 
-            elif config.pruning_strategy == "hope_score_add":
-                experts_scores = hope_scores_add
-                score_description = "hope_score_add"
+            elif config.pruning_strategy == "replaceablity_only_score":
+                experts_scores = replaceablity_only_scores
+                score_description = "replaceablity_only_score"
 
-            elif config.pruning_strategy == "hope_score_add_unnormalized":
-                experts_scores = hope_scores_add_unnormalized
-                score_description = "hope_score_add_unnormalized"
+            elif config.pruning_strategy == "replaceability_score_norm_unsquared":
+                try:
+                    experts_scores = reap_statistics[
+                        "replaceability_score_norm_unsquared"
+                    ].float()
+                except KeyError as error:
+                    raise KeyError(
+                        "REAP statistics do not contain "
+                        "'replaceability_score_norm_unsquared'; recalibrate "
+                        "the model before using this strategy."
+                    ) from error
+                score_description = "replaceability_score_norm_unsquared"
 
-            elif config.pruning_strategy == "new_reap_score":
-                experts_scores = new_reap_scores
-                score_description = "new_reap_score"
+            elif config.pruning_strategy == "replaceability_score_norm_unsquared_unnormalized":
+                experts_scores = reap_statistics[
+                    "replaceability_score_norm_unsquared_unnormalized"
+                ].float()
+                score_description = (
+                    "replaceability_score_norm_unsquared_unnormalized"
+                )
+            elif config.pruning_strategy == "replaceablity_amplified_score":
+                try:
+                    experts_scores = reap_statistics[
+                        "replaceablity_amplified_score"
+                    ].float()
+                except KeyError as error:
+                    raise KeyError(
+                        "REAP statistics do not contain "
+                        "'replaceablity_amplified_score'; "
+                        "recalibrate the model before using this strategy."
+                    ) from error
+                assert experts_scores.shape == normalized_routing_score.shape, (
+                    f"Shape mismatch at layer "
+                    f"{pruned_layer_idx}: "
+                    f"routing={normalized_routing_score.shape}, "
+                    f"replaceability-amplified={experts_scores.shape}"
+                )
+                score_description = "replaceablity_amplified_score"
+
+            elif config.pruning_strategy == "replaceablity_amplified_score_unnormalized":
+                try:
+                    experts_scores = reap_statistics[
+                        "replaceablity_amplified_score_unnormalized"
+                    ].float()
+                except KeyError as error:
+                    raise KeyError(
+                        "REAP statistics do not contain "
+                        "'replaceablity_amplified_score_unnormalized'; "
+                        "recalibrate the model before using this strategy."
+                    ) from error
+                score_description = "replaceablity_amplified_score_unnormalized"
 
             elif config.pruning_strategy == "most_frequent_routing_score":
                 experts_scores = -normalized_routing_score
@@ -968,6 +1236,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 ),
                 target_layers=target_layers,
                 include_answers=adapter.config.include_answers,
+                seed=config.seed,
             )
 
             print(
@@ -1024,6 +1293,7 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 ),
                 target_layers=target_layers,
                 include_answers=adapter.config.include_answers,
+                seed=config.seed,
             )
 
             # ============================================================
@@ -1097,7 +1367,6 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                     f"reap_statistics['norms'] length: {len(reap_statistics['norms'])}"
                 )
                 print(f"reap_statistics['scores'].shape: {reap_statistics['scores'].shape}")
-                print(f"reap_statistics['new_scores'].shape: {reap_statistics['new_scores'].shape}")
 
                 reap_statistics_path = (
                     reap_statistics_dir / f"expert_reap_statistics_{layer_idx}.pt"
@@ -1106,6 +1375,16 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 torch.save(
                     reap_statistics,
                     reap_statistics_path,
+                )
+                torch.save(
+                    reap_statistics["cosine_statistics"],
+                    subspace_explainability_dirs["cosine_statistics"]
+                    / f"layer_{layer_idx}_cosine_statistics.pt",
+                )
+                torch.save(
+                    reap_statistics["score_terms"],
+                    subspace_explainability_dirs["reap_statistics"]
+                    / f"expert_score_terms_{layer_idx}.pt",
                 )
 
                 print("KEYS in reap_statistics: ", reap_statistics.keys())
@@ -1116,9 +1395,9 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
 
                 reap_scores = reap_statistics["scores"]
 
-                hope_score = reap_statistics["hope_score"];
-
-                hope_score_add = reap_statistics["hope_score_add"];
+                replaceablity_only_score = reap_statistics[
+                    "replaceablity_only_score"
+                ];
 
                 reap_token_count = reap_statistics["token_count"]
 
@@ -1145,15 +1424,22 @@ def main(trial: optuna.Trial = None, config: CompressionConfig | None = None):
                 );
 
 
-    visualize_plots = False
+    visualize_plots = True
 
     if visualize_plots:
-        run_visualizations(
-            plot_layers=PLOT_LAYERS,
+        _analyze_pruned_expert_sets(
             subspace_explainability_dirs=subspace_explainability_dirs,
+            layer_indices=PLOT_LAYERS,
+            compression_ratio=config.compression_ratio,
+            exclude_hitters=config.exclude_hitters,
             num_experts_per_token=NUM_EXPERTS_PER_TOKEN,
-            explainability_ranks=EXPLAINABILITY_RANKS,
         )
+        # run_visualizations(
+        #     plot_layers=PLOT_LAYERS,
+        #     subspace_explainability_dirs=subspace_explainability_dirs,
+        #     num_experts_per_token=NUM_EXPERTS_PER_TOKEN,
+        #     explainability_ranks=EXPLAINABILITY_RANKS,
+        # )
 
 
 if __name__ == "__main__":
