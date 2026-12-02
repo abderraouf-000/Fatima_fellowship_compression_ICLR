@@ -1,0 +1,7 @@
+{
+  "elapsed_seconds": 482.64547356400004,
+  "tokens_per_second": 4345.11896385145,
+  "max_gpu_gib": 12.978759765625,
+  "summary_path": "/results/OLMoE-1B-7B-0924-Instruct/c4_seed42_1024x2048/per_expert_statistics.json",
+  "headline": "0.49% of experts across all layers show REAP-vs-marginal-product rank disagreement of at least 16 places."
+}

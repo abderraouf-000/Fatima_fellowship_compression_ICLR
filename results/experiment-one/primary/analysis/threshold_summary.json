@@ -1,0 +1,55 @@
+{
+  "num_experts_per_layer": 64,
+  "thresholds": {
+    "10_percent": 7,
+    "25_percent": 16
+  },
+  "marginal_product": {
+    "10_percent": {
+      "rank_places": 7,
+      "count": 41,
+      "total": 1024,
+      "percent": 4.00390625
+    },
+    "25_percent": {
+      "rank_places": 16,
+      "count": 5,
+      "total": 1024,
+      "percent": 0.48828125
+    },
+    "top_or_bottom_decile_crossing": {
+      "count": 42,
+      "total": 1024,
+      "percent": 4.1015625
+    },
+    "top_or_bottom_quartile_crossing": {
+      "count": 72,
+      "total": 1024,
+      "percent": 7.03125
+    }
+  },
+  "average_marginals": {
+    "10_percent": {
+      "rank_places": 7,
+      "count": 458,
+      "total": 1024,
+      "percent": 44.7265625
+    },
+    "25_percent": {
+      "rank_places": 16,
+      "count": 126,
+      "total": 1024,
+      "percent": 12.3046875
+    },
+    "top_or_bottom_decile_crossing": {
+      "count": 187,
+      "total": 1024,
+      "percent": 18.26171875
+    },
+    "top_or_bottom_quartile_crossing": {
+      "count": 258,
+      "total": 1024,
+      "percent": 25.1953125
+    }
+  }
+}
