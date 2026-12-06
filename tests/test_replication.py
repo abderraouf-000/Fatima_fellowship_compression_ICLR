@@ -84,3 +84,26 @@ class BundleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             source=Path(tmp)/'saved.json';source.write_text(json.dumps({'samples':{'mbpp':[{'doc_id':0,'filter':'none'}]},'n-samples':{'mbpp':{'effective':500}},'configs':{'mbpp':{}},'replication_original_configs':{'mbpp':{}}}))
             with self.assertRaises(ValueError):build(source,'id','mbpp','none',Path(tmp)/'bundle.json')
+
+class CaptureTests(unittest.TestCase):
+    def test_missing_masks_prevent_evaluation(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        from replication.worker import install_evaluation_capture
+        calls=[]
+        def fail():raise ValueError('incomplete masks')
+        evaluator=SimpleNamespace(simple_evaluate=lambda **kwargs:calls.append(kwargs))
+        with tempfile.TemporaryDirectory() as tmp,patch.dict('sys.modules',{'lm_eval':SimpleNamespace(evaluator=evaluator)}):
+            install_evaluation_capture(Path(tmp),'id',config_loader=lambda names:{},before_eval=fail)
+            with self.assertRaises(ValueError):evaluator.simple_evaluate(tasks='gsm8k')
+            self.assertEqual(calls,[])
+    def test_original_metrics_preserved_for_cpu_grading(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        from replication.worker import install_evaluation_capture
+        evaluator=SimpleNamespace(simple_evaluate=lambda **kwargs:{'configs':{'humaneval':{'metric_list':['bypass']}}})
+        original={'humaneval':{'metric_list':['pass_at_k']}}
+        with tempfile.TemporaryDirectory() as tmp,patch.dict('sys.modules',{'lm_eval':SimpleNamespace(evaluator=evaluator)}):
+            install_evaluation_capture(Path(tmp),'id',config_loader=lambda names:original)
+            result=evaluator.simple_evaluate(tasks='humaneval')
+            self.assertEqual(result['replication_original_configs'],original)

@@ -17,7 +17,7 @@ fixtures=[]
 for name,task in get_task_dict(['humaneval','mbpp'],task_manager=TaskManager()).items():
  doc=task.eval_docs[0]
  answer=doc['canonical_solution'] if name=='humaneval' else doc['code']
- bundle={'identity':'official_reference_fixture_'+name,'task':name,'task_config':task.dump_config(),'samples':[{'doc_id':0,'doc':doc,'filtered_resps':[answer]}]}
+ bundle={'identity':'official_reference_fixture_'+name,'task':name,'task_config':task.dump_config(),'samples':[{'doc_id':0,'doc':doc,'filtered_resps':[[doc['prompt']+answer]] if name=='humaneval' else [answer]}]}
  path=root/(name+'_reference_bundle.json');atomic_json(path,bundle);fixtures.append({'task':name,'path':str(path),'sha256':hashlib.sha256(path.read_bytes()).hexdigest()})
 manifest={'archive_sha256':hashlib.sha256(archive.read_bytes()).hexdigest(),'bytes':archive.stat().st_size,'fixtures':fixtures}
 atomic_json(root/'coding_grader_cache_manifest.json',manifest);print('GRADER_PACKAGE='+json.dumps(manifest),flush=True)
