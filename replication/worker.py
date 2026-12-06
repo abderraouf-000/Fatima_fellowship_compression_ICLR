@@ -116,10 +116,9 @@ def run(identity, receipt_root, deadline):
         checkpoint_factory=None
         checkpoint_root=os.environ.get('QWEN_BATCH_CHECKPOINT_ROOT')
         if checkpoint_root:
-            import modal
-            volume=modal.Volume.from_name('qwen-two-seed-results-20261206',create_if_missing=False)
+            from replication.volume_commit import commit_volume
             checkpoint_factory=lambda names,originals,model:generation_checkpoint(
-                checkpoint_root,identity,masks,names,originals,model,volume.commit)
+                checkpoint_root,identity,masks,names,originals,model,commit_volume)
         install_evaluation_capture(root,identity,before_eval=verify_masks,checkpoint_factory=checkpoint_factory)
         from src.adapters.QwenMoEAdapter import QwenMoEAdapter
         original_replace=QwenMoEAdapter.replace_router

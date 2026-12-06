@@ -9,7 +9,7 @@ from replication.continuation_admission import archive_interrupted, classify
 from replication.protocol import inventory
 
 
-def preserve_incomplete_checkpoint_publications(cache_root, identities, terminal_state):
+def preserve_incomplete_checkpoint_publications(cache_root, identities, terminal_state, attempt='continuation_02'):
     """Only after terminal admission: archive incomplete writes, retain valid batches."""
     if terminal_state not in ('complete','failed'):
         raise ValueError('Cannot reconcile checkpoints of an active worker')
@@ -20,7 +20,9 @@ def preserve_incomplete_checkpoint_publications(cache_root, identities, terminal
         folder=cache_root/identity
         pending=sorted(list(folder.glob('*.publish.lock'))+list(folder.glob('.batch-*.tmp')))
         if not pending:continue
-        destination=cache_root/'preserved_incomplete_publications'/'continuation_02'/identity
+        from replication.execution_spec import validate_attempt_label
+        validate_attempt_label(attempt)
+        destination=cache_root/'preserved_incomplete_publications'/attempt/identity
         destination.mkdir(parents=True,exist_ok=False)
         hashes={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in pending}
         (destination/'manifest.json').write_text(json.dumps(hashes,indent=2))
@@ -31,6 +33,8 @@ def preserve_incomplete_checkpoint_publications(cache_root, identities, terminal
 
 def admit_and_archive(manifest, key, root, approved_interrupted):
     root = Path(root)
+    from replication.continuation_admission import verify_recovery_archives
+    verify_recovery_archives(root,manifest,key)
     group = manifest['groups'][key]
     calibration, seed = key.rsplit('_', 1)
     rows = [r for r in inventory() if r['calibration']==calibration and r['seed']==int(seed)]
@@ -50,7 +54,10 @@ def admit_and_archive(manifest, key, root, approved_interrupted):
             path = Path(artifact['path'])
             if path.stat().st_size != artifact['bytes'] or hashlib.sha256(path.read_bytes()).hexdigest()!=artifact['sha256']:
                 raise ValueError('Completed artifact changed; refusing continuation')
-    archive_interrupted(root, group, 'continuation_02', approved_interrupted)
+    from replication.execution_spec import validate_attempt_label
+    attempt=manifest.get('attempt_label','continuation_02')
+    validate_attempt_label(attempt)
+    archive_interrupted(root, group, attempt, approved_interrupted)
 
 
 def main():
@@ -68,9 +75,10 @@ def main():
     checkpoint_root=os.environ.get('QWEN_BATCH_CHECKPOINT_ROOT')
     if not checkpoint_root:raise ValueError('Continuation requires durable batch checkpoints')
     preserve_incomplete_checkpoint_publications(checkpoint_root,manifest['groups'][a.group]['missing'],
-                                              manifest['provider_states'][a.group]['state'])
-    import modal
-    modal.Volume.from_name('qwen-two-seed-results-20261206',create_if_missing=False).commit()
+                                              manifest['provider_states'][a.group]['state'],
+                                              manifest.get('attempt_label','continuation_02'))
+    from replication.volume_commit import commit_volume
+    commit_volume()
     calibration,seed=a.group.rsplit('_',1)
     from replication.supervisor import run_group
     run_group(calibration,int(seed),a.deadline,root)

@@ -1,5 +1,6 @@
 """Single operational specification; scientific task settings remain frozen."""
 from decimal import Decimal
+import re
 
 EXECUTION_SECONDS = 14400
 STARTUP_SECONDS = 600
@@ -15,6 +16,7 @@ OVERLAY_PATHS = (
     'replication/modal_continuation.py',
     'replication/worker.py',
     'replication/batch_checkpoint.py',
+    'replication/volume_commit.py',
 )
 EXECUTION_SPEC = {
     'version': 2, 'gpu': 'A100-80GB', 'cpu': [4, 4],
@@ -31,6 +33,11 @@ EXECUTION_SPEC = {
 def validate_execution_spec(spec):
     if spec != EXECUTION_SPEC:
         raise ValueError('Execution specification differs from tested limits')
+
+
+def validate_attempt_label(value):
+    if not isinstance(value,str) or not re.fullmatch(r'continuation_[0-9]{2}',value):
+        raise ValueError('Invalid continuation attempt label')
 
 
 def remaining_execution_seconds(started_monotonic, now_monotonic):
@@ -78,7 +85,9 @@ def validate_frozen_scope(manifest):
             row = rows[identity]
             if row['kind'] != 'evaluation' or row['config']['pruning_strategy'] != 'least_frequency':
                 raise ValueError('Continuation would repeat calibration or another method')
-        if len(group['interrupted']) != 1 or group['interrupted'][0]['identity'] not in missing:
+        allowed_counts=(0,1) if manifest.get('recovery_parent_ledger_sha256') else (1,)
+        if (len(group['interrupted']) not in allowed_counts
+                or any(item['identity'] not in missing for item in group['interrupted'])):
             raise ValueError('Interrupted attempt frontier changed')
     if len(pending_identities(manifest)) != 24:
         raise ValueError('Invalid pending identity count')

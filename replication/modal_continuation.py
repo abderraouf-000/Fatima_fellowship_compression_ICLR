@@ -3,7 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 from replication.execution_spec import (EXECUTION_SPEC, EXECUTION_SECONDS, OVERLAY_PATHS,
-    remaining_execution_seconds, remaining_outer_seconds, validate_execution_spec)
+    remaining_execution_seconds, remaining_outer_seconds, validate_execution_spec, validate_attempt_label)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -58,6 +58,8 @@ def _run_impl(key, authorization, seconds=EXECUTION_SECONDS):
     if hashlib.sha256(raw).hexdigest() != authorization['manifest_sha256']:
         raise ValueError('Manifest mismatch')
     manifest = json.loads(raw)
+    attempt=manifest.get('attempt_label','continuation_02')
+    validate_attempt_label(attempt)
     validate_execution_spec(manifest.get('execution_spec'))
     if manifest['group_runtime_seconds'][key] != seconds or not manifest['groups'][key]['missing']:
         raise ValueError('Unfrozen or empty continuation')
@@ -80,18 +82,25 @@ def _run_impl(key, authorization, seconds=EXECUTION_SECONDS):
     if authorization.get('approve_interrupted'):
         command.append('--approve-interrupted')
     from replication.protocol import atomic_json
-    status_path = Path('/outputs/qwen-two-seed-20261206/receipts')/(key+'.continuation_02.execution.json')
+    status_path = Path('/outputs/qwen-two-seed-20261206/receipts')/(key+'.'+attempt+'.execution.json')
     status = dict(group=key, entered_at=entered_at, internal_deadline=deadline,
                   provider_execution_seconds=seconds, status='running')
     atomic_json(status_path, status)
     outputs.commit()
+    from replication.volume_commit import VolumeCommitBridge
+    bridge = VolumeCommitBridge(outputs.commit)
+    env.update(bridge.environment)
     stop = threading.Event()
     def flush():
         while not stop.wait(300):
-            outputs.commit()
+            bridge.commit()
     threading.Thread(target=flush, daemon=True).start()
     process = None
     try:
+        # Exercise the exact evaluation interpreter and its real environment
+        # before admission hashes, model loading or generation consume GPU time.
+        subprocess.run([command[0],'-u','-m','replication.volume_commit','--self-test'],
+                       cwd='/experiment',env=env,check=True,timeout=60)
         remaining = remaining_execution_seconds(entered_monotonic, time.monotonic())
         if remaining < 120:
             raise TimeoutError('No execution time remains after initial commit')
@@ -112,7 +121,10 @@ def _run_impl(key, authorization, seconds=EXECUTION_SECONDS):
     finally:
         stop.set()
         atomic_json(status_path, status)
-        outputs.commit()
+        try:
+            bridge.commit()
+        finally:
+            bridge.close()
     return {'group': key, 'generation': 'complete', 'coding_grading': 'pending'}
 
 
@@ -122,7 +134,9 @@ def _resume(key, authorization):
 
 def build_deployment(original_source_root, manifest_path, source):
     import modal
-    app = modal.App('qwen-two-seed-continuation-02')
+    attempt=json.loads(Path(manifest_path).read_bytes()).get('attempt_label','continuation_02')
+    validate_attempt_label(attempt)
+    app = modal.App('qwen-two-seed-'+attempt.replace('_','-'))
     image = modal.Image.from_id('im-kkPBL08aPkFveTcQeaBiHv')
     for name, digest in source.items():
         path = (ROOT if name in OVERLAY_PATHS else Path(original_source_root))/name

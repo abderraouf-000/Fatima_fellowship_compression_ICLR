@@ -87,6 +87,23 @@ class ExecutionSpecTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):reserve_attempt(path,{'status':'reserved_before_submit'})
             self.assertEqual(json.loads(path.read_text()),record)
 
+    def test_recovery_preserves_completed_receipts_and_exact_scope(self):
+        m=frozen_manifest();raw=json.dumps(m).encode()
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);parent=root/'parent.json';parent.write_bytes(raw)
+            previous=root/'ledger.json';previous.write_text(json.dumps({'manifest_sha256':hashlib.sha256(raw).hexdigest()}))
+            recovery=copy.deepcopy(m)
+            recovery.update(parent_manifest_path=str(parent),parent_manifest_sha256=hashlib.sha256(raw).hexdigest(),
+                            recovery_parent_ledger_path=str(previous),recovery_parent_ledger_sha256=hashlib.sha256(previous.read_bytes()).hexdigest(),
+                            prior_archive_verification={'verified':True})
+            for group in recovery['groups'].values():group['interrupted']=[]
+            validate_revision(recovery)
+            validate_frozen_scope(recovery)
+            changed=copy.deepcopy(recovery);changed['groups']['codealpaca_1005']['completed'][0]['receipt_sha256']='bad'
+            with self.assertRaises(ValueError):validate_revision(changed)
+            changed=copy.deepcopy(recovery);changed['prior_archive_verification']={}
+            with self.assertRaises(ValueError):validate_revision(changed)
+
     def test_process_tree_finds_independent_worker_sessions(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)

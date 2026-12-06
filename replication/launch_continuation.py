@@ -47,6 +47,23 @@ def validate_revision(manifest):
     if hashlib.sha256(parent_raw).hexdigest()!=manifest['parent_manifest_sha256']:
         raise ValueError('Original frozen frontier changed')
     parent=json.loads(parent_raw)
+    if manifest.get('recovery_parent_ledger_sha256'):
+        previous_raw=Path(manifest['recovery_parent_ledger_path']).read_bytes()
+        if hashlib.sha256(previous_raw).hexdigest()!=manifest['recovery_parent_ledger_sha256']:
+            raise ValueError('Recovery parent launch record changed')
+        previous=json.loads(previous_raw)
+        if previous['manifest_sha256']!=manifest['parent_manifest_sha256']:
+            raise ValueError('Recovery parent launch and manifest disagree')
+        for field in ('pending_evaluations','original_ledger_sha256','source_archive_sha256'):
+            if manifest[field]!=parent[field]:raise ValueError('Recovery changes original scope: '+field)
+        if set(manifest['groups'])!=set(parent['groups']):raise ValueError('Recovery changes groups')
+        for key,group in manifest['groups'].items():
+            for field in ('completed','missing'):
+                if group[field]!=parent['groups'][key][field]:
+                    raise ValueError('Recovery changes completed evidence or missing identities')
+        if not manifest.get('prior_archive_verification'):
+            raise ValueError('Recovery did not verify previously preserved evidence')
+        return
     for field in ('groups','provider_states','pending_evaluations','original_ledger_sha256','source_archive_sha256'):
         if manifest[field]!=parent[field]:
             raise ValueError('Continuation revision changed scientific frontier: '+field)
@@ -64,8 +81,12 @@ def main():
     p.add_argument('--authorization-file',type=Path,default=E/'continuation_authorization_02.json')
     p.add_argument('--authorization-mode',choices=['uncapped_scoped'])
     p.add_argument('--approve-interrupted',action='store_true')
+    p.add_argument('--ledger',type=Path,default=E/'gpu_continuation_02.json')
+    p.add_argument('--preflight',type=Path,default=E/'continuation_preflight.json')
     a=p.parse_args();manifest_path=a.manifest.resolve()
-    ledger=E/'gpu_continuation_02.json'
+    ledger=a.ledger.resolve()
+    if ledger.parent!=E.resolve() or not ledger.name.startswith('gpu_continuation_') or ledger.suffix!='.json':
+        raise ValueError('Invalid dedicated continuation ledger')
     if a.launch and ledger.exists():
         raise ValueError('Continuation already has a launch record; reconcile instead of repeating')
     manifest_raw=manifest_path.read_bytes();manifest=json.loads(manifest_raw)
@@ -91,6 +112,15 @@ def main():
         if isinstance(v,dict) and v.get('bundle_sha256') and v.get('cache_sha256') and 'reserved_usd' in v:attempts.append(v)
     if len(attempts)>39:raise ValueError('Unexpected grading attempt count')
     pricing=quote(rates,original,sum((Decimal(x['reserved_usd']) for x in attempts),Decimal(0)),39-len(attempts),groups=len(manifest['groups']))
+    prior_continuations=Decimal(0)
+    for path in sorted(E.glob('gpu_continuation_*.json')):
+        if path.resolve()==ledger:continue
+        prior_record=json.loads(path.read_text())
+        prior_continuations+=Decimal(prior_record['reserved_usd'])
+    pricing['prior_continuation_reservations_usd']=str(prior_continuations)
+    for field in ('prior_permanent_reservations_usd','total_envelope_usd'):
+        pricing[field]=str(Decimal(pricing[field])+prior_continuations)
+    pricing['within_original_cap']=Decimal(pricing['total_envelope_usd'])<=Decimal(original['approved_cap_usd'])
     restored=restore_source(original,manifest['source_archive_sha256'])
     source=dict(original['source'])
     for path in OVERLAY_PATHS:
@@ -101,7 +131,7 @@ def main():
     if a.authorization_mode!='uncapped_scoped':raise ValueError('Explicit scoped authorization mode required')
     authorization_raw=a.authorization_file.read_bytes()
     user_authorization=validate_authorization(json.loads(authorization_raw),manifest_sha256,manifest)
-    preflight_raw=(E/'continuation_preflight.json').read_bytes();preflight=json.loads(preflight_raw)
+    preflight_raw=a.preflight.read_bytes();preflight=json.loads(preflight_raw)
     if preflight.get('status')!='passed':raise ValueError('Continuation preflight did not pass')
     validate_execution_spec(preflight.get('execution_spec'))
     required=set(OVERLAY_PATHS)|{'replication/launch_continuation.py','replication/prepare_continuation.py'}
@@ -110,6 +140,9 @@ def main():
         if hashlib.sha256((ROOT/name).read_bytes()).hexdigest()!=digest:
             raise ValueError('Continuation source changed since tests: '+name)
     import modal
+    if manifest.get('recovery_parent_ledger_sha256'):
+        from replication.prepare_continuation import verify_recovery_terminal_states
+        verify_recovery_terminal_states(manifest)
     for key,attempt in original['submissions'].items():
         try:modal.FunctionCall.from_id(attempt['call_id']).get(timeout=0)
         except TimeoutError:raise ValueError('Original worker still active: '+key)
@@ -120,6 +153,7 @@ def main():
             'authorization_sha256':hashlib.sha256(authorization_raw).hexdigest(),
             'pricing':pricing,'execution_spec':dict(EXECUTION_SPEC),
             'reserved_usd':pricing['new_gpu_reservation_usd'],'manifest_sha256':manifest_sha256,
+            'attempt_label':manifest.get('attempt_label','continuation_02'),
             'manifest_path':str(manifest_path),'source':source,'approve_interrupted':a.approve_interrupted,'submissions':{},
             'preflight_sha256':hashlib.sha256(preflight_raw).hexdigest(),
             'prior_permanent_reservations_unchanged':True,

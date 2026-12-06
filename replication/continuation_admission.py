@@ -115,3 +115,79 @@ def archive_interrupted(root, group_plan, attempt, approved):
             (root/name).rename(destination/name)
         if any(sha((destination/name).read_bytes()) != digest for name,digest in item['files'].items()):
             raise ValueError('Archived evidence mismatch')
+
+
+def verified_terminal_error(error, call_id, cancellation_record=None):
+    """Only provider execution outcomes count; transport failures do not."""
+    if isinstance(error, subprocess.CalledProcessError):
+        return True
+    if type(error).__name__ in ('FunctionTimeoutError', 'InputCancellation'):
+        return True
+    if recorded_supervisor_timeout(error):
+        return True
+    if (type(error).__name__ == 'RemoteError'
+            and str(error) == 'Function call was cancelled by user or a failure.'):
+        workers = (cancellation_record or {}).get('workers', {})
+        return any(item.get('call_id') == call_id and item.get('state') == 'cancellation_requested'
+                   for item in workers.values())
+    return False
+
+
+def reconcile_recovery_group(rows, files, parent_group, archived_files, provider_state):
+    """Admit unchanged scientific work after an infrastructure-only failed attempt.
+
+    The previous attempt may have moved the original partial files before it
+    failed. Check every original byte at its live or preserved location. Neither
+    newly completed work nor new answers may silently enter this retry.
+    """
+    current = classify(rows, files, provider_state)
+    for field in ('completed', 'missing'):
+        if current[field] != parent_group[field]:
+            raise ValueError('Recovery changed scientific frontier: ' + field)
+    expected_archived_names = set()
+    for item in parent_group['interrupted']:
+        identity = item['identity']
+        validate_identity(identity)
+        manifest_name = identity + '/archive_manifest.json'
+        manifest_raw = archived_files.get(manifest_name)
+        if manifest_raw is not None:
+            if json.loads(manifest_raw) != item:
+                raise ValueError('Preserved archive manifest differs from original partials')
+            expected_archived_names.add(manifest_name)
+        for name, digest in item['files'].items():
+            archive_name = identity + '/' + name
+            locations = [data for data in (files.get(name), archived_files.get(archive_name))
+                         if data is not None]
+            if not locations or any(sha(data) != digest for data in locations):
+                raise ValueError('Original interrupted evidence missing or changed: ' + name)
+            if archive_name in archived_files:
+                if manifest_raw is None:
+                    raise ValueError('Archived bytes lack their original archive manifest')
+                expected_archived_names.add(archive_name)
+    if set(archived_files) != expected_archived_names:
+        raise ValueError('Unexpected preserved archive artifact')
+    # An infrastructure failure before evaluation cannot introduce new partials.
+    allowed = {name: digest for item in parent_group['interrupted'] for name, digest in item['files'].items()}
+    for item in current['interrupted']:
+        if any(allowed.get(name) != digest for name, digest in item['files'].items()):
+            raise ValueError('Recovery contains newly generated or changed partial artifacts')
+    return current, {name: sha(data) for name, data in sorted(archived_files.items())}
+
+
+def verify_recovery_archives(root, manifest, key):
+    """Recheck the preserved partials inside the new worker before any mutation."""
+    verification = manifest.get('prior_archive_verification')
+    if verification is None:
+        return
+    root = Path(root)
+    record = verification[key]
+    prefix = Path(record['prefix'])
+    if prefix.is_absolute() or '..' in prefix.parts or prefix.parts[:1] != ('preserved_attempts',):
+        raise ValueError('Unsafe preserved archive prefix')
+    for name, digest in record['files'].items():
+        relative = Path(name)
+        if relative.is_absolute() or '..' in relative.parts:
+            raise ValueError('Unsafe preserved archive filename')
+        path = root / prefix / relative
+        if not path.is_file() or sha(path.read_bytes()) != digest:
+            raise ValueError('Preserved archive changed since recovery admission: ' + name)

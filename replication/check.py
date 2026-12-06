@@ -9,12 +9,11 @@ def main():
  import modal
  ledger=json.loads((ROOT/'replication_evidence/gpu_launch_01.json').read_text())
  phase='original'
- continuation_path=ROOT/'replication_evidence/gpu_continuation_02.json'
- if continuation_path.exists():
+ for continuation_path in sorted((ROOT/'replication_evidence').glob('gpu_continuation_*.json')):
   continuation=json.loads(continuation_path.read_text())
   # Keep original launch evidence immutable; follow only the new recorded IDs.
   ledger=dict(ledger,submissions={**ledger['submissions'],**continuation.get('submissions',{})})
-  phase='continuation_02'
+  phase=continuation.get('attempt_label',continuation_path.stem.removeprefix('gpu_'))
  volume=modal.Volume.from_name('qwen-two-seed-results-20261206',create_if_missing=False)
  report={'checked_at':time.time(),'execution_phase':phase,'workers':{}}
  previous_path=ROOT/'replication_evidence/latest_progress.json'

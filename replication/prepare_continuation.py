@@ -7,7 +7,8 @@ import time
 from decimal import Decimal
 from pathlib import Path
 
-from replication.continuation_admission import classify, quote, recorded_supervisor_timeout
+from replication.continuation_admission import (classify, quote, recorded_supervisor_timeout,
+    reconcile_recovery_group, verified_terminal_error)
 from replication.protocol import atomic_json, inventory
 from replication.execution_spec import EXECUTION_SPEC, EXECUTION_SECONDS
 
@@ -33,12 +34,160 @@ def revise_manifest(parent_raw, proposal, parent_path):
     return revised
 
 
+def verify_recovery_terminal_states(manifest):
+    """At launch, recheck the exact failed calls and cancellation evidence."""
+    import modal
+    ledger_raw = Path(manifest['recovery_parent_ledger_path']).read_bytes()
+    if hashlib.sha256(ledger_raw).hexdigest() != manifest['recovery_parent_ledger_sha256']:
+        raise ValueError('Previous continuation ledger changed')
+    cancellation_raw = Path(manifest['cancellation_record_path']).read_bytes()
+    if hashlib.sha256(cancellation_raw).hexdigest() != manifest['cancellation_record_sha256']:
+        raise ValueError('Cancellation evidence changed')
+    ledger = json.loads(ledger_raw); cancellation = json.loads(cancellation_raw)
+    if set(ledger['submissions']) != set(manifest['provider_states']):
+        raise ValueError('Recovery provider scope mismatch')
+    for key, submission in ledger['submissions'].items():
+        call_id = submission.get('call_id')
+        if not call_id or manifest['provider_states'][key]['call_id'] != call_id:
+            raise ValueError('Recovery provider call identity mismatch')
+        try:
+            modal.FunctionCall.from_id(call_id).get(timeout=0)
+        except BaseException as error:
+            if not verified_terminal_error(error, call_id, cancellation):
+                raise ValueError('Previous worker not verifiably terminal: '+key+' '+repr(error)) from error
+    return True
+
+
+def prepare_recovery(args):
+    """Read-only cloud admission of a failed continuation; never creates jobs."""
+    import modal
+    from replication.execution_spec import validate_frozen_scope
+    attempt = args.attempt_label
+    if not attempt.replace('_', '').isalnum() or attempt == 'continuation_02':
+        raise ValueError('A recovery needs a fresh attempt label')
+    destination = args.manifest_output.resolve()
+    if destination.exists():
+        raise ValueError('Recovery manifest already exists; never overwrite frozen evidence')
+    ledger_path = args.recover_from_ledger.resolve()
+    parent_path = args.parent_manifest.resolve()
+    ledger_raw = ledger_path.read_bytes(); ledger = json.loads(ledger_raw)
+    parent_raw = parent_path.read_bytes(); parent = json.loads(parent_raw)
+    if ledger['manifest_sha256'] != hashlib.sha256(parent_raw).hexdigest():
+        raise ValueError('Recovery parent differs from the failed launch manifest')
+    if parent['status'] != 'frozen_pending_approval':
+        raise ValueError('Parent manifest is not frozen')
+    if set(ledger['submissions']) != set(parent['groups']):
+        raise ValueError('Prior submission scope differs from frozen groups')
+    original_raw = (E/'gpu_launch_01.json').read_bytes(); original = json.loads(original_raw)
+    if hashlib.sha256(original_raw).hexdigest() != parent['original_ledger_sha256']:
+        raise ValueError('Original launch ledger changed')
+    cancellation_raw = args.cancellation_record.read_bytes()
+    cancellation = json.loads(cancellation_raw)
+    states = {}
+    for key, submission in ledger['submissions'].items():
+        call_id = submission.get('call_id')
+        if not call_id:
+            raise ValueError('Ambiguous previous submission cannot be repeated: '+key)
+        try:
+            modal.FunctionCall.from_id(call_id).get(timeout=0)
+            states[key] = {'state':'complete', 'call_id':call_id}
+        except BaseException as error:
+            if not verified_terminal_error(error, call_id, cancellation):
+                raise ValueError('Previous worker not verifiably terminal: '+key+' '+repr(error)) from error
+            states[key] = {'state':'failed', 'call_id':call_id, 'error':repr(error)}
+    volume = modal.Volume.from_name('qwen-two-seed-results-20261206', create_if_missing=False)
+    prefix = 'qwen-two-seed-20261206/receipts/'
+    names = {Path(entry.path).name for entry in volume.iterdir(prefix)}
+    previous_attempt = parent.get('attempt_label', 'continuation_02')
+    archive_prefix = 'preserved_attempts/'+previous_attempt
+    snapshot = E/(attempt+'_receipt_snapshot')
+    snapshot.mkdir(exist_ok=True)
+    groups = {}; archive_verification = {}
+    def retain(relative, data):
+        path = snapshot/relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if path.exists():
+            if path.read_bytes() != data:
+                raise ValueError('Recovery snapshot changed; reconcile before continuing')
+        else:
+            with path.open('xb') as handle: handle.write(data)
+    for key, parent_group in parent['groups'].items():
+        calibration, seed = key.rsplit('_', 1)
+        rows = [r for r in inventory() if r['calibration']==calibration and r['seed']==int(seed)]
+        files = {}
+        for row in rows:
+            identity = row['identity']; complete = identity+'.complete.json'
+            selected = [complete] if complete in names else sorted(n for n in names if n.startswith(identity+'.'))
+            for name in selected:
+                data = b''.join(volume.read_file(prefix+name)); retain(name, data); files[name] = data
+        archived = {}
+        for item in parent_group['interrupted']:
+            identity = item['identity']
+            folder = prefix+archive_prefix+'/'+identity
+            try:
+                archive_names = [Path(entry.path).name for entry in volume.iterdir(folder)]
+            except (modal.exception.NotFoundError, FileNotFoundError):
+                archive_names = []
+            for name in archive_names:
+                relative = identity+'/'+name
+                data = b''.join(volume.read_file(folder+'/'+name))
+                retain(archive_prefix+'/'+relative, data); archived[relative] = data
+        group, checked_archives = reconcile_recovery_group(rows, files, parent_group, archived, states[key]['state'])
+        groups[key] = group
+        archive_verification[key] = {'prefix':archive_prefix, 'files':checked_archives}
+    rates = json.loads(subprocess.check_output([
+        '/Users/tausifiqbal/Library/Python/3.13/bin/modal', 'billing', 'rates', '--json'], text=True))
+    grading = []
+    for path in E.glob('*.json'):
+        try: value = json.loads(path.read_text())
+        except (ValueError, OSError): continue
+        if isinstance(value, dict) and value.get('bundle_sha256') and value.get('cache_sha256') and 'reserved_usd' in value:
+            grading.append(value)
+    if len(grading)>39: raise ValueError('Unexpected extra grading attempts')
+    pricing = quote(rates, original, sum((Decimal(x['reserved_usd']) for x in grading), Decimal(0)), 39-len(grading))
+    # This reservation was already submitted: retain its full amount regardless
+    # of short actual runtime. It is separate from the new attempt reservation.
+    previous_reserved = Decimal(ledger['reserved_usd'])
+    pricing['prior_continuation_reservations_usd'] = str(previous_reserved)
+    pricing['prior_permanent_reservations_usd'] = str(Decimal(pricing['prior_permanent_reservations_usd'])+previous_reserved)
+    pricing['total_envelope_usd'] = str(Decimal(pricing['total_envelope_usd'])+previous_reserved)
+    pricing['within_original_cap'] = Decimal(pricing['total_envelope_usd']) <= Decimal(original['approved_cap_usd'])
+    result = dict(pricing, status='frozen_pending_approval', attempt_label=attempt,
+        prepared_at=time.time(), rates=rates,
+        original_ledger_sha256=parent['original_ledger_sha256'], source_archive_sha256=parent['source_archive_sha256'],
+        original_app_id=parent['original_app_id'], execution_spec=dict(EXECUTION_SPEC),
+        group_runtime_seconds={key:EXECUTION_SECONDS for key in groups}, provider_states=states, groups=groups,
+        pending_evaluations=sum(len(group['missing']) for group in groups.values()),
+        parent_manifest_path=str(parent_path), parent_manifest_sha256=hashlib.sha256(parent_raw).hexdigest(),
+        recovery_parent_ledger_path=str(ledger_path), recovery_parent_ledger_sha256=hashlib.sha256(ledger_raw).hexdigest(),
+        cancellation_record_path=str(args.cancellation_record.resolve()), cancellation_record_sha256=hashlib.sha256(cancellation_raw).hexdigest(),
+        prior_archive_verification=archive_verification,
+        recovery_reason='Infrastructure-only failure before any new answers; preserve all prior artifacts and reservations.',
+        calibration_rerun=False, image_build=False, retries=0, max_containers=6,
+        cpu=[4,4], memory_mib=[131072,131072], gpu='A100-80GB', startup_seconds=EXECUTION_SPEC['startup_seconds'],
+        prior_permanent_reservations_unchanged=True, new_paid_launch=False)
+    validate_frozen_scope(result)
+    with destination.open('x') as handle: json.dump(result, handle, indent=2)
+    print(json.dumps({'manifest':str(destination),'pending_evaluations':result['pending_evaluations'],
+                      'prior_archive_file_count':sum(len(x['files']) for x in archive_verification.values()),
+                      'new_gpu_reservation_usd':result['new_gpu_reservation_usd'], 'new_paid_launch':False}, indent=2))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--freeze-after-stop', action='store_true')
+    parser.add_argument('--recover-from-ledger', type=Path)
+    parser.add_argument('--parent-manifest', type=Path)
+    parser.add_argument('--attempt-label', default='continuation_03')
+    parser.add_argument('--cancellation-record', type=Path, default=E/'continuation_02_failure_stop.json')
     parser.add_argument('--revise-frozen-manifest', type=Path)
     parser.add_argument('--manifest-output', type=Path, default=E/'continuation_02_manifest_v2.json')
     args = parser.parse_args()
+    if args.recover_from_ledger:
+        if args.freeze_after_stop or args.revise_frozen_manifest or not args.parent_manifest:
+            raise ValueError('Recovery requires only a prior ledger and parent manifest')
+        prepare_recovery(args)
+        return
     original_bytes = (E/'gpu_launch_01.json').read_bytes()
     original = json.loads(original_bytes)
     rates = json.loads(subprocess.check_output([
