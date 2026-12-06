@@ -40,6 +40,8 @@ def classify(rows, files, provider_state):
         partial = {name: sha(data) for name, data in files.items()
                    if name.startswith(identity + '.')}
         if partial:
+            if sum(len(files[name]) for name in partial) > 64*1024**2:
+                raise ValueError('Partial archive exceeds per-group storage allowance')
             allowed = {identity + suffix for suffix in
                        ('.started.json', '.status.json', '.masks.json', '.log')}
             if set(partial) - allowed:
