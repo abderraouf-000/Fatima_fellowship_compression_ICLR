@@ -4,6 +4,8 @@ from decimal import Decimal
 from pathlib import Path
 from replication.protocol import atomic_json
 from replication.continuation_admission import quote, recorded_supervisor_timeout
+from replication.execution_spec import (EXECUTION_SPEC, EXECUTION_SECONDS, OVERLAY_PATHS,
+    validate_execution_spec, validate_frozen_scope, pending_identities)
 
 ROOT=Path(__file__).resolve().parents[1];E=ROOT/'replication_evidence'
 
@@ -26,27 +28,61 @@ def restore_source(original, expected_archive_sha):
     return destination
 
 
+def validate_authorization(value, manifest_sha256, manifest):
+    if value.get('mode')!='uncapped_scoped' or value.get('scope')!='finish_remaining_24_frequency_evaluations':
+        raise ValueError('Missing scoped user authorization')
+    if value.get('manifest_sha256')!=manifest_sha256:
+        raise ValueError('Authorization belongs to another manifest')
+    if value.get('pending_identities')!=pending_identities(manifest):
+        raise ValueError('Authorization scope differs from exact pending identities')
+    if value.get('approve_interrupted') is not True:
+        raise ValueError('Interrupted benchmarks are not authorized')
+    if 'total_cap_usd' in value and value['total_cap_usd'] is not None:
+        raise ValueError('Do not represent uncapped authorization as a fabricated monetary cap')
+    return value
+
+
+def validate_revision(manifest):
+    parent_raw=Path(manifest['parent_manifest_path']).read_bytes()
+    if hashlib.sha256(parent_raw).hexdigest()!=manifest['parent_manifest_sha256']:
+        raise ValueError('Original frozen frontier changed')
+    parent=json.loads(parent_raw)
+    for field in ('groups','provider_states','pending_evaluations','original_ledger_sha256','source_archive_sha256'):
+        if manifest[field]!=parent[field]:
+            raise ValueError('Continuation revision changed scientific frontier: '+field)
+
+
+def reserve_attempt(path, record):
+    """An ambiguous or completed submission is never silently repeated."""
+    with Path(path).open('x') as handle:
+        json.dump(record, handle, indent=2)
+
+
 def main():
     p=argparse.ArgumentParser();p.add_argument('--launch',action='store_true')
-    p.add_argument('--approved-total-cap-usd',type=Decimal);p.add_argument('--approve-interrupted',action='store_true')
-    a=p.parse_args();manifest_path=E/'continuation_02_manifest.json'
+    p.add_argument('--manifest',type=Path,default=E/'continuation_02_manifest_v2.json')
+    p.add_argument('--authorization-file',type=Path,default=E/'continuation_authorization_02.json')
+    p.add_argument('--authorization-mode',choices=['uncapped_scoped'])
+    p.add_argument('--approve-interrupted',action='store_true')
+    a=p.parse_args();manifest_path=a.manifest.resolve()
+    ledger=E/'gpu_continuation_02.json'
+    if a.launch and ledger.exists():
+        raise ValueError('Continuation already has a launch record; reconcile instead of repeating')
     manifest_raw=manifest_path.read_bytes();manifest=json.loads(manifest_raw)
+    manifest_sha256=hashlib.sha256(manifest_raw).hexdigest()
     original_raw=(E/'gpu_launch_01.json').read_bytes();original=json.loads(original_raw)
     if hashlib.sha256(original_raw).hexdigest()!=manifest['original_ledger_sha256']:
         raise ValueError('Original launch evidence changed')
     if manifest['status']!='frozen_pending_approval':raise ValueError('No frozen terminal-state admission')
-    expected_limits={key:(5400 if key in ('codealpaca_1005','codealpaca_1006','tulu_math_1005') else 9000)
-                     for key in original['submissions']}
+    validate_revision(manifest)
+    validate_frozen_scope(manifest)
+    validate_execution_spec(manifest.get('execution_spec'))
+    expected_limits={key:EXECUTION_SECONDS for key in original['submissions']}
     if manifest['group_runtime_seconds']!=expected_limits or set(manifest['groups'])!=set(expected_limits):
-        raise ValueError('Worker scope or lifetime changed from the priced proposal')
-    pending=sum(len(group['missing']) for group in manifest['groups'].values())
-    if pending!=manifest['pending_evaluations']:raise ValueError('Pending count mismatch')
-    if not pending:
-        print('All evaluations are complete; no continuation is needed.')
-        return
+        raise ValueError('Worker scope or lifetime changed from the tested specification')
     interrupted=any(g['interrupted'] for g in manifest['groups'].values())
     if a.launch and interrupted and not a.approve_interrupted:
-        raise ValueError('Explicit interrupted-operation approval required')
+        raise ValueError('Explicit interrupted-operation authorization flag required')
     rates=json.loads(subprocess.check_output(['/Users/tausifiqbal/Library/Python/3.13/bin/modal','billing','rates','--json'],text=True))
     attempts=[]
     for path in E.glob('*.json'):
@@ -54,21 +90,25 @@ def main():
         except (ValueError,OSError):continue
         if isinstance(v,dict) and v.get('bundle_sha256') and v.get('cache_sha256') and 'reserved_usd' in v:attempts.append(v)
     if len(attempts)>39:raise ValueError('Unexpected grading attempt count')
-    pricing=quote(rates,original,sum((Decimal(x['reserved_usd']) for x in attempts),Decimal(0)),39-len(attempts))
+    pricing=quote(rates,original,sum((Decimal(x['reserved_usd']) for x in attempts),Decimal(0)),39-len(attempts),groups=len(manifest['groups']))
     restored=restore_source(original,manifest['source_archive_sha256'])
     source=dict(original['source'])
-    for name in ('continuation_admission.py','continuation_runtime.py','modal_continuation.py'):
-        path='replication/'+name;source[path]=hashlib.sha256((ROOT/path).read_bytes()).hexdigest()
+    for path in OVERLAY_PATHS:
+        source[path]=hashlib.sha256((ROOT/path).read_bytes()).hexdigest()
     print(json.dumps({'pricing':pricing,'pending_evaluations':manifest['pending_evaluations'],
-                      'interrupted_requires_approval':interrupted,'launch':a.launch},indent=2),flush=True)
+                      'authorization_mode':a.authorization_mode,'launch':a.launch},indent=2),flush=True)
     if not a.launch:return
+    if a.authorization_mode!='uncapped_scoped':raise ValueError('Explicit scoped authorization mode required')
+    authorization_raw=a.authorization_file.read_bytes()
+    user_authorization=validate_authorization(json.loads(authorization_raw),manifest_sha256,manifest)
     preflight_raw=(E/'continuation_preflight.json').read_bytes();preflight=json.loads(preflight_raw)
     if preflight.get('status')!='passed':raise ValueError('Continuation preflight did not pass')
+    validate_execution_spec(preflight.get('execution_spec'))
+    required=set(OVERLAY_PATHS)|{'replication/launch_continuation.py','replication/prepare_continuation.py'}
+    if not required.issubset(preflight['source']):raise ValueError('Preflight does not cover all execution source')
     for name,digest in preflight['source'].items():
         if hashlib.sha256((ROOT/name).read_bytes()).hexdigest()!=digest:
             raise ValueError('Continuation source changed since tests: '+name)
-    if a.approved_total_cap_usd is None or a.approved_total_cap_usd<Decimal(pricing['total_envelope_usd']):
-        raise ValueError('Approved cap does not cover the entire continuation and remaining grading/storage')
     import modal
     for key,attempt in original['submissions'].items():
         try:modal.FunctionCall.from_id(attempt['call_id']).get(timeout=0)
@@ -76,26 +116,26 @@ def main():
         except Exception as error:
             if type(error).__name__ not in ('FunctionTimeoutError','CalledProcessError') and not recorded_supervisor_timeout(error):raise
     record={'status':'reserved_before_submit','reserved_at':time.time(),
-            'approved_total_cap_usd':str(a.approved_total_cap_usd),'pricing':pricing,
-            'reserved_usd':pricing['new_gpu_reservation_usd'],'manifest_sha256':hashlib.sha256(manifest_raw).hexdigest(),
-            'source':source,'approve_interrupted':a.approve_interrupted,'submissions':{},
+            'authorization_mode':'uncapped_scoped','authorization':user_authorization,
+            'authorization_sha256':hashlib.sha256(authorization_raw).hexdigest(),
+            'pricing':pricing,'execution_spec':dict(EXECUTION_SPEC),
+            'reserved_usd':pricing['new_gpu_reservation_usd'],'manifest_sha256':manifest_sha256,
+            'manifest_path':str(manifest_path),'source':source,'approve_interrupted':a.approve_interrupted,'submissions':{},
             'preflight_sha256':hashlib.sha256(preflight_raw).hexdigest(),
             'prior_permanent_reservations_unchanged':True,
-            'ancillary_hold_reallocation':'Only unspent contingency is reassigned; all prior submitted reservations and storage/grading needs remain counted.'}
-    ledger=E/'gpu_continuation_02.json'
-    with ledger.open('x') as handle:json.dump(record,handle,indent=2)
+            'accounting_policy':'All prior submitted reservations remain counted; reported charges are separate from reservations.'}
+    reserve_attempt(ledger,record)
     try:
         from replication.modal_continuation import build_deployment
         app,functions=build_deployment(restored,manifest_path,source)
         with app.run(detach=True):
             record['app_id']=app.app_id;atomic_json(ledger,record)
             for key,group in manifest['groups'].items():
-                if not group['missing']:continue
                 seconds=manifest['group_runtime_seconds'][key]
                 authorization=dict(status='reserved_before_submit',group=key,max_seconds=seconds,source=source,
-                                   manifest_sha256=record['manifest_sha256'],approve_interrupted=a.approve_interrupted,
-                                   absolute_stop_at=record['reserved_at']+60+seconds)
-                record['submissions'][key]={'status':'submitting'};atomic_json(ledger,record)
+                                   execution_spec=dict(EXECUTION_SPEC),manifest_sha256=manifest_sha256,
+                                   approve_interrupted=a.approve_interrupted)
+                record['submissions'][key]={'status':'submitting','submitting_at':time.time()};atomic_json(ledger,record)
                 call=functions[seconds].spawn(key,authorization)
                 record['submissions'][key]={'status':'submitted','call_id':call.object_id,'submitted_at':time.time()}
                 atomic_json(ledger,record);print(json.dumps({'group':key,'call_id':call.object_id}),flush=True)

@@ -73,7 +73,9 @@ class ContinuationAdmissionTests(unittest.TestCase):
         old={'preparation_reserved_usd':'9.75','pricing':{'compute_ceiling_usd':'144.4184'},'approved_cap_usd':'230'}
         p=quote(rates,old,'13.95',12)
         self.assertFalse(p['within_original_cap']);self.assertFalse(p['original_ledger_modified'])
-        self.assertLess(float(p['total_envelope_usd']),250)
+        self.assertEqual(p['future_grading_hold_usd'],'3.12')
+        self.assertEqual(p['execution_spec']['execution_seconds'],14400)
+        self.assertGreater(float(p['total_envelope_usd']),250)
 
     def test_deployment_bounds_without_cloud_calls(self):
         from unittest.mock import MagicMock,patch
@@ -89,12 +91,14 @@ class ContinuationAdmissionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp,patch.dict('sys.modules',{'modal':sdk}):
             manifest=Path(tmp)/'manifest.json';manifest.write_text('{}')
             returned,functions=build_deployment(tmp,manifest,source)
-        self.assertIs(returned,app);self.assertEqual(set(functions),{5400,9000})
+        self.assertIs(returned,app);self.assertEqual(set(functions),{14400})
         for call in app.function.call_args_list:
             settings=call.kwargs
             self.assertEqual(settings['cpu'],(4,4));self.assertEqual(settings['memory'],(131072,131072))
-            self.assertEqual(settings['retries'],0);self.assertEqual(settings['max_containers'],3)
-            self.assertEqual(settings['startup_timeout'],60);self.assertEqual(settings['secrets'],[])
+            self.assertEqual(settings['retries'],0);self.assertEqual(settings['max_containers'],6)
+            self.assertEqual(settings['startup_timeout'],600)
+            self.assertEqual(settings['timeout'],14400)
+            self.assertEqual(settings['scaledown_window'],2);self.assertEqual(settings['secrets'],[])
         app.run.assert_not_called()
         for call in sdk.Volume.from_name.call_args_list:self.assertFalse(call.kwargs['create_if_missing'])
         for call in image.add_local_file.call_args_list:self.assertFalse(call.kwargs['copy'])

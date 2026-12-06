@@ -9,14 +9,35 @@ from pathlib import Path
 
 from replication.continuation_admission import classify, quote, recorded_supervisor_timeout
 from replication.protocol import atomic_json, inventory
+from replication.execution_spec import EXECUTION_SPEC, EXECUTION_SECONDS
 
 ROOT = Path(__file__).resolve().parents[1]
 E = ROOT/'replication_evidence'
 
 
+def revise_manifest(parent_raw, proposal, parent_path):
+    """Revise operational limits only; the original terminal snapshot is immutable."""
+    parent=json.loads(parent_raw)
+    if parent.get('status')!='frozen_pending_approval':
+        raise ValueError('Parent is not a frozen terminal-state manifest')
+    for field in ('original_ledger_sha256','source_archive_sha256'):
+        if proposal[field]!=parent[field]:
+            raise ValueError('Revision changes original evidence: '+field)
+    from replication.execution_spec import validate_frozen_scope
+    revised=dict(proposal, status='frozen_pending_approval',
+                 provider_states=parent['provider_states'], groups=parent['groups'],
+                 pending_evaluations=parent['pending_evaluations'],
+                 parent_manifest_sha256=hashlib.sha256(parent_raw).hexdigest(),
+                 parent_manifest_path=str(parent_path))
+    validate_frozen_scope(revised)
+    return revised
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--freeze-after-stop', action='store_true')
+    parser.add_argument('--revise-frozen-manifest', type=Path)
+    parser.add_argument('--manifest-output', type=Path, default=E/'continuation_02_manifest_v2.json')
     args = parser.parse_args()
     original_bytes = (E/'gpu_launch_01.json').read_bytes()
     original = json.loads(original_bytes)
@@ -36,15 +57,23 @@ def main():
     proposal = quote(rates, original, prior, 39-len(attempts))
     proposal.update(prepared_at=time.time(), rates=rates, original_ledger_sha256=hashlib.sha256(original_bytes).hexdigest(),
                     original_app_id=original['app_id'], source_archive_sha256='a5676c28aa193f976aeb39a4cbda7577a9f014c4df073729b24ac9d4c2332c81',
-                    startup_seconds=60, cpu=[4,4], memory_mib=[131072,131072], gpu='A100-80GB',
+                    execution_spec=dict(EXECUTION_SPEC), startup_seconds=EXECUTION_SPEC['startup_seconds'], cpu=[4,4], memory_mib=[131072,131072], gpu='A100-80GB',
                     retries=0, calibration_rerun=False, image_build=False, max_containers=6,
-                    group_runtime_seconds={key: (5400 if key in ('codealpaca_1005','codealpaca_1006','tulu_math_1005') else 9000)
-                                           for key in original['submissions']},
+                    group_runtime_seconds={key: EXECUTION_SECONDS for key in original['submissions']},
                     status='proposal_only_not_launchable',
                     runtime_uncertainty='Measured first-method times inform bounds; completion is not guaranteed.',
-                    approval_needed='A revised total cap and explicit reconciliation of any interrupted operations; no new paid action taken.')
-    atomic_json(E/'continuation_02_proposal.json', proposal)
+                    approval_needed='Scoped user authorization and hash-bound preflight required; no new paid action taken.')
+    atomic_json(E/'continuation_02_proposal_v2.json', proposal)
     print(json.dumps(proposal, indent=2), flush=True)
+    if args.revise_frozen_manifest:
+        if args.freeze_after_stop:
+            raise ValueError('Choose revision or a new terminal snapshot, not both')
+        parent_path=args.revise_frozen_manifest.resolve()
+        revised=revise_manifest(parent_path.read_bytes(), proposal, parent_path)
+        with args.manifest_output.open('x') as handle:
+            json.dump(revised, handle, indent=2)
+        print('Frozen continuation revision: '+str(args.manifest_output), flush=True)
+        return
     if not args.freeze_after_stop:
         return
     import modal
@@ -88,7 +117,7 @@ def main():
         groups[key] = classify(rows, files, states[key]['state'])
     proposal.update(status='frozen_pending_approval', provider_states=states, groups=groups,
                     pending_evaluations=sum(len(x['missing']) for x in groups.values()))
-    with (E/'continuation_02_manifest.json').open('x') as handle:
+    with args.manifest_output.open('x') as handle:
         json.dump(proposal, handle, indent=2)
 
 

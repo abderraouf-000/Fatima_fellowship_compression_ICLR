@@ -9,6 +9,26 @@ from replication.continuation_admission import archive_interrupted, classify
 from replication.protocol import inventory
 
 
+def preserve_incomplete_checkpoint_publications(cache_root, identities, terminal_state):
+    """Only after terminal admission: archive incomplete writes, retain valid batches."""
+    if terminal_state not in ('complete','failed'):
+        raise ValueError('Cannot reconcile checkpoints of an active worker')
+    cache_root=Path(cache_root)
+    for identity in identities:
+        from replication.continuation_admission import validate_identity
+        validate_identity(identity)
+        folder=cache_root/identity
+        pending=sorted(list(folder.glob('*.publish.lock'))+list(folder.glob('.batch-*.tmp')))
+        if not pending:continue
+        destination=cache_root/'preserved_incomplete_publications'/'continuation_02'/identity
+        destination.mkdir(parents=True,exist_ok=False)
+        hashes={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in pending}
+        (destination/'manifest.json').write_text(json.dumps(hashes,indent=2))
+        for path in pending:path.rename(destination/path.name)
+        if any(hashlib.sha256((destination/name).read_bytes()).hexdigest()!=digest for name,digest in hashes.items()):
+            raise ValueError('Checkpoint publication archive mismatch')
+
+
 def admit_and_archive(manifest, key, root, approved_interrupted):
     root = Path(root)
     group = manifest['groups'][key]
@@ -45,6 +65,12 @@ def main():
     if manifest['status']!='frozen_pending_approval':raise ValueError('Unfrozen continuation')
     root=Path('/outputs/qwen-two-seed-20261206/receipts')
     admit_and_archive(manifest,a.group,root,a.approve_interrupted)
+    checkpoint_root=os.environ.get('QWEN_BATCH_CHECKPOINT_ROOT')
+    if not checkpoint_root:raise ValueError('Continuation requires durable batch checkpoints')
+    preserve_incomplete_checkpoint_publications(checkpoint_root,manifest['groups'][a.group]['missing'],
+                                              manifest['provider_states'][a.group]['state'])
+    import modal
+    modal.Volume.from_name('qwen-two-seed-results-20261206',create_if_missing=False).commit()
     calibration,seed=a.group.rsplit('_',1)
     from replication.supervisor import run_group
     run_group(calibration,int(seed),a.deadline,root)

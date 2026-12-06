@@ -13,7 +13,7 @@ import time
 from replication.protocol import MODEL_REVISION, atomic_json, claim, inventory
 
 
-def install_evaluation_capture(root, identity, config_loader=None, before_eval=None):
+def install_evaluation_capture(root, identity, config_loader=None, before_eval=None, checkpoint_factory=None):
     from lm_eval import evaluator
     original=evaluator.simple_evaluate
     def capture(*args, **kwargs):
@@ -36,11 +36,44 @@ def install_evaluation_capture(root, identity, config_loader=None, before_eval=N
         kwargs['log_samples']=True
         if any(t in ('humaneval','mbpp') for t in names):
             kwargs['predict_only']=True
-        result=original(*args,**kwargs)
+        checkpoint=checkpoint_factory(names, originals, kwargs.get('model')) if checkpoint_factory else None
+        try:
+            result=original(*args,**kwargs)
+        finally:
+            if checkpoint is not None:checkpoint.restore()
+        if checkpoint is not None:
+            result['replication_batch_checkpoint']={'saved_batches':checkpoint.misses,'replayed_batches':checkpoint.hits}
         result['replication_original_configs']=originals
         atomic_json(root/(identity+'.samples.json'),result)
         return result
     evaluator.simple_evaluate=capture
+
+
+def generation_checkpoint(root, identity, masks, names, originals, model, commit):
+    """Wrap only the pinned causal greedy boundary; do not regroup requests."""
+    if names == ['mathqa']:return None
+    if len(names)!=1:raise ValueError('Checkpoint requires one frozen task')
+    import inspect
+    import importlib.metadata
+    import platform
+    from lm_eval.models.huggingface import HFLM
+    from replication.batch_checkpoint import install_batch_checkpoint
+    from replication.protocol import digest
+    from replication.grade_saved import normalized
+    if not isinstance(model,HFLM) or model.batch_size != 8:
+        raise ValueError('Checkpoint requires the original HFLM batch-eight path')
+    if len(masks)!=48 or any(len(v)!=64 for v in masks.values()):
+        raise ValueError('Incomplete checkpoint mask binding')
+    runtime={name:importlib.metadata.version(name) for name in ('torch','transformers','lm_eval')}
+    runtime.update(python=platform.python_version(),dtype=str(model.model.dtype),
+                   pad_token_id=model.tokenizer.pad_token_id,eot_token_id=model.eot_token_id,
+                   generation_config=model.model.generation_config.to_dict(),
+                   source={str(Path(path).name):hashlib.sha256(Path(path).read_bytes()).hexdigest()
+                           for path in (inspect.getfile(HFLM),__file__,inspect.getfile(install_batch_checkpoint))})
+    binding={'identity':identity,'model_revision':MODEL_REVISION,
+             'mask_sha256':digest(masks),'protocol_sha256':digest(normalized(originals)),
+             'runtime_sha256':digest(runtime)}
+    return install_batch_checkpoint(HFLM,root,lambda:binding,commit)
 
 
 def run(identity, receipt_root, deadline):
@@ -80,7 +113,14 @@ def run(identity, receipt_root, deadline):
         def verify_masks():
             if record['kind']=='evaluation' and (len(masks)!=48 or any(len(v)!=64 for v in masks.values())):
                 raise ValueError('Expected 48 layers each with 64 masked experts before evaluation')
-        install_evaluation_capture(root,identity,before_eval=verify_masks)
+        checkpoint_factory=None
+        checkpoint_root=os.environ.get('QWEN_BATCH_CHECKPOINT_ROOT')
+        if checkpoint_root:
+            import modal
+            volume=modal.Volume.from_name('qwen-two-seed-results-20261206',create_if_missing=False)
+            checkpoint_factory=lambda names,originals,model:generation_checkpoint(
+                checkpoint_root,identity,masks,names,originals,model,volume.commit)
+        install_evaluation_capture(root,identity,before_eval=verify_masks,checkpoint_factory=checkpoint_factory)
         from src.adapters.QwenMoEAdapter import QwenMoEAdapter
         original_replace=QwenMoEAdapter.replace_router
         def recorded_replace(adapter,experts,layer):

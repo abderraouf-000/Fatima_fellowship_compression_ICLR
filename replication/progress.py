@@ -1,5 +1,6 @@
 """Read-only progress extraction from upstream logs; no monitoring automation."""
 import re
+import json
 
 
 def summarize(text, elapsed_seconds):
@@ -24,4 +25,10 @@ def summarize(text, elapsed_seconds):
             eta=0
             for part in match.group(1).split(':'):eta=eta*60+int(part)
         result={'stage':'evaluation','request_type':kind,'completed_requests':int(completed),'total_requests':int(total),'eta_seconds':eta,'eta_scope':'current benchmark generation/scoring only; excludes remaining benchmarks and isolated coding grading'}
+    checkpoints=re.findall(r'QWEN_BATCH_CHECKPOINT=(\{[^\r\n]+\})',text)
+    if checkpoints:
+        checkpoint=json.loads(checkpoints[-1])
+        result['durable_answers']=checkpoint['durable_rows_this_process']
+        result['saved_batches']=checkpoint['saved_batches']
+        result['replayed_batches']=checkpoint['replayed_batches']
     return result

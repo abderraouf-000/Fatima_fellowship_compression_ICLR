@@ -63,23 +63,26 @@ def classify(rows, files, provider_state):
             'requires_explicit_interrupted_approval': bool(interrupted)}
 
 
-def quote(rates, old_ledger, past_grading, remaining_graders):
-    """Keep all submitted reservations; allocate only the unused ancillary hold."""
+def quote(rates, old_ledger, past_grading, remaining_graders, groups=6):
+    """Keep submitted reservations and price the exact execution specification."""
+    from replication.execution_spec import (compute_gpu_reservation,
+        GRADER_TIMEOUT_SECONDS, GRADER_RESERVATION_USD, EXECUTION_SPEC)
     d = Decimal
-    if (d(rates['cpu_hour_cost_sandbox'])+4*d(rates['mem_gib_hour_cost_sandbox']))/2 > d('0.13'):
+    if not isinstance(remaining_graders, int) or not 0 <= remaining_graders <= 39:
+        raise ValueError('Invalid remaining grader count')
+    grade_cost = (d(rates['cpu_hour_cost_sandbox'])+4*d(rates['mem_gib_hour_cost_sandbox']))*d(GRADER_TIMEOUT_SECONDS)/3600
+    if grade_cost > d(GRADER_RESERVATION_USD):
         raise ValueError('Future grading allowance does not cover current rates')
-    hourly = d(rates['gpu_hour_cost_a100_80gb']) + 4*d(rates['cpu_hour_cost']) + 128*d(rates['mem_gib_hour_cost'])
-    # Three faster groups: 90 min; three slower groups: 150 min. One minute
-    # startup and two seconds scaledown are reserved for every new container.
-    gpu = hourly * d(3*(5400+60+2) + 3*(9000+60+2)) / d(3600)
+    gpu = compute_gpu_reservation(rates, groups)
     storage = d(350)*d(rates['volume_storage_gib_month_cost'])*d(31)/d(30) + d(5)*d(rates['egress_gib_cost'])
     prior = d(old_ledger['preparation_reserved_usd']) + d(old_ledger['pricing']['compute_ceiling_usd']) + d(past_grading)
-    future = d(remaining_graders)*d('0.13')
+    future = d(remaining_graders)*d(GRADER_RESERVATION_USD)
     total = prior + future + storage + gpu
     return {'prior_permanent_reservations_usd': str(prior), 'future_grading_hold_usd': str(future),
             'storage_egress_hold_usd': str(storage), 'new_gpu_reservation_usd': str(gpu),
             'total_envelope_usd': str(total), 'original_cap_usd': old_ledger['approved_cap_usd'],
             'within_original_cap': total <= d(old_ledger['approved_cap_usd']),
+            'execution_spec': dict(EXECUTION_SPEC),
             'original_ledger_modified': False, 'new_paid_launch': False}
 
 
