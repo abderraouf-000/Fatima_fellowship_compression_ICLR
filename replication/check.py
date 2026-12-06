@@ -29,7 +29,15 @@ def main():
     current['progress']=summarize(log,time.time()-status['started'])
    except modal.exception.NotFoundError:pass
    break
-  report['workers'][key]={'completed_operations':done,'total_operations':16,'current':current,'call_id':attempt['call_id']}
+  function_state='active';function_error=None
+  try:
+   modal.FunctionCall.from_id(attempt['call_id']).get(timeout=0)
+   function_state='complete'
+  except TimeoutError:pass
+  except Exception as error:
+   function_state='failed';function_error=repr(error)
+   current=dict(current or {},state='failed',function_error=function_error)
+  report['workers'][key]={'completed_operations':done,'total_operations':16,'current':current,'call_id':attempt['call_id'],'function_state':function_state,'function_error':function_error}
  atomic_json(ROOT/'replication_evidence/latest_progress.json',report)
  print(json.dumps(report,indent=2))
 if __name__=='__main__':main()
