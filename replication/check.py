@@ -19,7 +19,7 @@ def main():
    prefix='qwen-two-seed-20261206/receipts/'+row['identity']
    try:
     status=json.loads(b''.join(volume.read_file(prefix+'.status.json')))
-   except modal.exception.NotFoundError:
+   except (modal.exception.NotFoundError, FileNotFoundError):
     current={'state':'not_yet_visible','kind':row['kind']};break
    if status.get('status')=='complete':done+=1;continue
    current={'state':status.get('status'),'kind':row['kind'],'identity':row['identity']}
@@ -27,7 +27,7 @@ def main():
    try:
     log=b''.join(volume.read_file(prefix+'.log')).decode(errors='replace')
     current['progress']=summarize(log,time.time()-status['started'])
-   except modal.exception.NotFoundError:pass
+   except (modal.exception.NotFoundError, FileNotFoundError):pass
    break
   function_state='active';function_error=None
   try:

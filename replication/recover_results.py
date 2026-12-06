@@ -14,7 +14,7 @@ def main():
   if (dest/'verified.json').exists():continue
   prefix='qwen-two-seed-20261206/receipts/'+identity
   try:raw=b''.join(volume.read_file(prefix+'.complete.json'))
-  except modal.exception.NotFoundError:continue
+  except (modal.exception.NotFoundError, FileNotFoundError):continue
   receipt=json.loads(raw)
   if receipt['identity']!=identity or receipt['status']!='complete':raise ValueError('Receipt mismatch')
   expected={identity+'.samples.json',identity+'.masks.json'}
