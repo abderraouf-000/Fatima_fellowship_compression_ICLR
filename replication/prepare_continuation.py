@@ -58,6 +58,36 @@ def verify_recovery_terminal_states(manifest):
     return True
 
 
+def direct_volume_file_names(volume, prefix):
+    """Never flatten preserved subdirectories into the live receipt namespace."""
+    directory = Path(prefix.strip('/'))
+    return {Path(entry.path).name for entry in volume.iterdir(prefix, recursive=False)
+            if int(entry.type) == 1 and Path(entry.path.strip('/')).parent == directory}
+
+
+def read_volume_files(volume, paths, max_workers=6):
+    """Read independent frozen files concurrently; inspect every result before use."""
+    from concurrent.futures import ThreadPoolExecutor
+    paths = list(paths)
+    if len(paths) != len(set(paths)):
+        raise ValueError('Duplicate snapshot read path')
+    if type(max_workers) is not int or not 1 <= max_workers <= 6:
+        raise ValueError('Snapshot read concurrency must be between one and six')
+    def read(path):
+        return b''.join(volume.read_file(path))
+    results = {}; failures = []
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        futures = [(path, pool.submit(read, path)) for path in paths]
+        for path, future in futures:
+            try:
+                results[path] = future.result()
+            except Exception as error:
+                failures.append((path, error))
+    if failures:
+        raise RuntimeError('Snapshot read failed: '+', '.join(path for path,_ in failures)) from failures[0][1]
+    return results
+
+
 def prepare_recovery(args):
     """Read-only cloud admission of a failed continuation; never creates jobs."""
     import modal
@@ -97,7 +127,7 @@ def prepare_recovery(args):
             states[key] = {'state':'failed', 'call_id':call_id, 'error':repr(error)}
     volume = modal.Volume.from_name('qwen-two-seed-results-20261206', create_if_missing=False)
     prefix = 'qwen-two-seed-20261206/receipts/'
-    names = {Path(entry.path).name for entry in volume.iterdir(prefix)}
+    names = direct_volume_file_names(volume, prefix)
     previous_attempt = parent.get('attempt_label', 'continuation_02')
     archive_prefix = 'preserved_attempts/'+previous_attempt
     snapshot = E/(attempt+'_receipt_snapshot')
@@ -114,24 +144,29 @@ def prepare_recovery(args):
     for key, parent_group in parent['groups'].items():
         calibration, seed = key.rsplit('_', 1)
         rows = [r for r in inventory() if r['calibration']==calibration and r['seed']==int(seed)]
-        files = {}
+        selected_names = []
         for row in rows:
             identity = row['identity']; complete = identity+'.complete.json'
-            selected = [complete] if complete in names else sorted(n for n in names if n.startswith(identity+'.'))
-            for name in selected:
-                data = b''.join(volume.read_file(prefix+name)); retain(name, data); files[name] = data
-        archived = {}
+            selected_names.extend([complete] if complete in names else sorted(n for n in names if n.startswith(identity+'.')))
+        fetched = read_volume_files(volume, [prefix+name for name in selected_names])
+        files = {}
+        for name in selected_names:
+            data = fetched[prefix+name]; retain(name, data); files[name] = data
+        archive_reads = {}
         for item in parent_group['interrupted']:
             identity = item['identity']
             folder = prefix+archive_prefix+'/'+identity
             try:
-                archive_names = [Path(entry.path).name for entry in volume.iterdir(folder)]
+                archive_names = sorted(direct_volume_file_names(volume, folder))
             except (modal.exception.NotFoundError, FileNotFoundError):
                 archive_names = []
             for name in archive_names:
-                relative = identity+'/'+name
-                data = b''.join(volume.read_file(folder+'/'+name))
-                retain(archive_prefix+'/'+relative, data); archived[relative] = data
+                archive_reads[identity+'/'+name] = folder+'/'+name
+        fetched_archives = read_volume_files(volume, archive_reads.values())
+        archived = {}
+        for relative, remote_path in archive_reads.items():
+            data = fetched_archives[remote_path]
+            retain(archive_prefix+'/'+relative, data); archived[relative] = data
         group, checked_archives = reconcile_recovery_group(rows, files, parent_group, archived, states[key]['state'])
         groups[key] = group
         archive_verification[key] = {'prefix':archive_prefix, 'files':checked_archives}
@@ -242,7 +277,7 @@ def main():
             states[key] = {'state':'failed', 'call_id':attempt['call_id'], 'error':repr(error)}
     volume = modal.Volume.from_name('qwen-two-seed-results-20261206', create_if_missing=False)
     prefix = 'qwen-two-seed-20261206/receipts/'
-    names = {Path(entry.path).name for entry in volume.iterdir(prefix)}
+    names = direct_volume_file_names(volume, prefix)
     groups = {}
     snapshot = E/'continuation_02_receipt_snapshot'
     snapshot.mkdir(exist_ok=True)

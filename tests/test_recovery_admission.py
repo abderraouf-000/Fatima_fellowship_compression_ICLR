@@ -123,5 +123,54 @@ class RecoveryAdmissionTests(unittest.TestCase):
                 cancel.write_text('{}')
                 with self.assertRaisesRegex(ValueError,'Cancellation'):verify_recovery_terminal_states(manifest)
 
+    def test_parallel_reads_bounded_and_all_results_collected(self):
+        import threading
+        import time
+        from replication.prepare_continuation import read_volume_files
+        lock=threading.Lock();counts={'active':0,'peak':0};visited=[]
+        def read(path):
+            with lock:
+                counts['active']+=1
+                counts['peak']=max(counts['peak'],counts['active'])
+            time.sleep(.01)
+            with lock:
+                counts['active']-=1;visited.append(path)
+            return [path.encode()]
+        paths=[str(i) for i in range(15)]
+        result=read_volume_files(SimpleNamespace(read_file=read),paths)
+        self.assertEqual(result,{path:path.encode() for path in paths})
+        self.assertEqual(set(visited),set(paths))
+        self.assertGreater(counts['peak'],1);self.assertLessEqual(counts['peak'],6)
+
+    def test_failed_read_does_not_hide_other_results(self):
+        from replication.prepare_continuation import read_volume_files
+        visited=[]
+        def read(path):
+            visited.append(path)
+            if path=='bad':raise OSError('remote failure')
+            return [path.encode()]
+        paths=['first','bad','last']
+        with self.assertRaisesRegex(RuntimeError,'Snapshot read failed: bad'):
+            read_volume_files(SimpleNamespace(read_file=read),paths)
+        self.assertEqual(set(visited),set(paths))
+        with self.assertRaisesRegex(ValueError,'Duplicate'):
+            read_volume_files(SimpleNamespace(read_file=read),['same','same'])
+
+    def test_volume_listing_is_direct_and_never_flattens_archived_names(self):
+        from replication.prepare_continuation import direct_volume_file_names
+        prefix='run/receipts/'
+        sdk=SimpleNamespace(iterdir=Mock(return_value=[
+            SimpleNamespace(path='run/receipts/complete.json',type=1),
+            SimpleNamespace(path='run/receipts/preserved_attempts',type=2),
+            SimpleNamespace(path='run/receipts/preserved_attempts/old/missing.log',type=1),
+            SimpleNamespace(path='run/receipts/untrusted-link',type=3)]))
+        self.assertEqual(direct_volume_file_names(sdk,prefix),{'complete.json'})
+        sdk.iterdir.assert_called_once_with(prefix,recursive=False)
+        sdk.iterdir.reset_mock()
+        sdk.iterdir.return_value=[SimpleNamespace(path='run/receipts/preserved_attempts/old/missing.log',type=1)]
+        folder='run/receipts/preserved_attempts/old'
+        self.assertEqual(direct_volume_file_names(sdk,folder),{'missing.log'})
+        sdk.iterdir.assert_called_once_with(folder,recursive=False)
+
 
 if __name__=='__main__':unittest.main()
