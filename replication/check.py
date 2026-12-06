@@ -10,12 +10,18 @@ def main():
  ledger=json.loads((ROOT/'replication_evidence/gpu_launch_01.json').read_text())
  volume=modal.Volume.from_name('qwen-two-seed-results-20261206',create_if_missing=False)
  report={'checked_at':time.time(),'workers':{}}
+ previous_path=ROOT/'replication_evidence/latest_progress.json'
+ previous=json.loads(previous_path.read_text()).get('workers',{}) if previous_path.exists() else {}
  for key,attempt in ledger['submissions'].items():
   if 'call_id' not in attempt:report['workers'][key]={'state':'ambiguous_submission'};continue
   calibration,seed=key.rsplit('_',1);seed=int(seed)
   records=[r for r in inventory() if r['calibration']==calibration and r['seed']==seed]
-  done=0;current=None
-  for row in records:
+  old=previous.get(key,{})
+  confirmed=old.get('completed_operations',0) if old.get('call_id')==attempt['call_id'] else 0
+  if not isinstance(confirmed,int) or not 0<=confirmed<=len(records):raise ValueError('Invalid prior progress')
+  done=confirmed;current=None
+  # Completed receipts are immutable; recovery verifies their artifact hashes.
+  for row in records[confirmed:]:
    prefix='qwen-two-seed-20261206/receipts/'+row['identity']
    try:
     status=json.loads(b''.join(volume.read_file(prefix+'.status.json')))
