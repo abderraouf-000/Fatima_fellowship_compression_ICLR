@@ -107,3 +107,13 @@ class CaptureTests(unittest.TestCase):
             install_evaluation_capture(Path(tmp),'id',config_loader=lambda names:original)
             result=evaluator.simple_evaluate(tasks='humaneval')
             self.assertEqual(result['replication_original_configs'],original)
+
+class StorageTests(unittest.TestCase):
+    def test_storage_limit_preserves_existing_file(self):
+        from replication.storage_budget import StorageBudget
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);existing=root/'old';existing.write_bytes(b'12345');budget=StorageBudget(root,10)
+            with self.assertRaises(RuntimeError):budget.check(root/'new',6)
+            self.assertEqual(existing.read_bytes(),b'12345')
+            budget.check(root/'new',5)
+            with self.assertRaises(ValueError):budget.check(root.parent/'outside',1)

@@ -1,6 +1,7 @@
 """Frozen code-based Qwen replication; no cloud operations on import."""
 import hashlib
 import json
+from replication.frozen_tasks import TASK_SETTINGS
 from pathlib import Path
 COMMIT = '9e9d9dfd496cf85fd82f56bc2e256e3feec99681'
 SEEDS = (1005, 1006)
@@ -40,7 +41,7 @@ def inventory():
         for seed in SEEDS:
             for method, task in [(None, None)]+[(m,t) for m in METHODS for t in TASKS]:
                 config=configuration(calibration,seed,method,task)
-                identity=digest({'source':COMMIT,'model_revision':MODEL_REVISION,'config':config,'capture_policy':'router_logits_and_all_upstream_score_arrays_v1','runtime_transformers':'5.12.1','lm_eval':'0.4.13'})
+                identity=digest({'source':COMMIT,'model_revision':MODEL_REVISION,'config':config,'capture_policy':'router_logits_and_all_upstream_score_arrays_v1','runtime_transformers':'5.12.1','lm_eval':'0.4.13','resolved_task':TASK_SETTINGS[task] if task else None})
                 records.append(dict(identity=identity, calibration=calibration, seed=seed,
                     kind='calibration' if method is None else 'evaluation', config=config))
     return records

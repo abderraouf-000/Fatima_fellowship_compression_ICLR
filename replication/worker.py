@@ -26,6 +26,11 @@ def install_evaluation_capture(root, identity, config_loader=None, before_eval=N
             from lm_eval.tasks import TaskManager,get_task_dict
             task_objects=get_task_dict(names,task_manager=TaskManager())
             originals={name:task_objects[name].dump_config() for name in names}
+            from replication.frozen_tasks import TASK_SETTINGS
+            from replication.grade_saved import normalized
+            for name in names:
+                if normalized(originals[name])!=normalized(TASK_SETTINGS[name]['config']):
+                    raise ValueError('Resolved task settings changed: '+name)
         else:
             originals=config_loader(names)
         kwargs['log_samples']=True
@@ -92,7 +97,13 @@ def run(identity, receipt_root, deadline):
         runner.load_calibs=load_calibs
         main=runner.main
         config=CompressionConfig(**record['config'])
+        from src.eval import calibration_mixture_name
+        from replication.storage_budget import install
+        group=Path(config.output_dir)/(calibration_mixture_name(config.calibration_mixture) if config.calibration_mixture else config.dataset)/config.experiment_name
+        # 348 GiB for six GPU groups, leaving 2 GiB for prepared datasets/cache.
+        budget=install(group,58*1024**3)
         main(config=config)
+        if budget.used()>budget.limit_bytes:raise RuntimeError('Storage allowance exceeded; no further operations')
         experiment_paths=list(Path(config.output_dir).glob('**/'+config.experiment_name))
         if len(experiment_paths)!=1: raise ValueError('Ambiguous output directory')
         files=sorted(p for p in experiment_paths[0].rglob('*') if p.is_file())
