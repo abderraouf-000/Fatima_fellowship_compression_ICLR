@@ -38,7 +38,7 @@ def main():
                     original_app_id=original['app_id'], source_archive_sha256='a5676c28aa193f976aeb39a4cbda7577a9f014c4df073729b24ac9d4c2332c81',
                     startup_seconds=60, cpu=[4,4], memory_mib=[131072,131072], gpu='A100-80GB',
                     retries=0, calibration_rerun=False, image_build=False, max_containers=6,
-                    group_runtime_seconds={key: (5400 if key in ('codealpaca_1005','codealpaca_1006','tulu_math_1005') else 8400)
+                    group_runtime_seconds={key: (5400 if key in ('codealpaca_1005','codealpaca_1006','tulu_math_1005') else 9000)
                                            for key in original['submissions']},
                     status='proposal_only_not_launchable',
                     runtime_uncertainty='Measured first-method times inform bounds; completion is not guaranteed.',

@@ -81,7 +81,7 @@ class ContinuationAdmissionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp,patch.dict('sys.modules',{'modal':sdk}):
             manifest=Path(tmp)/'manifest.json';manifest.write_text('{}')
             returned,functions=build_deployment(tmp,manifest,source)
-        self.assertIs(returned,app);self.assertEqual(set(functions),{5400,8400})
+        self.assertIs(returned,app);self.assertEqual(set(functions),{5400,9000})
         for call in app.function.call_args_list:
             settings=call.kwargs
             self.assertEqual(settings['cpu'],(4,4));self.assertEqual(settings['memory'],(131072,131072))

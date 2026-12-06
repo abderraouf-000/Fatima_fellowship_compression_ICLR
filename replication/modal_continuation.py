@@ -49,7 +49,7 @@ def _short(key, authorization):
 
 
 def _long(key, authorization):
-    return _run_impl(key,authorization,8400)
+    return _run_impl(key,authorization,9000)
 
 
 def build_deployment(original_source_root, manifest_path, source):
@@ -69,5 +69,5 @@ def build_deployment(original_source_root, manifest_path, source):
     common=dict(image=image,gpu='A100-80GB',cpu=(4,4),memory=(131072,131072),startup_timeout=60,
                 retries=0,max_containers=3,min_containers=0,scaledown_window=2,volumes=volumes,secrets=[])
     short=app.function(name='resume_short',timeout=5400,**common)(_short)
-    long=app.function(name='resume_long',timeout=8400,**common)(_long)
-    return app,{5400:short,8400:long}
+    long=app.function(name='resume_long',timeout=9000,**common)(_long)
+    return app,{5400:short,9000:long}

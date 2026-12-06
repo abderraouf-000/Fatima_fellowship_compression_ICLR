@@ -22,6 +22,7 @@ def classify(rows, files, provider_state):
     if provider_state not in ('complete', 'failed'):
         raise ValueError('Original worker must be terminal before continuation admission')
     completed, missing, interrupted = [], [], []
+    partial_bytes = 0
     for row in rows:
         identity = row['identity']
         validate_identity(identity)
@@ -40,7 +41,8 @@ def classify(rows, files, provider_state):
         partial = {name: sha(data) for name, data in files.items()
                    if name.startswith(identity + '.')}
         if partial:
-            if sum(len(files[name]) for name in partial) > 64*1024**2:
+            partial_bytes += sum(len(files[name]) for name in partial)
+            if partial_bytes > 64*1024**2:
                 raise ValueError('Partial archive exceeds per-group storage allowance')
             allowed = {identity + suffix for suffix in
                        ('.started.json', '.status.json', '.masks.json', '.log')}
@@ -57,9 +59,9 @@ def quote(rates, old_ledger, past_grading, remaining_graders):
     if (d(rates['cpu_hour_cost_sandbox'])+4*d(rates['mem_gib_hour_cost_sandbox']))/2 > d('0.13'):
         raise ValueError('Future grading allowance does not cover current rates')
     hourly = d(rates['gpu_hour_cost_a100_80gb']) + 4*d(rates['cpu_hour_cost']) + 128*d(rates['mem_gib_hour_cost'])
-    # Three faster groups: 90 min; three slower groups: 140 min. One minute
+    # Three faster groups: 90 min; three slower groups: 150 min. One minute
     # startup and two seconds scaledown are reserved for every new container.
-    gpu = hourly * d(3*(5400+60+2) + 3*(8400+60+2)) / d(3600)
+    gpu = hourly * d(3*(5400+60+2) + 3*(9000+60+2)) / d(3600)
     storage = d(350)*d(rates['volume_storage_gib_month_cost'])*d(31)/d(30) + d(5)*d(rates['egress_gib_cost'])
     prior = d(old_ledger['preparation_reserved_usd']) + d(old_ledger['pricing']['compute_ceiling_usd']) + d(past_grading)
     future = d(remaining_graders)*d('0.13')
