@@ -52,6 +52,8 @@ def classify(rows, files, provider_state):
 def quote(rates, old_ledger, past_grading, remaining_graders):
     """Keep all submitted reservations; allocate only the unused ancillary hold."""
     d = Decimal
+    if (d(rates['cpu_hour_cost_sandbox'])+4*d(rates['mem_gib_hour_cost_sandbox']))/2 > d('0.13'):
+        raise ValueError('Future grading allowance does not cover current rates')
     hourly = d(rates['gpu_hour_cost_a100_80gb']) + 4*d(rates['cpu_hour_cost']) + 128*d(rates['mem_gib_hour_cost'])
     # Three faster groups: 90 min; three slower groups: 140 min. One minute
     # startup and two seconds scaledown are reserved for every new container.

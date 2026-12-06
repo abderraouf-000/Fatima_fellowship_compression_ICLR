@@ -34,7 +34,7 @@ def main():
         raise ValueError('Unexpected extra grading attempts need reconciliation')
     prior = sum((Decimal(x['reserved_usd']) for x in attempts), Decimal(0))
     proposal = quote(rates, original, prior, 39-len(attempts))
-    proposal.update(prepared_at=time.time(), original_ledger_sha256=hashlib.sha256(original_bytes).hexdigest(),
+    proposal.update(prepared_at=time.time(), rates=rates, original_ledger_sha256=hashlib.sha256(original_bytes).hexdigest(),
                     original_app_id=original['app_id'], source_archive_sha256='a5676c28aa193f976aeb39a4cbda7577a9f014c4df073729b24ac9d4c2332c81',
                     startup_seconds=60, cpu=[4,4], memory_mib=[131072,131072], gpu='A100-80GB',
                     retries=0, calibration_rerun=False, image_build=False, max_containers=6,

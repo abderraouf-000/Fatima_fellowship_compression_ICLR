@@ -60,11 +60,52 @@ class ContinuationAdmissionTests(unittest.TestCase):
 
     def test_quote_preserves_prior_reservations_and_exceeds_230(self):
         rates={'gpu_hour_cost_a100_80gb':'2.69','cpu_hour_cost':'.0473','mem_gib_hour_cost':'.008',
-               'volume_storage_gib_month_cost':'.09','egress_gib_cost':'.04'}
+               'volume_storage_gib_month_cost':'.09','egress_gib_cost':'.04',
+               'cpu_hour_cost_sandbox':'.1419','mem_gib_hour_cost_sandbox':'.024'}
         old={'preparation_reserved_usd':'9.75','pricing':{'compute_ceiling_usd':'144.4184'},'approved_cap_usd':'230'}
         p=quote(rates,old,'13.95',12)
         self.assertFalse(p['within_original_cap']);self.assertFalse(p['original_ledger_modified'])
         self.assertLess(float(p['total_envelope_usd']),250)
+
+    def test_deployment_bounds_without_cloud_calls(self):
+        from unittest.mock import MagicMock,patch
+        from types import SimpleNamespace
+        from replication.modal_continuation import build_deployment,ROOT
+        from replication.continuation_admission import sha
+        app=MagicMock();image=MagicMock();image.add_local_file.return_value=image
+        app.function.side_effect=lambda **kwargs:lambda fn:fn
+        sdk=SimpleNamespace(App=MagicMock(return_value=app),Image=SimpleNamespace(from_id=MagicMock(return_value=image)),
+                            Volume=SimpleNamespace(from_name=MagicMock(return_value='existing-volume')))
+        source={f'replication/{name}':sha((ROOT/'replication'/name).read_bytes()) for name in
+                ('continuation_admission.py','continuation_runtime.py','modal_continuation.py')}
+        with tempfile.TemporaryDirectory() as tmp,patch.dict('sys.modules',{'modal':sdk}):
+            manifest=Path(tmp)/'manifest.json';manifest.write_text('{}')
+            returned,functions=build_deployment(tmp,manifest,source)
+        self.assertIs(returned,app);self.assertEqual(set(functions),{5400,8400})
+        for call in app.function.call_args_list:
+            settings=call.kwargs
+            self.assertEqual(settings['cpu'],(4,4));self.assertEqual(settings['memory'],(131072,131072))
+            self.assertEqual(settings['retries'],0);self.assertEqual(settings['max_containers'],3)
+            self.assertEqual(settings['startup_timeout'],60);self.assertEqual(settings['secrets'],[])
+        app.run.assert_not_called()
+        for call in sdk.Volume.from_name.call_args_list:self.assertFalse(call.kwargs['create_if_missing'])
+        for call in image.add_local_file.call_args_list:self.assertFalse(call.kwargs['copy'])
+
+    def test_runtime_admission_checks_completed_bytes(self):
+        from replication.protocol import inventory
+        from replication.continuation_runtime import admit_and_archive
+        from replication.continuation_admission import sha
+        rows=[r for r in inventory() if r['calibration']=='codealpaca' and r['seed']==1005]
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);artifact=root/'calibration.bin';artifact.write_bytes(b'frozen calibration')
+            receipt={'identity':rows[0]['identity'],'status':'complete','artifacts':[
+                {'path':str(artifact),'bytes':len(artifact.read_bytes()),'sha256':sha(artifact.read_bytes())}]}
+            name=rows[0]['identity']+'.complete.json';raw=json.dumps(receipt).encode();(root/name).write_bytes(raw)
+            group=classify(rows,{name:raw},'failed')
+            manifest={'groups':{'codealpaca_1005':group},'provider_states':{'codealpaca_1005':{'state':'failed'}}}
+            admit_and_archive(manifest,'codealpaca_1005',root,False)
+            artifact.write_bytes(b'changed')
+            with self.assertRaises(ValueError):admit_and_archive(manifest,'codealpaca_1005',root,False)
 
 
 if __name__=='__main__':unittest.main()
