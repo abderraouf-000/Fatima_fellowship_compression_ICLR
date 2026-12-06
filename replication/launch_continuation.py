@@ -62,6 +62,11 @@ def main():
     print(json.dumps({'pricing':pricing,'pending_evaluations':manifest['pending_evaluations'],
                       'interrupted_requires_approval':interrupted,'launch':a.launch},indent=2),flush=True)
     if not a.launch:return
+    preflight_raw=(E/'continuation_preflight.json').read_bytes();preflight=json.loads(preflight_raw)
+    if preflight.get('status')!='passed':raise ValueError('Continuation preflight did not pass')
+    for name,digest in preflight['source'].items():
+        if hashlib.sha256((ROOT/name).read_bytes()).hexdigest()!=digest:
+            raise ValueError('Continuation source changed since tests: '+name)
     if a.approved_total_cap_usd is None or a.approved_total_cap_usd<Decimal(pricing['total_envelope_usd']):
         raise ValueError('Approved cap does not cover the entire continuation and remaining grading/storage')
     import modal
@@ -74,6 +79,7 @@ def main():
             'approved_total_cap_usd':str(a.approved_total_cap_usd),'pricing':pricing,
             'reserved_usd':pricing['new_gpu_reservation_usd'],'manifest_sha256':hashlib.sha256(manifest_raw).hexdigest(),
             'source':source,'approve_interrupted':a.approve_interrupted,'submissions':{},
+            'preflight_sha256':hashlib.sha256(preflight_raw).hexdigest(),
             'prior_permanent_reservations_unchanged':True,
             'ancillary_hold_reallocation':'Only unspent contingency is reassigned; all prior submitted reservations and storage/grading needs remain counted.'}
     ledger=E/'gpu_continuation_02.json'
