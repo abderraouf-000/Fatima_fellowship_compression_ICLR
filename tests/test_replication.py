@@ -117,3 +117,20 @@ class StorageTests(unittest.TestCase):
             self.assertEqual(existing.read_bytes(),b'12345')
             budget.check(root/'new',5)
             with self.assertRaises(ValueError):budget.check(root.parent/'outside',1)
+
+class GraderBudgetTests(unittest.TestCase):
+    def test_duplicate_and_overbudget_stop_before_cloud_access(self):
+        import hashlib
+        from unittest.mock import patch
+        from replication import launch_grader
+        for duplicate in (False,True):
+            with self.subTest(duplicate=duplicate),tempfile.TemporaryDirectory() as tmp:
+                root=Path(tmp);bundle=root/'bundle.json';bundle.write_text('{}');cache=root/'cache';cache.write_bytes(b'fixture')
+                (root/'gpu_launch_01.json').write_text(json.dumps({'approved_cap_usd':'230','ancillary_hold_usd':'75'}))
+                prior={'bundle_sha256':hashlib.sha256(bundle.read_bytes()).hexdigest() if duplicate else 'old','cache_sha256':'cache','reserved_usd':'1' if duplicate else '75'}
+                (root/'old.json').write_text(json.dumps(prior))
+                argv=['grader','--bundle',str(bundle),'--cache',str(cache),'--cache-sha256',hashlib.sha256(cache.read_bytes()).hexdigest(),'--attempt','new']
+                with patch.object(launch_grader,'EVIDENCE',root),patch('sys.argv',argv),patch.object(launch_grader.subprocess,'check_output') as cloud:
+                    with self.assertRaises(ValueError):launch_grader.main()
+                    cloud.assert_not_called()
+                    self.assertFalse((root/'new.json').exists())
