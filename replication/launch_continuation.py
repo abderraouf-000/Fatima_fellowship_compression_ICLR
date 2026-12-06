@@ -3,7 +3,7 @@ import argparse,hashlib,json,subprocess,tarfile,time
 from decimal import Decimal
 from pathlib import Path
 from replication.protocol import atomic_json
-from replication.continuation_admission import quote
+from replication.continuation_admission import quote, recorded_supervisor_timeout
 
 ROOT=Path(__file__).resolve().parents[1];E=ROOT/'replication_evidence'
 
@@ -74,7 +74,7 @@ def main():
         try:modal.FunctionCall.from_id(attempt['call_id']).get(timeout=0)
         except TimeoutError:raise ValueError('Original worker still active: '+key)
         except Exception as error:
-            if type(error).__name__ not in ('FunctionTimeoutError','CalledProcessError'):raise
+            if type(error).__name__ not in ('FunctionTimeoutError','CalledProcessError') and not recorded_supervisor_timeout(error):raise
     record={'status':'reserved_before_submit','reserved_at':time.time(),
             'approved_total_cap_usd':str(a.approved_total_cap_usd),'pricing':pricing,
             'reserved_usd':pricing['new_gpu_reservation_usd'],'manifest_sha256':hashlib.sha256(manifest_raw).hexdigest(),

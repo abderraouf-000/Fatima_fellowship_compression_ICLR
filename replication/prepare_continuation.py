@@ -7,7 +7,7 @@ import time
 from decimal import Decimal
 from pathlib import Path
 
-from replication.continuation_admission import classify, quote
+from replication.continuation_admission import classify, quote, recorded_supervisor_timeout
 from replication.protocol import atomic_json, inventory
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -59,7 +59,7 @@ def main():
             # A transport/auth error is not proof of termination. Only accept
             # a provider-recorded execution failure, not arbitrary exceptions.
             allowed = ('FunctionTimeoutError','CalledProcessError')
-            if type(error).__name__ not in allowed:
+            if type(error).__name__ not in allowed and not recorded_supervisor_timeout(error):
                 raise ValueError('Unverified terminal state: '+repr(error)) from error
             states[key] = {'state':'failed', 'call_id':attempt['call_id'], 'error':repr(error)}
     volume = modal.Volume.from_name('qwen-two-seed-results-20261206', create_if_missing=False)

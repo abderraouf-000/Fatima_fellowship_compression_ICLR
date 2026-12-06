@@ -4,8 +4,18 @@ This module creates no resources and never changes an existing result.
 """
 import hashlib
 import json
+import subprocess
 from decimal import Decimal
 from pathlib import Path
+
+
+def recorded_supervisor_timeout(error):
+    """Recognize the remote supervisor deadline, not a local polling timeout."""
+    return (isinstance(error, subprocess.TimeoutExpired)
+            and isinstance(error.cmd, list) and len(error.cmd) == 4
+            and error.cmd[:3] == ['/.uv/.venv/bin/python', '-u', '-c']
+            and error.cmd[3].startswith('from replication.supervisor import run_group; run_group(')
+            and 21400 <= error.timeout <= 21600)
 
 
 def sha(data):

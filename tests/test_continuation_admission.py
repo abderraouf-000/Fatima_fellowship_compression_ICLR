@@ -1,8 +1,9 @@
 import json
 import tempfile
 import unittest
+import subprocess
 from pathlib import Path
-from replication.continuation_admission import classify, archive_interrupted, quote
+from replication.continuation_admission import classify, archive_interrupted, quote, recorded_supervisor_timeout
 
 ROWS = [{'identity':'a'*64, 'kind':'calibration'}, {'identity':'b'*64, 'kind':'evaluation'}]
 
@@ -11,6 +12,13 @@ def base():
 
 
 class ContinuationAdmissionTests(unittest.TestCase):
+    def test_remote_deadline_distinct_from_poll_timeout(self):
+        command=['/.uv/.venv/bin/python','-u','-c',"from replication.supervisor import run_group; run_group('codealpaca',1005,1796544847.7)"]
+        self.assertTrue(recorded_supervisor_timeout(subprocess.TimeoutExpired(command,21499.99)))
+        self.assertFalse(recorded_supervisor_timeout(TimeoutError()))
+        self.assertFalse(recorded_supervisor_timeout(subprocess.TimeoutExpired(['network_probe'],21500)))
+        self.assertFalse(recorded_supervisor_timeout(subprocess.TimeoutExpired(command,10)))
+
     def test_active_worker_refused(self):
         with self.assertRaises(ValueError): classify(ROWS,base(),'active')
 
