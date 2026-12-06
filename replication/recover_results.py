@@ -5,11 +5,14 @@ from replication.protocol import inventory,atomic_json
 ROOT=Path(__file__).resolve().parents[1]
 
 def main():
- import modal
+ import modal,argparse
+ parser=argparse.ArgumentParser();parser.add_argument('--identity',action='append');args=parser.parse_args()
+ selected=set(args.identity or [])
+ if selected-set(r['identity'] for r in inventory() if r['kind']=='evaluation'):raise ValueError('Unknown evaluation identity')
  volume=modal.Volume.from_name('qwen-two-seed-results-20261206',create_if_missing=False)
  output=ROOT/'replication_evidence/recovered';recovered=[]
  for row in inventory():
-  if row['kind']!='evaluation':continue
+  if row['kind']!='evaluation' or selected and row['identity'] not in selected:continue
   identity=row['identity'];dest=output/identity
   if (dest/'verified.json').exists():continue
   prefix='qwen-two-seed-20261206/receipts/'+identity
