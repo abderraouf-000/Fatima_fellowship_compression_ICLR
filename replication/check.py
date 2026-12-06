@@ -1,0 +1,35 @@
+"""One read-only snapshot. Invoke every five minutes in the active chat, no scheduler."""
+import json,time
+from pathlib import Path
+from replication.protocol import inventory,atomic_json
+from replication.progress import summarize
+ROOT=Path(__file__).resolve().parents[1]
+
+def main():
+ import modal
+ ledger=json.loads((ROOT/'replication_evidence/gpu_launch_01.json').read_text())
+ volume=modal.Volume.from_name('qwen-two-seed-results-20261206',create_if_missing=False)
+ report={'checked_at':time.time(),'workers':{}}
+ for key,attempt in ledger['submissions'].items():
+  if 'call_id' not in attempt:report['workers'][key]={'state':'ambiguous_submission'};continue
+  calibration,seed=key.rsplit('_',1);seed=int(seed)
+  records=[r for r in inventory() if r['calibration']==calibration and r['seed']==seed]
+  done=0;current=None
+  for row in records:
+   prefix='qwen-two-seed-20261206/receipts/'+row['identity']
+   try:
+    status=json.loads(b''.join(volume.read_file(prefix+'.status.json')))
+   except modal.exception.NotFoundError:
+    current={'state':'not_yet_visible','kind':row['kind']};break
+   if status.get('status')=='complete':done+=1;continue
+   current={'state':status.get('status'),'kind':row['kind'],'identity':row['identity']}
+   if status.get('status')=='failed':current['error']=status.get('error');break
+   try:
+    log=b''.join(volume.read_file(prefix+'.log')).decode(errors='replace')
+    current['progress']=summarize(log,time.time()-status['started'])
+   except modal.exception.NotFoundError:pass
+   break
+  report['workers'][key]={'completed_operations':done,'total_operations':16,'current':current,'call_id':attempt['call_id']}
+ atomic_json(ROOT/'replication_evidence/latest_progress.json',report)
+ print(json.dumps(report,indent=2))
+if __name__=='__main__':main()
