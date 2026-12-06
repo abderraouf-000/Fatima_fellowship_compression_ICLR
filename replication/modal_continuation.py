@@ -23,7 +23,11 @@ def _run_impl(key, authorization, seconds):
         if hashlib.sha256((Path('/experiment')/name).read_bytes()).hexdigest()!=digest:
             raise ValueError('Runtime source mismatch: '+name)
     outputs=modal.Volume.from_name('qwen-two-seed-results-20261206',create_if_missing=False)
-    deadline=time.time()+seconds-60
+    # The reservation also supplies a fixed wall-clock stop, so an unexpectedly
+    # delayed invocation cannot silently extend the intended attempt window.
+    remaining=min(seconds-60, authorization['absolute_stop_at']-time.time()-60)
+    if remaining<120:raise TimeoutError('Reserved continuation window exhausted')
+    deadline=time.time()+remaining
     env=dict(os.environ,PYTHONPATH='/prepared/antlr411:/prepared/runtime_v2:/experiment',
              HF_HOME='/prepared/hf',HF_DATASETS_CACHE='/prepared/hf/datasets',HF_MODULES_CACHE='/prepared/hf/modules',
              HF_HUB_OFFLINE='1',HF_DATASETS_OFFLINE='1',HF_ALLOW_CODE_EVAL='1',
@@ -38,7 +42,7 @@ def _run_impl(key, authorization, seconds):
         while not stop.wait(300):outputs.commit()
     threading.Thread(target=flush,daemon=True).start()
     try:
-        subprocess.run(command,cwd='/experiment',env=env,check=True,timeout=seconds-60)
+        subprocess.run(command,cwd='/experiment',env=env,check=True,timeout=remaining)
     finally:
         stop.set();outputs.commit()
     return {'group':key,'generation':'complete','coding_grading':'pending'}

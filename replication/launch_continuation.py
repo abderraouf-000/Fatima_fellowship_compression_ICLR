@@ -87,7 +87,8 @@ def main():
                 if not group['missing']:continue
                 seconds=manifest['group_runtime_seconds'][key]
                 authorization=dict(status='reserved_before_submit',group=key,max_seconds=seconds,source=source,
-                                   manifest_sha256=record['manifest_sha256'],approve_interrupted=a.approve_interrupted)
+                                   manifest_sha256=record['manifest_sha256'],approve_interrupted=a.approve_interrupted,
+                                   absolute_stop_at=record['reserved_at']+60+seconds)
                 record['submissions'][key]={'status':'submitting'};atomic_json(ledger,record)
                 call=functions[seconds].spawn(key,authorization)
                 record['submissions'][key]={'status':'submitted','call_id':call.object_id,'submitted_at':time.time()}
