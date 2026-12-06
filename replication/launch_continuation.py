@@ -35,6 +35,15 @@ def main():
     if hashlib.sha256(original_raw).hexdigest()!=manifest['original_ledger_sha256']:
         raise ValueError('Original launch evidence changed')
     if manifest['status']!='frozen_pending_approval':raise ValueError('No frozen terminal-state admission')
+    expected_limits={key:(5400 if key in ('codealpaca_1005','codealpaca_1006','tulu_math_1005') else 9000)
+                     for key in original['submissions']}
+    if manifest['group_runtime_seconds']!=expected_limits or set(manifest['groups'])!=set(expected_limits):
+        raise ValueError('Worker scope or lifetime changed from the priced proposal')
+    pending=sum(len(group['missing']) for group in manifest['groups'].values())
+    if pending!=manifest['pending_evaluations']:raise ValueError('Pending count mismatch')
+    if not pending:
+        print('All evaluations are complete; no continuation is needed.')
+        return
     interrupted=any(g['interrupted'] for g in manifest['groups'].values())
     if a.launch and interrupted and not a.approve_interrupted:
         raise ValueError('Explicit interrupted-operation approval required')
