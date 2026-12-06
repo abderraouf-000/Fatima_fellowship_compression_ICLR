@@ -12,7 +12,7 @@ ROOT=Path(__file__).resolve().parents[1]
 EVIDENCE=ROOT/'replication_evidence'
 
 def main():
- p=argparse.ArgumentParser();p.add_argument('--launch',action='store_true');p.add_argument('--cap-usd',type=Decimal);p.add_argument('--preflight',type=Path,required=True)
+ p=argparse.ArgumentParser();p.add_argument('--launch',action='store_true');p.add_argument('--recover-empty-deployment',action='store_true');p.add_argument('--cap-usd',type=Decimal);p.add_argument('--preflight',type=Path,required=True)
  a=p.parse_args();report=json.loads(a.preflight.read_text())
  if report.get('status')!='passed':raise ValueError('Cloud preflight did not pass')
  if set(report['tasks'])!=set(('humaneval','mbpp','gsm8k','minerva_math500','mathqa')):raise ValueError('Missing task')
@@ -31,8 +31,23 @@ def main():
  # Reserve the entire attempt before any deployment or function submission.
  path=EVIDENCE/'gpu_launch_01.json'
  plan.update(status='reserved_before_submit',approved_cap_usd=str(a.cap_usd),reserved_at=time.time(),submissions={})
- with path.open('x') as f:json.dump(plan,f,indent=2)
- modal.Volume.from_name('qwen-two-seed-results-20261206',create_if_missing=True)
+ if a.recover_empty_deployment:
+  previous=json.loads(path.read_text())
+  if previous.get('submissions') or previous.get('status')!='failed_or_ambiguous_do_not_relaunch' or previous.get('error')!="NotFoundError(\"Volume 'qwen-two-seed-results-20261206' not found in environment 'main'\")":
+   raise ValueError('Recovery only permits the verified pre-submission volume failure')
+  apps=json.loads(subprocess.check_output(['/Users/tausifiqbal/Library/Python/3.13/bin/modal','app','list','--json'],text=True))
+  failed=[app for app in apps if app['app_id']=='ap-9xi8ibigfCF3gVMRI6T979']
+  if len(failed)!=1 or failed[0]['state']!='stopped' or str(failed[0]['tasks'])!='0':raise ValueError('Original deployment not verified stopped')
+  if Decimal(previous['maximum_reserved_usd'])!=maximum:raise ValueError('Reservation changed')
+  snapshot=EVIDENCE/'gpu_launch_01_pre_submission_failure.json'
+  with snapshot.open('x') as f:json.dump(previous,f,indent=2)
+  plan['reservation_reused_before_any_submission']=True
+  plan['reserved_at']=previous['reserved_at']
+  plan['recovery_evidence']=failed
+  atomic_json(path,plan)
+ else:
+  with path.open('x') as f:json.dump(plan,f,indent=2)
+ modal.Volume.objects.create('qwen-two-seed-results-20261206',allow_existing=True)
  from replication.modal_job import app,run_group
  try:
   with app.run(detach=True):
