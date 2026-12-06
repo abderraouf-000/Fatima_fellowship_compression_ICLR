@@ -134,3 +134,12 @@ class GraderBudgetTests(unittest.TestCase):
                     with self.assertRaises(ValueError):launch_grader.main()
                     cloud.assert_not_called()
                     self.assertFalse((root/'new.json').exists())
+
+class EvaluationProgressTests(unittest.TestCase):
+    def test_batched_generation_progress_is_not_accuracy(self):
+        value=summarize('Running generate_until requests: 15%|█| 25/164 [05:31<26:59, 11.65s/it]',100)
+        self.assertEqual(value['stage'],'evaluation')
+        self.assertEqual(value['completed_requests'],25)
+        self.assertEqual(value['total_requests'],164)
+        self.assertEqual(value['eta_seconds'],1619)
+        self.assertNotIn('accuracy',value)
