@@ -22,11 +22,11 @@ def main():
    prior.append(value)
  if any(x['bundle_sha256']==bundle_hash for x in prior):raise ValueError('Bundle already has a grading attempt; reconcile instead of retrying')
  spent=sum((Decimal(x['reserved_usd']) for x in prior),Decimal(0))
- if spent+Decimal(1)+reserve_storage>Decimal(ledger['ancillary_hold_usd']):raise ValueError('Ancillary reservation would exceed approved hold')
+ if spent+Decimal('0.13')+reserve_storage>Decimal(ledger['ancillary_hold_usd']):raise ValueError('Ancillary reservation would exceed approved hold')
  rates=json.loads(subprocess.check_output(['/Users/tausifiqbal/Library/Python/3.13/bin/modal','billing','rates','--json'],text=True))
  cost=(Decimal(rates['cpu_hour_cost_sandbox'])+4*Decimal(rates['mem_gib_hour_cost_sandbox']))*Decimal(1800)/3600
- if cost>Decimal('1'):raise ValueError('CPU grading exceeds attempt limit')
- record={'status':'reserved_before_create','reserved_usd':'1.00','compute_ceiling_usd':str(cost),'seconds':1800,'cpu':[1,1],'memory_mib':[4096,4096],'grader_source_sha256':hashlib.sha256((ROOT/'replication/grade_saved.py').read_bytes()).hexdigest(),'prior_grading_reserved_usd':str(spent),'storage_egress_hold_usd':str(reserve_storage),'bundle_sha256':bundle_hash,'cache_sha256':a.cache_sha256,'network':False,'secrets':False,'volumes':False,'gpu':False}
+ if cost>Decimal('0.13'):raise ValueError('CPU grading exceeds attempt limit')
+ record={'status':'reserved_before_create','reserved_usd':'0.13','compute_ceiling_usd':str(cost),'seconds':1800,'cpu':[1,1],'memory_mib':[4096,4096],'grader_source_sha256':hashlib.sha256((ROOT/'replication/grade_saved.py').read_bytes()).hexdigest(),'prior_grading_reserved_usd':str(spent),'storage_egress_hold_usd':str(reserve_storage),'bundle_sha256':bundle_hash,'cache_sha256':a.cache_sha256,'network':False,'secrets':False,'volumes':False,'gpu':False}
  path=EVIDENCE/(a.attempt+'.json')
  with path.open('x') as f:json.dump(record,f,indent=2)
  import modal
@@ -37,6 +37,6 @@ def main():
  command='set -eu; P=/.uv/.venv/bin/python; "$P" -c '+__import__('shlex').quote(entry)+'; exec "$P" /inputs/grade_saved.py --bundle /inputs/bundle.json --sha256 '+bundle_hash
  try:
   sb=modal.Sandbox.create('/bin/bash','-c',command,app=modal.App.lookup('qwen3-score-variation',create_if_missing=False),image=image,timeout=1800,cpu=(1,1),memory=(4096,4096),gpu=None,block_network=True,include_oidc_identity_token=False,secrets=[],volumes={},network_file_systems={},env={'HF_HOME':'/prepared/hf','HF_HUB_OFFLINE':'1','HF_DATASETS_OFFLINE':'1','HF_ALLOW_CODE_EVAL':'1','QWEN_ISOLATED_CPU_GRADER':'no-network-no-secrets-no-volumes','PYTHONDONTWRITEBYTECODE':'1'})
-  record.update(status='submitted',sandbox_id=sb.object_id);path.write_text(json.dumps(record,indent=2));print(json.dumps({'sandbox_id':sb.object_id,'reserved_usd':'1.00'}))
+  record.update(status='submitted',sandbox_id=sb.object_id);path.write_text(json.dumps(record,indent=2));print(json.dumps({'sandbox_id':sb.object_id,'reserved_usd':'0.13'}))
  except BaseException as error:record.update(status='failed_or_ambiguous',error=repr(error));path.write_text(json.dumps(record,indent=2));raise
 if __name__=='__main__':main()
