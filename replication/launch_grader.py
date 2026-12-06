@@ -9,10 +9,24 @@ def main():
  if not a.attempt.replace('_','').isalnum():raise ValueError('Invalid attempt name')
  if hashlib.sha256(a.cache.read_bytes()).hexdigest()!=a.cache_sha256:raise ValueError('Cache checksum mismatch')
  bundle_hash=hashlib.sha256(a.bundle.read_bytes()).hexdigest()
+ # GPU reservation and storage hold remain permanent; only consume the explicit
+ # ancillary grading allowance. Reference fixtures already used three $1 slots.
+ ledger=json.loads((EVIDENCE/'gpu_launch_01.json').read_text())
+ if ledger.get('approved_cap_usd')!='230':raise ValueError('Missing approved phase cap')
+ reserve_storage=Decimal('350')*Decimal('0.09')*Decimal(31)/Decimal(30)+Decimal('5')*Decimal('0.04')
+ prior=[]
+ for evidence in EVIDENCE.glob('*.json'):
+  try:value=json.loads(evidence.read_text())
+  except (ValueError,OSError):continue
+  if isinstance(value,dict) and value.get('bundle_sha256') and value.get('cache_sha256') and 'reserved_usd' in value:
+   prior.append(value)
+ if any(x['bundle_sha256']==bundle_hash for x in prior):raise ValueError('Bundle already has a grading attempt; reconcile instead of retrying')
+ spent=sum((Decimal(x['reserved_usd']) for x in prior),Decimal(0))
+ if spent+Decimal(1)+reserve_storage>Decimal(ledger['ancillary_hold_usd']):raise ValueError('Ancillary reservation would exceed approved hold')
  rates=json.loads(subprocess.check_output(['/Users/tausifiqbal/Library/Python/3.13/bin/modal','billing','rates','--json'],text=True))
  cost=(Decimal(rates['cpu_hour_cost_sandbox'])+4*Decimal(rates['mem_gib_hour_cost_sandbox']))*Decimal(1800)/3600
  if cost>Decimal('1'):raise ValueError('CPU grading exceeds attempt limit')
- record={'status':'reserved_before_create','reserved_usd':'1.00','compute_ceiling_usd':str(cost),'seconds':1800,'cpu':[1,1],'memory_mib':[4096,4096],'bundle_sha256':bundle_hash,'cache_sha256':a.cache_sha256,'network':False,'secrets':False,'volumes':False,'gpu':False}
+ record={'status':'reserved_before_create','reserved_usd':'1.00','compute_ceiling_usd':str(cost),'seconds':1800,'cpu':[1,1],'memory_mib':[4096,4096],'grader_source_sha256':hashlib.sha256((ROOT/'replication/grade_saved.py').read_bytes()).hexdigest(),'prior_grading_reserved_usd':str(spent),'storage_egress_hold_usd':str(reserve_storage),'bundle_sha256':bundle_hash,'cache_sha256':a.cache_sha256,'network':False,'secrets':False,'volumes':False,'gpu':False}
  path=EVIDENCE/(a.attempt+'.json')
  with path.open('x') as f:json.dump(record,f,indent=2)
  import modal
