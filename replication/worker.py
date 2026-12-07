@@ -49,7 +49,7 @@ def install_evaluation_capture(root, identity, config_loader=None, before_eval=N
     evaluator.simple_evaluate=capture
 
 
-def generation_checkpoint(root, identity, masks, names, originals, model, commit):
+def generation_checkpoint(root, identity, masks, names, originals, model, commit, expected_drop_count=64):
     """Wrap only the pinned causal greedy boundary; do not regroup requests."""
     if names == ['mathqa']:return None
     if len(names)!=1:raise ValueError('Checkpoint requires one frozen task')
@@ -62,7 +62,9 @@ def generation_checkpoint(root, identity, masks, names, originals, model, commit
     from replication.grade_saved import normalized
     if not isinstance(model,HFLM) or model.batch_size != 8:
         raise ValueError('Checkpoint requires the original HFLM batch-eight path')
-    if len(masks)!=48 or any(len(v)!=64 for v in masks.values()):
+    if expected_drop_count not in (32,64):
+        raise ValueError('Unsupported checkpoint pruning count')
+    if len(masks)!=48 or any(len(v)!=expected_drop_count for v in masks.values()):
         raise ValueError('Incomplete checkpoint mask binding')
     runtime={name:importlib.metadata.version(name) for name in ('torch','transformers','lm_eval')}
     runtime.update(python=platform.python_version(),dtype=str(model.model.dtype),
