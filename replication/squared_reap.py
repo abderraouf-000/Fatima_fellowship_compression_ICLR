@@ -1,4 +1,4 @@
-"""Offline inventory for Rauf's mixed coding ablation. No launch or recalibration."""
+"""Offline inventory for Rauf's codealpaca coding ablation. No launch or recalibration."""
 from decimal import Decimal
 import json
 from pathlib import Path
@@ -9,7 +9,7 @@ from replication.ratio25_results import sha, validate_saved
 from replication.frozen_tasks import TASK_SETTINGS
 
 ROOT = Path(__file__).resolve().parents[1]
-PHASE = 'qwen-mixed-reap-squared-v1'
+PHASE = 'qwen-codealpaca-reap-squared-v1'
 TASKS = ('humaneval', 'mbpp')
 RATIOS = (50, 25)
 STRATEGY = 'reap_squared'
@@ -21,10 +21,10 @@ INPUTS = {
 }
 # Digest of the sorted per-layer removed sets in the original score summaries.
 MASKS = {
-    (1005, 50): '486cd7d582d3cddb3788e14f07434c0e5dc027e129be04c2974a12eefc7dd205',
-    (1005, 25): 'a21cf3770a87ff51f8a206024d13bdbd533c664507425ddee131fbf4d680bd25',
-    (1006, 50): '4e156d82260d280ce5c289bb0faff2a4587c90aa2c49874b849332c28d26d645',
-    (1006, 25): 'd378fd21169007759e57dbd418c52e421a83a0837989ee7dfb1e4433db0ead09',
+    (1005, 50): '5c8bebc61b212583ee3968c6ca49cd8822c86bf799358df3613cd077699f7b9a',
+    (1005, 25): 'fcaf1a3689b4c73445bccd17b70105285509e4ef341a515759188996baaeddc9',
+    (1006, 50): '06cd6e7fdfccb3adf017bd6573b6a2aff88833784e0fc9121c52ef12059e7af8',
+    (1006, 25): '1e515c7f80cf85bb77d83ff2e1839ea2e489c2c0d7994d4d557534df6ff6224d',
 }
 GRADER = 'ceb8647065139a2dabf24884649a0c73aa2d7efe81672d7874edb3c907a2a4fc'
 CACHE = '5bfbb9446c4b7a90b580f54dcc7a02e1d0edea43bba9365e6014f39ab5c6d516'
@@ -35,7 +35,7 @@ CAP = Decimal('25')
 
 
 def group(seed):
-    return Path('/outputs') / PHASE / group_key('mixture', seed)
+    return Path('/outputs') / PHASE / group_key('codealpaca', seed)
 
 
 def inventory():
@@ -46,15 +46,15 @@ def inventory():
         raise ValueError('Frozen task settings changed')
     records = []
     for seed in SEEDS:
-        ref = refs[group_key('mixture', seed)]
+        ref = refs[group_key('codealpaca', seed)]
         for pct in RATIOS:
             for task in TASKS:
                 # Use the old approved configuration without extending its inventory.
                 out = group(seed) / str(pct) / task
-                cfg = configuration('mixture', seed, 'reap_score', task, output_root=str(out))
+                cfg = configuration('codealpaca', seed, 'reap_score', task, output_root=str(out))
                 cfg.update(pruning_strategy=STRATEGY, compression_ratio=pct / 100)
                 binding = dict(phase=PHASE, source=COMMIT, source_sha256=SOURCE_TREE,
-                    model_revision=MODEL_REVISION, kind='evaluation', calibration='mixture',
+                    model_revision=MODEL_REVISION, kind='evaluation', calibration='codealpaca',
                     seed=seed, pruning_ratio=pct/100, config=cfg, drop_count=128*pct//100,
                     calibration_identity=ref['identity'], calibration_receipt_sha256=ref['receipt_sha256'],
                     calibration_artifacts_sha256=ref['artifacts_sha256'], mask_sha256=MASKS[seed,pct],

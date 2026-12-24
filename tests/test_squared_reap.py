@@ -33,7 +33,7 @@ class SquaredReapTests(TestCase):
             self.assertIsNone(cfg.eval_size_limit)
             self.assertFalse(cfg.calibrate or cfg.subspace_explainability_calculation)
             self.assertEqual(row['identity'],digest({k:v for k,v in row.items() if k!='identity'}))
-            matches = [r for r in history if r['seed']==row['seed'] and r['calibration']=='mixture'
+            matches = [r for r in history if r['seed']==row['seed'] and r['calibration']=='codealpaca'
                        and r['config']['compression_ratio']==row['pruning_ratio']
                        and r['config']['eval_task']==cfg.eval_task and r['config']['pruning_strategy']=='reap_score'
                        and r['kind']=='evaluation']

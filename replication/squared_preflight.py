@@ -1,4 +1,4 @@
-"""Prepare the mixed coding repeat from verified local records. Read-only, no Modal."""
+"""Prepare the codealpaca coding repeat from verified local records. Read-only, no Modal."""
 import csv
 import json
 from pathlib import Path
@@ -68,7 +68,7 @@ def preflight():
             if row['pruning_ratio'] != pct/100:
                 continue
             seed, task = row['seed'], row['config']['eval_task']
-            key = 'mixture_' + str(seed)
+            key = 'codealpaca_' + str(seed)
             ref = refs[key]
             receipt = json.loads(checked(EVIDENCE/'calibration_receipts'/Path(ref['receipt_path']).name,
                                          ref['receipt_sha256']))
@@ -85,7 +85,7 @@ def preflight():
             matched = {}
             for label, strategy in [('DAP','replaceablity_only_score'),('REAP','reap_score'),('Frequency','least_frequency')]:
                 prior, = [r for r in archive['results'] if (r['calibration'],r['seed'],r['task'],r['method'])
-                          == ('mixture',seed,task,strategy)]
+                          == ('codealpaca',seed,task,strategy)]
                 i = prior['identity']
                 directory = f'recovered/{i}/'
                 verified = json.loads(read(directory+'verified.json'))
@@ -105,7 +105,7 @@ def preflight():
                 info = dict(identity=i, pass_at_1=next(iter(prior['metrics'].values())))
                 if task=='humaneval':
                     stat, = [x for x in regrades if (x['recipe'],int(x['seed']),int(x['ratio']),x['method'])
-                            == ('mixture',seed,pct,label)]
+                            == ('codealpaca',seed,pct,label)]
                     require(int(stat['n'])==164 and int(stat['before'])==round(info['pass_at_1']*164)
                             and FENCE in derived, 'Regrade mismatch')
                     info['first_fence_pass_at_1'] = int(stat['after'])/164

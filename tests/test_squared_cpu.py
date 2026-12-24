@@ -28,7 +28,7 @@ class SquaredCPU(TestCase):
                            pricing=pricing, rates=rates, reserved_usd=pricing['total'], automatic_retries=0,
                            pushed_commit='a'*40, source=source, manifest_sha256=cpu.sha(manifest),
                            status='submitted', submissions={
-                               'mixture_'+str(i): dict(status='submitted', call_id='fc-'+str(i))
+                               'codealpaca_'+str(i): dict(status='submitted', call_id='fc-'+str(i))
                                for i in (1005, 1006)})
         (self.root/'launch.json').write_bytes(cpu.json_bytes(self.ledger))
         self.modal = MagicMock()

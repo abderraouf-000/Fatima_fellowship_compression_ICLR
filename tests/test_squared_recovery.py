@@ -122,7 +122,7 @@ class Recovery(TestCase):
         with self.assertRaises(ValueError):
             recovery.validated_samples(dict(self.row, seed=1006), self.root)
         for p in [self.folder/'receipt.json', self.folder/'verified.json',
-                  self.root/'calibration_verifications/mixture_1005.json',
+                  self.root/'calibration_verifications/codealpaca_1005.json',
                   self.folder/(self.key+'.samples.json'), self.folder/(self.key+'.masks.json')]:
             raw = p.read_bytes()
             p.write_bytes(raw+b' ')
@@ -192,7 +192,7 @@ class Archive(TestCase):
         vol = Volume()
         rows = inventory()
         for row in rows:
-            name = 'mixture_{}_{}.json'.format(row['seed'], int(100*row['pruning_ratio']))
+            name = 'codealpaca_{}_{}.json'.format(row['seed'], int(100*row['pruning_ratio']))
             summary = json.loads((AUDIT/'saved'/name).read_bytes())
             layers = {k:sorted(v['pruned_sets']['reap_squared']) for k,v in summary['layers'].items()}
             files(vol, row, tasks[row['config']['eval_task']], layers)

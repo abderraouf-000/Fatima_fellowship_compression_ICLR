@@ -1,4 +1,4 @@
-"""One fresh process per mixed squared-REAP evaluation. No deployment or submission."""
+"""One fresh process per codealpaca squared-REAP evaluation. No deployment or submission."""
 import argparse
 import json
 import math
@@ -100,7 +100,7 @@ def run(seed, deadline, identity=None):
     from replication.volume_commit import commit_volume
     install(output,GROUP_STORAGE_BYTES)
     root.mkdir(parents=True,exist_ok=True)
-    ref = calibration_refs()[group_key('mixture',seed)]
+    ref = calibration_refs()[group_key('codealpaca',seed)]
     verification = output/'calibration_verification.json'
     if identity is None:
         prepare_calibration_verification(ref,verification,deadline)

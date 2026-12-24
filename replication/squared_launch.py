@@ -1,4 +1,4 @@
-"""Explicit single submission of the approved mixed squared-REAP comparison."""
+"""Explicit single submission of the approved codealpaca squared-REAP comparison."""
 import argparse
 from decimal import Decimal
 import json
@@ -14,12 +14,12 @@ from replication.squared_preflight import preflight, require
 from replication.squared_modal import SPEC, IMAGE_ID, VOLUMES, build_deployment, validate_manifest
 from replication.protocol import atomic_json
 
-EVIDENCE=ROOT/'replication_evidence/squared_reap_mixed_v1'
+EVIDENCE=ROOT/'replication_evidence/squared_reap_codealpaca_v1'
 
 
 def prepare():
     rows=inventory()
-    groups={f'mixture_{s}':[r['identity'] for r in rows if r['seed']==s] for s in (1005,1006)}
+    groups={f'codealpaca_{s}':[r['identity'] for r in rows if r['seed']==s] for s in (1005,1006)}
     manifest=dict(phase=PHASE,spec=SPEC,source=source_hashes(),image=IMAGE_ID,
                   volumes=VOLUMES,groups=groups,inventory=rows)
     validate_manifest(manifest)
@@ -49,7 +49,7 @@ def check_cloud():
         found={x.path.lstrip('/'):x.size for d in paths for x in out.listdir(d)}
         require(len(expected)==144 and all(found.get(p)==v for p,v in expected.items()),'Missing tensors')
     with ThreadPoolExecutor(2) as executor:
-        list(executor.map(check,[r for k,r in calibration_refs().items() if k.startswith('mixture_')]))
+        list(executor.map(check,[r for k,r in calibration_refs().items() if k.startswith('codealpaca_')]))
     hub=modal.Volume.from_name(VOLUMES['/model-cache'],create_if_missing=False)
     names=[Path(x.path).name for x in hub.listdir('hub/models--Qwen--Qwen3-30B-A3B/snapshots/'+MODEL_REVISION)]
     require(sum(s.endswith('.safetensors') for s in names)==16 and 'tokenizer.json' in names,'Model incomplete')

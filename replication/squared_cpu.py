@@ -48,7 +48,7 @@ def _phase(evidence):
             or sha(GRADER_FILE.read_bytes()) != GRADER or sha(CACHE_FILE.read_bytes()) != CACHE):
         raise ValueError('Unverified squared grading phase, budget, source or frozen inputs')
     submissions = launch['submissions']
-    if (set(submissions) != {'mixture_1005', 'mixture_1006'}
+    if (set(submissions) != {'codealpaca_1005', 'codealpaca_1006'}
             or any(v.get('status') != 'submitted' or not v.get('call_id') for v in submissions.values())):
         raise ValueError('Missing original worker submissions')
     binding = dict(phase=PHASE, phase_launch_sha256=sha(raw), pushed_commit=launch['pushed_commit'],

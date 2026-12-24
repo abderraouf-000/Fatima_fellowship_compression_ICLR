@@ -14,7 +14,7 @@ SPEC = dict(gpu='A100-80GB', cpu=[4,4], memory_mib=[131072,131072],
 def validate_manifest(manifest):
     from replication.squared_reap import inventory, PHASE
     rows=inventory()
-    groups={f'mixture_{s}':[r['identity'] for r in rows if r['seed']==s] for s in (1005,1006)}
+    groups={f'codealpaca_{s}':[r['identity'] for r in rows if r['seed']==s] for s in (1005,1006)}
     if (manifest.get('phase')!=PHASE or manifest.get('spec')!=SPEC or
         manifest.get('inventory')!=rows or manifest.get('groups')!=groups
         or len({r['identity'] for r in rows})!=8 or any(len(v)!=4 for v in groups.values())

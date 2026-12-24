@@ -13,7 +13,7 @@ class LaunchTests(unittest.TestCase):
     def test_boundaries(self):
         plan=launch.prepare()
         deploy.validate_manifest(json.loads(json.dumps(plan)))
-        self.assertEqual(list(plan['groups']),['mixture_1005','mixture_1006'])
+        self.assertEqual(list(plan['groups']),['codealpaca_1005','codealpaca_1006'])
         self.assertEqual(deploy.remaining(0,0),8280)
         self.assertEqual(deploy.SPEC['retries'],0)
         self.assertEqual(deploy.SPEC['max_containers'],2)

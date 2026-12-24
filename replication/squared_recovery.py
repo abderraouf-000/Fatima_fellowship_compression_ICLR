@@ -1,4 +1,4 @@
-"""Recover completed mixed squared-REAP artifacts. Treat all answers as data."""
+"""Recover completed codealpaca squared-REAP artifacts. Treat all answers as data."""
 import json
 import math
 from pathlib import Path
